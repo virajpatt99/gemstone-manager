@@ -1,0 +1,1 @@
+- [Jewelry Shop Project](jewelry-shop.md) — stack, login creds, key constraints, and important architectural notes for this app
