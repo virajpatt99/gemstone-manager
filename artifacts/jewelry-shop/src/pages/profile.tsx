@@ -194,6 +194,7 @@ export default function ProfilePage() {
             <p className="text-xs text-muted-foreground mt-0.5">{t("cannotBeChanged")}</p>
           </motion.div>
 
+          {(user?.role === "owner" || user?.role === "customer") && (
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}
             className="bg-card border border-border rounded-2xl p-4">
             <div className="flex items-center justify-between mb-1">
@@ -238,6 +239,7 @@ export default function ProfilePage() {
               </div>
             )}
           </motion.div>
+          )}
         </div>
 
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
