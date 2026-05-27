@@ -38,7 +38,7 @@ export default function CustomerDetailPage({ id }: { id: number }) {
   const customerMobile = (customer as any)?.mobile;
   const { data: bills = [] } = useListBills(
     { customerMobile: customerMobile || undefined },
-    { query: { enabled: !!customerMobile } }
+    { query: { enabled: !!customerMobile, queryKey: ["listBills", customerMobile] } }
   );
 
   const openEdit = () => {

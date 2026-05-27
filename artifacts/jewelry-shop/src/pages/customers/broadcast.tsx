@@ -469,7 +469,7 @@ export default function BroadcastPage() {
                   if (activeTab === "group" && !inviteLink) { toast({ title: "Please paste your WhatsApp group link first", variant: "destructive" }); return; }
                   selectedWithMobile.forEach((c, i) => {
                     setTimeout(() => {
-                      const msg = buildMessage(effectiveTemplate, c.name, inviteLink);
+                      const msg = buildMessage(effectiveTemplate, c.name, c.gender, lang, inviteLink);
                       window.open(`https://wa.me/91${c.mobile.replace(/\D/g, "")}?text=${encodeURIComponent(msg)}`, "_blank");
                     }, i * 700);
                   });

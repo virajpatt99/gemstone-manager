@@ -1,0 +1,119 @@
+You are working on an existing production-like Jewelry Shop / Gemstone Manager application inside Replit.
+
+CRITICAL RULES:
+
+* DO NOT break any currently working functionality.
+* DO NOT rewrite large sections unnecessarily.
+* DO NOT replace working architecture.
+* DO NOT upgrade packages unless absolutely required.
+* DO NOT create duplicate systems.
+* USE MINIMUM POSSIBLE CREDITS/TOKENS.
+* Make surgical fixes only.
+* Preserve existing UI, routes, APIs, DB logic, and authentication unless broken.
+* Before editing anything, inspect and understand the current structure carefully.
+
+PRIMARY GOAL:
+Make the app stable, production-ready, optimized, and fully runnable while preserving all currently working behavior.
+
+TASK CHECKLIST:
+
+1. PROJECT ANALYSIS
+
+* Detect framework and workspace structure.
+* Detect actual startup command from package.json and .replit.
+* Detect whether project uses:
+
+  * pnpm
+  * npm
+  * vite
+  * next.js
+  * express
+  * react
+  * monorepo/workspaces
+* Identify source folders and runtime entrypoints.
+* Identify dead folders or duplicate extracted projects.
+
+2. SAFE VALIDATION
+
+* Check all imports.
+* Check missing files.
+* Check broken routes.
+* Check broken APIs.
+* Check TypeScript errors.
+* Check runtime console errors.
+* Check package mismatches.
+* Check peer dependency issues.
+* Check environment variable usage.
+* Ensure all pages load correctly.
+
+3. MANAGER DASHBOARD
+
+* Verify whether Manager Dashboard already exists.
+* If missing:
+
+  * create lightweight Manager Dashboard
+  * keep same theme/design language
+  * include:
+
+    * sales summary
+    * customer count
+    * inventory summary
+    * reports shortcut
+    * bills shortcut
+    * recent transactions
+* Reuse existing components/styles wherever possible.
+* Avoid adding heavy UI libraries.
+
+4. PRODUCTION READINESS
+
+* Remove obvious unused files safely.
+* Remove duplicate folders safely.
+* Do NOT remove active uploads or important assets.
+* Ensure proper error handling.
+* Ensure app can start from clean install:
+
+  * pnpm install
+  * correct run command
+* Optimize imports and bundle carefully.
+* Avoid unnecessary dependency installs.
+* Keep memory and storage usage low.
+
+5. PERFORMANCE + STORAGE
+
+* Identify large unnecessary folders.
+* Never delete source code.
+* Never delete uploads without verification.
+* Never delete configs.
+* Suggest cleanup instead of dangerous deletion.
+* Keep node_modules untouched unless reinstall required.
+
+6. REPLIT SAFETY
+
+* Preserve .replit configuration.
+* Preserve secrets/environment setup references.
+* Ensure Run button works correctly.
+* Do not alter deployment settings unless broken.
+
+7. BEFORE EVERY CHANGE
+
+* Verify whether file is actively used.
+* Prefer editing existing files over creating new systems.
+* Make smallest possible working fix.
+
+8. FINAL VALIDATION
+   After all fixes:
+
+* verify app starts successfully
+* verify routes work
+* verify dashboard works
+* verify profile page works
+* verify no critical console errors
+* summarize all changes clearly
+
+IMPORTANT:
+If uncertain whether a file is important:
+
+* DO NOT DELETE IT.
+* Ask first or leave it untouched.
+
+Operate conservatively and prioritize preserving the working app above everything else.

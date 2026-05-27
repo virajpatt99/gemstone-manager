@@ -31,7 +31,7 @@ export function CustomerAutocomplete({ value, onChange, onSelect, placeholder = 
 
   const { data: customers } = useListCustomers(
     { search: debouncedQuery || undefined },
-    { query: { enabled: debouncedQuery.trim().length >= 2 } }
+    { query: { enabled: debouncedQuery.trim().length >= 2, queryKey: ["listCustomers", debouncedQuery] } }
   );
 
   useEffect(() => {
