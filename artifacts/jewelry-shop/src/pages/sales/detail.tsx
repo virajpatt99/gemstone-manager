@@ -1,0 +1,231 @@
+import { useState } from "react";
+import { useLocation } from "wouter";
+import { motion } from "framer-motion";
+import { ArrowLeft, User, Package, Plus, IndianRupee } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import {
+  useGetSale,
+  useGetSalePayments,
+  useAddPayment,
+  getGetSaleQueryKey,
+  getGetSalePaymentsQueryKey,
+  getListSalesQueryKey,
+} from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { useLang } from "@/contexts/LangContext";
+
+const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
+  pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
+  partial: { bg: "bg-blue-500/20", text: "text-blue-400" },
+  completed: { bg: "bg-emerald-500/20", text: "text-emerald-400" },
+};
+
+function formatAmount(v: number | string) {
+  return "₹" + Number(v).toLocaleString("en-IN");
+}
+function formatDate(d: string) {
+  return new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+export default function SaleDetailPage({ id }: { id: number }) {
+  const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const { t } = useLang();
+  const { user } = useAuth();
+  const canEdit = user?.role === "owner";
+  const addPayment = useAddPayment();
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split("T")[0]);
+  const [paymentNotes, setPaymentNotes] = useState("");
+
+  const { data: sale, isLoading } = useGetSale(id, { query: { enabled: !!id, queryKey: getGetSaleQueryKey(id) } });
+  const { data: payments } = useGetSalePayments(id, { query: { enabled: !!id, queryKey: getGetSalePaymentsQueryKey(id) } });
+
+  const handleAddPayment = () => {
+    if (!paymentAmount) return;
+    addPayment.mutate(
+      { id, data: { amount: parseFloat(paymentAmount), paymentDate, notes: paymentNotes || undefined } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getGetSaleQueryKey(id) });
+          queryClient.invalidateQueries({ queryKey: getGetSalePaymentsQueryKey(id) });
+          queryClient.invalidateQueries({ queryKey: getListSalesQueryKey() });
+          toast({ title: "Payment recorded" });
+          setShowPaymentModal(false);
+          setPaymentAmount("");
+          setPaymentNotes("");
+        },
+        onError: () => toast({ title: "Failed to record payment", variant: "destructive" }),
+      }
+    );
+  };
+
+  if (isLoading || !sale) {
+    return (
+      <div className="min-h-screen bg-background">
+        <div className="p-5 pt-12 flex flex-col gap-4">
+          <div className="h-8 w-40 bg-card rounded-xl animate-pulse" />
+          {[0,1,2].map(i => <div key={i} className="h-24 rounded-2xl bg-card animate-pulse" />)}
+        </div>
+      </div>
+    );
+  }
+
+  const s = sale as any;
+  const statusStyle = STATUS_STYLES[s.status] ?? STATUS_STYLES.pending;
+  const statusKey = s.status === "completed" ? "paid" : s.status === "partial" ? "partial" : "pending";
+
+  return (
+    <div className="min-h-screen bg-background pb-28">
+      <div className="px-5 pt-12 pb-4">
+        <div className="flex items-center gap-3 mb-6">
+          <button onClick={() => navigate("/sales")} data-testid="button-back" className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-card border border-border hover:bg-secondary hover:border-primary/40 transition-all active:scale-95">
+            <ArrowLeft size={18} className="text-foreground" />
+            <span className="text-foreground text-sm font-medium">{t("back")}</span>
+          </button>
+          <h1 className="text-xl font-bold text-foreground">{t("saleDetails")}</h1>
+          <span className={`text-xs font-semibold px-3 py-1.5 rounded-full ${statusStyle.bg} ${statusStyle.text}`}>
+            {t(statusKey as any)}
+          </span>
+          
+        </div>
+
+        <div className="bg-card border border-border rounded-2xl p-5 mb-4">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center">
+              <User size={22} className="text-primary" />
+            </div>
+            <div>
+              <p className="font-bold text-foreground text-lg">{s.customerName}</p>
+              <p className="text-muted-foreground text-sm">{s.customerMobile}</p>
+            </div>
+            <button onClick={() => navigate(`/customers/${s.customerId}`)} className="ml-auto text-primary text-sm">
+              {t("view")}
+            </button>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl bg-primary/15 flex items-center justify-center">
+              <Package size={20} className="text-primary" />
+            </div>
+            <div>
+              <p className="font-semibold text-foreground">{s.productName}</p>
+              <p className="text-muted-foreground text-xs capitalize">{s.productCategory}</p>
+            </div>
+            <button onClick={() => navigate(`/products/${s.productId}`)} className="ml-auto text-primary text-sm">
+              {t("view")}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 mb-5">
+          <div className="bg-card border border-border rounded-2xl p-3 text-center">
+            <p className="text-xs text-muted-foreground mb-1">{t("totalAmount")}</p>
+            <p className="font-bold text-foreground text-sm">{formatAmount(s.totalAmount)}</p>
+          </div>
+          <div className="bg-card border border-border rounded-2xl p-3 text-center">
+            <p className="text-xs text-muted-foreground mb-1">{t("paid")}</p>
+            <p className="font-bold text-emerald-400 text-sm">{formatAmount(s.advancePaid)}</p>
+          </div>
+          <div className="bg-card border border-border rounded-2xl p-3 text-center">
+            <p className="text-xs text-muted-foreground mb-1">{t("due")}</p>
+            <p className={`font-bold text-sm ${Number(s.remainingAmount) > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+              {formatAmount(s.remainingAmount)}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-base font-semibold text-foreground">{t("paymentHistory")}</h2>
+          {canEdit && Number(s.remainingAmount) > 0 && (
+            <button
+              data-testid="button-add-payment"
+              onClick={() => setShowPaymentModal(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-primary/20 text-primary rounded-lg text-sm font-medium"
+            >
+              <Plus size={14} /> {t("recordPayment")}
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          {(payments ?? []).length === 0 ? (
+            <div className="bg-card border border-border rounded-2xl p-5 text-center">
+              <p className="text-muted-foreground text-sm">{t("noPaymentsYet")}</p>
+            </div>
+          ) : (
+            payments?.map((p: any, i: number) => (
+              <motion.div
+                key={p.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.05 }}
+                data-testid={`payment-${p.id}`}
+                className="flex items-center gap-3 bg-card border border-border rounded-2xl p-4"
+              >
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center">
+                  <IndianRupee size={18} className="text-emerald-400" />
+                </div>
+                <div className="flex-1">
+                  <p className="font-semibold text-emerald-400">{formatAmount(p.amount)}</p>
+                  <p className="text-xs text-muted-foreground">{formatDate(p.paymentDate)}</p>
+                  {p.notes && <p className="text-xs text-muted-foreground mt-0.5">{p.notes}</p>}
+                </div>
+              </motion.div>
+            ))
+          )}
+        </div>
+
+        <div className="mt-5 bg-card border border-border rounded-2xl p-4">
+          <p className="text-xs text-muted-foreground mb-1">{t("saleDate")}</p>
+          <p className="text-foreground font-medium">{formatDate(s.saleDate)}</p>
+          {s.notes && <>
+            <p className="text-xs text-muted-foreground mt-3 mb-1">{t("notes")}</p>
+            <p className="text-foreground text-sm">{s.notes}</p>
+          </>}
+        </div>
+      </div>
+
+      {showPaymentModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-end z-50 p-4">
+          <motion.div initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="w-full bg-card rounded-3xl p-6 flex flex-col gap-4">
+            <h3 className="text-xl font-bold text-foreground">{t("recordPayment")}</h3>
+            <div>
+              <label className="block text-sm text-muted-foreground mb-2">{t("amount")}</label>
+              <input
+                data-testid="input-payment-amount"
+                type="number"
+                value={paymentAmount}
+                onChange={(e) => setPaymentAmount(e.target.value)}
+                placeholder={`Max: ${formatAmount(s.remainingAmount)}`}
+                className="w-full h-14 bg-background border border-border rounded-xl px-4 text-foreground focus:outline-none focus:border-primary text-lg"
+                autoFocus
+              />
+            </div>
+            <div>
+              <label className="block text-sm text-muted-foreground mb-2">{t("date")}</label>
+              <input
+                data-testid="input-payment-date"
+                type="date"
+                value={paymentDate}
+                onChange={(e) => setPaymentDate(e.target.value)}
+                className="w-full h-14 bg-background border border-border rounded-xl px-4 text-foreground focus:outline-none focus:border-primary"
+              />
+            </div>
+            <button
+              data-testid="button-confirm-payment"
+              onClick={handleAddPayment}
+              disabled={addPayment.isPending || !paymentAmount}
+              className="w-full h-14 bg-primary text-primary-foreground rounded-2xl text-lg font-semibold disabled:opacity-40"
+            >
+              {addPayment.isPending ? t("saving") : t("savePayment")}
+            </button>
+            <button onClick={() => setShowPaymentModal(false)} className="w-full h-12 bg-secondary rounded-2xl font-medium text-foreground">{t("cancel")}</button>
+          </motion.div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,424 @@
+import { useState } from "react";
+import { useLocation } from "wouter";
+import { motion, AnimatePresence } from "framer-motion";
+import { FileText, Search, X, ChevronRight, Calendar, Phone, Hash, FileSpreadsheet, MapPin, IndianRupee, Upload, Link, RefreshCw, ShoppingBag, Package, Mic, MicOff } from "lucide-react";
+import { useListBills } from "@workspace/api-client-react";
+import { BottomNav } from "@/components/BottomNav";
+import { useToast } from "@/hooks/use-toast";
+import { useLang } from "@/contexts/LangContext";
+import { useVoiceSearch } from "@/hooks/useVoiceSearch";
+
+function BillStatusIcon({ bill }: { bill: any }) {
+  const hasFile = !!bill.fileUrl;
+  const fromExcel = bill.importSource?.startsWith("excel");
+
+  if (hasFile && fromExcel) {
+    return (
+      <div className="shrink-0 w-10 h-10 rounded-xl flex items-center justify-center bg-green-500/15 relative">
+        <FileText size={20} className="text-green-500" />
+        <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-green-500 flex items-center justify-center">
+          <Link size={8} className="text-white" />
+        </div>
+      </div>
+    );
+  }
+  if (hasFile && !fromExcel) {
+    return (
+      <div className="shrink-0 w-10 h-10 rounded-xl flex items-center justify-center bg-red-500/15">
+        <FileText size={20} className="text-red-400" />
+      </div>
+    );
+  }
+  return (
+    <div className="shrink-0 w-10 h-10 rounded-xl flex items-center justify-center bg-blue-500/10">
+      <FileSpreadsheet size={20} className="text-blue-400" />
+    </div>
+  );
+}
+
+type BillTab = "sales" | "purchase";
+
+export default function BillsPage() {
+  const [, navigate] = useLocation();
+  const { toast } = useToast();
+  const { t, lang } = useLang();
+  const [activeTab, setActiveTab] = useState<BillTab>("sales");
+  const [search, setSearch] = useState("");
+  const [yearFilter, setYearFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [showDateFilter, setShowDateFilter] = useState(false);
+  const [relinking, setRelinking] = useState(false);
+  const [metalFilter, setMetalFilter] = useState("");
+
+  const { listening, start: startVoice, stop: stopVoice } = useVoiceSearch({
+    lang,
+    onResult: (text) => setSearch(text),
+    onError: (msg) => toast({ title: msg, variant: "destructive" }),
+  });
+
+  const { data: bills = [], isLoading, refetch } = useListBills({
+    q: search || undefined,
+    year: yearFilter ? parseInt(yearFilter) : undefined,
+    dateFrom: dateFrom || undefined,
+    dateTo: dateTo || undefined,
+    billType: activeTab,
+    metalType: metalFilter || undefined,
+  } as any);
+
+  const currentYear = new Date().getFullYear();
+  const years = Array.from({ length: 10 }, (_, i) => currentYear - i);
+
+  const mergedCount = bills.filter((b) => b.fileUrl && b.importSource?.startsWith("excel")).length;
+  const pdfOnlyCount = bills.filter((b) => b.fileUrl && !b.importSource?.startsWith("excel")).length;
+  const excelOnlyCount = bills.filter((b) => !b.fileUrl).length;
+  const canRelink = pdfOnlyCount > 0 && excelOnlyCount > 0;
+
+  const handleRematch = async () => {
+    setRelinking(true);
+    try {
+      const res = await fetch("/api/bills/rematch", { method: "POST", credentials: "include" });
+      if (!res.ok) throw new Error("Failed");
+      const { linked, skipped } = await res.json();
+      toast({
+        title: linked > 0 ? `${linked} bill${linked !== 1 ? "s" : ""} automatically linked!` : "No new matches found",
+        description: linked > 0
+          ? `${linked} PDF${linked !== 1 ? "s" : ""} merged with Excel records${skipped > 0 ? ` · ${skipped} could not be matched` : ""}`
+          : "All PDFs and Excel records already matched",
+      });
+      refetch();
+    } catch {
+      toast({ title: "Re-link failed", variant: "destructive" });
+    } finally {
+      setRelinking(false);
+    }
+  };
+
+  const isSales = activeTab === "sales";
+  const tabAccent = isSales ? "amber" : "violet";
+  const tabColor = isSales
+    ? "bg-amber-500 text-white"
+    : "bg-violet-500 text-white";
+  const tabBorder = isSales ? "border-amber-500/40" : "border-violet-500/40";
+  const tabIcon = isSales ? ShoppingBag : Package;
+  const TabIcon = tabIcon;
+
+  return (
+    <div className="min-h-screen bg-background pb-24">
+      <div className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border">
+        <div className="px-4 pt-4 pb-3">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h1 className="text-xl font-bold text-foreground">{t("bills")}</h1>
+              <p className="text-xs text-muted-foreground">
+                {bills.length > 0 ? `${bills.length} records` : t("searchBillsPlaceholder")}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => navigate(`/bills/import?type=${activeTab}`)}
+                className="flex items-center gap-1.5 bg-card border border-border rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-primary hover:border-primary/40 transition-all"
+              >
+                <FileSpreadsheet size={15} className="text-green-500" />
+                Excel
+              </button>
+              <button
+                onClick={() => navigate(`/bills/new?type=${activeTab}`)}
+                className={`flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold active:scale-95 transition-all ${tabColor}`}
+              >
+                <Upload size={15} />
+                {t("uploadBill")}
+              </button>
+            </div>
+          </div>
+
+          {/* Sales / Purchase Tabs */}
+          <div className="flex gap-2 mb-3">
+            <button
+              onClick={() => { setActiveTab("sales"); setSearch(""); setYearFilter(""); }}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all border ${activeTab === "sales" ? "bg-amber-500 text-white border-amber-500 shadow-sm shadow-amber-500/30" : "bg-card text-muted-foreground border-border hover:border-amber-500/40 hover:text-amber-500"}`}
+            >
+              <ShoppingBag size={15} />
+              {t("salesBills")}
+            </button>
+            <button
+              onClick={() => { setActiveTab("purchase"); setSearch(""); setYearFilter(""); }}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all border ${activeTab === "purchase" ? "bg-violet-500 text-white border-violet-500 shadow-sm shadow-violet-500/30" : "bg-card text-muted-foreground border-border hover:border-violet-500/40 hover:text-violet-500"}`}
+            >
+              <Package size={15} />
+              {t("purchaseBills")}
+            </button>
+          </div>
+
+          <div className="relative">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={listening ? "🎤 Listening…" : t("searchBillsPlaceholder")}
+              className={`w-full border rounded-xl pl-9 pr-20 py-3 text-sm focus:outline-none transition-colors bg-background ${listening ? "border-red-500/60 focus:border-red-500" : "border-border focus:border-primary"}`}
+            />
+            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              {search && !listening && (
+                <button onClick={() => setSearch("")} className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground">
+                  <X size={13} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={listening ? stopVoice : startVoice}
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all active:scale-90 ${listening ? "bg-red-500 text-white shadow-md shadow-red-500/40" : "bg-secondary text-muted-foreground hover:bg-primary/15 hover:text-primary"}`}
+              >
+                {listening
+                  ? <motion.div animate={{ scale: [1, 1.25, 1] }} transition={{ repeat: Infinity, duration: 0.7 }}><MicOff size={14} /></motion.div>
+                  : <Mic size={14} />}
+              </button>
+            </div>
+          </div>
+
+          <AnimatePresence>
+            {listening && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                className="flex items-center gap-2 mt-2 px-3 py-2 bg-red-500/10 border border-red-500/25 rounded-xl"
+              >
+                <motion.div className="w-2 h-2 rounded-full bg-red-500 shrink-0" animate={{ scale: [1, 1.6, 1] }} transition={{ repeat: Infinity, duration: 0.7 }} />
+                <span className="text-xs text-red-400 font-medium">Listening — speak a name, mobile, or bill number</span>
+                {search && <span className="ml-auto text-xs text-foreground font-semibold truncate max-w-[120px]">"{search}"</span>}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div className="flex items-center gap-2 mt-2">
+            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide flex-1">
+              <button
+                onClick={() => setYearFilter("")}
+                className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${!yearFilter ? "bg-primary text-primary-foreground" : "bg-card border border-border text-muted-foreground"}`}
+              >
+                {t("allYears")}
+              </button>
+              {years.map((y) => (
+                <button
+                  key={y}
+                  onClick={() => setYearFilter(yearFilter === String(y) ? "" : String(y))}
+                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${yearFilter === String(y) ? "bg-primary text-primary-foreground" : "bg-card border border-border text-muted-foreground"}`}
+                >
+                  {y}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => setShowDateFilter(!showDateFilter)}
+              className={`shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${showDateFilter || dateFrom || dateTo ? "border-primary text-primary bg-primary/10" : "border-border text-muted-foreground"}`}
+            >
+              <Calendar size={12} />
+              {t("date")}
+            </button>
+          </div>
+
+          <div className="flex gap-2 mt-2">
+            {(["", "gold", "silver"] as const).map((m) => (
+              <button key={m} onClick={() => setMetalFilter(m)}
+                className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-all border ${
+                  metalFilter === m ? "bg-primary text-primary-foreground border-primary" : "bg-card border-border text-muted-foreground"
+                }`}
+              >
+                {m === "" ? "All" : m === "gold" ? "🥇 Gold" : "⚪ Silver"}
+              </button>
+            ))}
+          </div>
+
+          {showDateFilter && (
+            <div className="flex gap-2 mt-2">
+              <div className="flex-1">
+                <label className="text-xs text-muted-foreground mb-1 block">From</label>
+                <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
+                  className="w-full bg-background border border-border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-primary" />
+              </div>
+              <div className="flex-1">
+                <label className="text-xs text-muted-foreground mb-1 block">To</label>
+                <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
+                  className="w-full bg-background border border-border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-primary" />
+              </div>
+              {(dateFrom || dateTo) && (
+                <button onClick={() => { setDateFrom(""); setDateTo(""); }} className="mt-5 text-xs text-destructive px-2">
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {bills.length > 0 && (
+          <div className="flex items-center gap-3 px-4 pb-3 flex-wrap">
+            {mergedCount > 0 && (
+              <div className="flex items-center gap-1.5 text-xs text-green-500">
+                <div className="w-2 h-2 rounded-full bg-green-500" />
+                {mergedCount} matched
+              </div>
+            )}
+            {pdfOnlyCount > 0 && (
+              <div className="flex items-center gap-1.5 text-xs text-red-400">
+                <div className="w-2 h-2 rounded-full bg-red-400" />
+                {pdfOnlyCount} PDF only
+              </div>
+            )}
+            {excelOnlyCount > 0 && (
+              <div className="flex items-center gap-1.5 text-xs text-blue-400">
+                <div className="w-2 h-2 rounded-full bg-blue-400" />
+                {excelOnlyCount} Excel only
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="px-4 pt-4 space-y-3">
+        <AnimatePresence>
+          {canRelink && !isLoading && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="bg-amber-500/10 border border-amber-500/30 rounded-2xl px-4 py-3 flex items-center gap-3"
+            >
+              <div className="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center shrink-0">
+                <Link size={16} className="text-amber-500" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-foreground">Unlinked records found</p>
+                <p className="text-xs text-muted-foreground">{pdfOnlyCount} PDF{pdfOnlyCount !== 1 ? "s" : ""} and {excelOnlyCount} Excel record{excelOnlyCount !== 1 ? "s" : ""} not yet merged</p>
+              </div>
+              <button
+                onClick={handleRematch}
+                disabled={relinking}
+                className="shrink-0 flex items-center gap-1.5 bg-amber-500 text-white rounded-xl px-3 py-2 text-xs font-bold hover:bg-amber-600 active:scale-95 transition-all disabled:opacity-60"
+              >
+                {relinking
+                  ? <><RefreshCw size={12} className="animate-spin" />Linking…</>
+                  : <><RefreshCw size={12} />Auto-link</>
+                }
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {isLoading && (
+          <div className="space-y-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-24 bg-card rounded-2xl border border-border animate-pulse" />
+            ))}
+          </div>
+        )}
+
+        {!isLoading && bills.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className={`w-20 h-20 rounded-full flex items-center justify-center mb-4 ${isSales ? "bg-amber-500/10" : "bg-violet-500/10"}`}>
+              <TabIcon size={32} className={isSales ? "text-amber-500" : "text-violet-500"} />
+            </div>
+            <h3 className="text-lg font-semibold text-foreground mb-1">
+              {search || yearFilter || dateFrom || dateTo ? t("noBillsFound") : `No ${isSales ? t("salesBills") : t("purchaseBills")} yet`}
+            </h3>
+            <p className="text-sm text-muted-foreground max-w-xs mb-6">
+              {search || yearFilter || dateFrom || dateTo
+                ? t("noResults")
+                : t("importDesc")}
+            </p>
+            {!search && !yearFilter && !dateFrom && !dateTo && (
+              <div className="flex flex-col gap-3 w-full max-w-xs">
+                <button
+                  onClick={() => navigate(`/bills/import?type=${activeTab}`)}
+                  className="bg-card border border-border rounded-xl px-6 py-3 text-sm font-semibold flex items-center justify-center gap-2 text-foreground"
+                >
+                  <FileSpreadsheet size={16} className="text-green-500" />
+                  {t("importExcel")}
+                </button>
+                <button
+                  onClick={() => navigate(`/bills/new?type=${activeTab}`)}
+                  className={`text-white rounded-xl px-6 py-3 text-sm font-semibold flex items-center justify-center gap-2 ${tabColor}`}
+                >
+                  <Upload size={16} />
+                  {t("uploadBill")}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!isLoading && bills.map((bill, i) => {
+          const hasFile = !!bill.fileUrl;
+          const fromExcel = bill.importSource?.startsWith("excel");
+          const isMerged = hasFile && fromExcel;
+
+          return (
+            <motion.button
+              key={bill.id}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: Math.min(i * 0.03, 0.3) }}
+              onClick={() => navigate(`/bills/${bill.id}`)}
+              className={`w-full bg-card border rounded-2xl p-4 text-left transition-all hover:bg-primary/5 ${isMerged ? "border-green-500/30 hover:border-green-500/50" : "border-border hover:border-primary/50"}`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 flex-1 min-w-0">
+                  <BillStatusIcon bill={bill} />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-foreground truncate">{bill.customerName}</p>
+                    <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
+                      {bill.billNumber && bill.billNumber !== "N/A" && (
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <Hash size={10} />{bill.billNumber}
+                        </span>
+                      )}
+                      {bill.customerMobile && (
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <Phone size={10} />{bill.customerMobile}
+                        </span>
+                      )}
+                      {bill.city && (
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <MapPin size={10} />{bill.city}
+                        </span>
+                      )}
+                      {bill.billDate && (
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <Calendar size={10} />
+                          {new Date(bill.billDate).toLocaleDateString("en-IN")}
+                        </span>
+                      )}
+                    </div>
+                    {bill.finalAmount && (
+                      <p className="text-xs text-primary font-medium mt-0.5 flex items-center gap-0.5">
+                        <IndianRupee size={10} />{Number(bill.finalAmount).toLocaleString("en-IN")}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {(bill as any).metal_type === "silver" ? (
+                    <span className="text-[10px] bg-slate-500/15 text-slate-400 px-1.5 py-0.5 rounded-full font-medium">Silver</span>
+                  ) : (
+                    <span className="text-[10px] bg-yellow-500/15 text-yellow-500 px-1.5 py-0.5 rounded-full font-medium">Gold</span>
+                  )}
+                  {bill.year && (
+                    <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">{bill.year}</span>
+                  )}
+                  {isMerged && (
+                    <span className="text-xs bg-green-500/10 text-green-500 px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
+                      <Link size={9} />PDF
+                    </span>
+                  )}
+                  <ChevronRight size={16} className="text-muted-foreground" />
+                </div>
+              </div>
+            </motion.button>
+          );
+        })}
+      </div>
+
+      <BottomNav />
+    </div>
+  );
+}

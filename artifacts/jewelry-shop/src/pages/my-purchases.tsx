@@ -1,0 +1,125 @@
+import { useLocation } from "wouter";
+import { motion } from "framer-motion";
+import { ShoppingBag, LogOut, Gem } from "lucide-react";
+import logoUrl from "/logo.jpeg";
+import { useGetMe, useListSales, useLogout, getGetMeQueryKey, getListSalesQueryKey } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/AuthContext";
+import { useLang } from "@/contexts/LangContext";
+
+export default function MyPurchasesPage() {
+  const [, navigate] = useLocation();
+  const { user } = useAuth();
+  const { t } = useLang();
+  const queryClient = useQueryClient();
+  const logout = useLogout();
+
+  const { data: sales, isLoading } = useListSales(undefined, { query: { queryKey: getListSalesQueryKey() } });
+
+  const handleLogout = () => {
+    logout.mutate(undefined, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+        navigate("/login");
+      },
+    });
+  };
+
+  const statusLabel = (status: string) => {
+    if (status === "completed") return t("fullyPaid");
+    if (status === "partial") return t("partial");
+    return t("balanceDue");
+  };
+
+  const statusStyle = (status: string) => {
+    if (status === "completed") return { bg: "bg-emerald-500/15", text: "text-emerald-400" };
+    if (status === "partial") return { bg: "bg-blue-500/15", text: "text-blue-400" };
+    return { bg: "bg-amber-500/15", text: "text-amber-400" };
+  };
+
+  function formatAmount(v: number | string) { return "₹" + Number(v).toLocaleString("en-IN"); }
+  function formatDate(d: string) { return new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }); }
+
+  return (
+    <div className="min-h-screen bg-background pb-10">
+      <div className="px-5 pt-12 pb-4">
+        <div className="flex items-center justify-between mb-8">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl overflow-hidden border border-primary/30 shadow">
+              <img src={logoUrl} alt="Mavji Laxman Jewellers" className="w-full h-full object-cover" />
+            </div>
+            <div>
+              <p className="text-muted-foreground text-xs">{t("welcome")}</p>
+              <h1 className="text-lg font-bold text-foreground">{user?.name}</h1>
+            </div>
+          </div>
+          <button onClick={handleLogout} data-testid="button-logout" className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary">
+            <LogOut size={16} className="text-muted-foreground" />
+            <span className="text-muted-foreground text-sm font-medium">{t("logout")}</span>
+          </button>
+        </div>
+
+        <h2 className="text-base font-semibold text-foreground mb-4">{t("myPurchases")}</h2>
+
+        {isLoading ? (
+          <div className="flex flex-col gap-3">
+            {[0,1,2].map(i => <div key={i} className="h-28 rounded-2xl bg-card animate-pulse" />)}
+          </div>
+        ) : (sales?.length ?? 0) === 0 ? (
+          <div className="flex flex-col items-center gap-4 py-20">
+            <div className="w-20 h-20 rounded-full bg-card border border-border flex items-center justify-center">
+              <ShoppingBag size={36} className="text-muted-foreground" />
+            </div>
+            <p className="text-foreground font-semibold">{t("noPurchasesYet")}</p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {sales?.map((sale: any, i: number) => {
+              const ss = statusStyle(sale.status);
+              return (
+                <motion.div
+                  key={sale.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.06 }}
+                  data-testid={`purchase-${sale.id}`}
+                  className="bg-card border border-border rounded-2xl p-4"
+                >
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-primary/15 flex items-center justify-center">
+                        <Gem size={20} className="text-primary" />
+                      </div>
+                      <div>
+                        <p className="font-semibold text-foreground">{sale.productName}</p>
+                        <p className="text-xs text-muted-foreground capitalize">{sale.productCategory}</p>
+                      </div>
+                    </div>
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${ss.bg} ${ss.text}`}>{statusLabel(sale.status)}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 pt-3 border-t border-border">
+                    <div className="text-center">
+                      <p className="text-xs text-muted-foreground">{t("totalAmount")}</p>
+                      <p className="font-bold text-foreground text-sm">{formatAmount(sale.totalAmount)}</p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-xs text-muted-foreground">{t("paid")}</p>
+                      <p className="font-bold text-emerald-400 text-sm">{formatAmount(sale.advancePaid)}</p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-xs text-muted-foreground">{t("due")}</p>
+                      <p className={`font-bold text-sm ${Number(sale.remainingAmount) > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+                        {formatAmount(sale.remainingAmount)}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-2 text-right">{formatDate(sale.saleDate)}</p>
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
