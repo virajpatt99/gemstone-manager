@@ -11,6 +11,7 @@ import billsRouter from "./bills";
 import attendanceRouter from "./attendance";
 import reportsRouter from "./reports";
 import uploadRouter from "./upload";
+import purchaseBillsRouter from "./purchase-bills";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use(storageRouter);
 router.use(billsRouter);
 router.use(attendanceRouter);
 router.use(reportsRouter);
+router.use(purchaseBillsRouter);
 
 export default router;

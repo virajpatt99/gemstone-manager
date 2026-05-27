@@ -1,14 +1,13 @@
 import { useState, useRef, useEffect } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Search, ScanBarcode, User, ChevronDown, X, Calculator, Printer, CheckCircle2, Plus, Mic, MicOff, Camera, Users2 } from "lucide-react";
+import { ArrowLeft, Search, ScanBarcode, User, ChevronDown, X, Calculator, Printer, CheckCircle2, Plus, Camera, Users2 } from "lucide-react";
 import { BarcodeCameraScanner } from "@/components/BarcodeCameraScanner";
 import { useListCustomers, useListUsers, getListSalesQueryKey, getListCustomersQueryKey, getListProductsQueryKey, getListUsersQueryKey } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
-import { useVoiceSearch } from "@/hooks/useVoiceSearch";
 
 const fmt = (v: number) => "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtPlain = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -77,11 +76,12 @@ function printGSTInvoice(sale: {
 <body>
 <div class="page">
   <div class="center">
-    <div class="shop-name">Mavji Laxman Jewellers</div>
-    <div class="shop-sub">GST Invoice</div>
+    <div class="shop-name">MAVJIBHAI LAXMANBHAI JEWELLERS</div>
+    <div class="shop-sub">(Meghpur Vada) &nbsp;|&nbsp; GST Invoice</div>
     <div class="shop-addr">
-      Shop No. 1, Main Market, City — 000000<br>
-      Tel: +91 98765 43210 &nbsp;|&nbsp; GSTIN: 24AXXXX1234Z5
+      Opp. Minarva Colddrinks, MG Road, Veraval<br>
+      Gir Somnath, Gujarat — 362265<br>
+      Tel: +91 99259 64441 &nbsp;|&nbsp; GSTIN: 24AUPPP9571N1ZL
     </div>
   </div>
   <div class="divider-solid"></div>
@@ -197,21 +197,6 @@ export default function NewSalePage() {
   const [newCustMobile, setNewCustMobile] = useState("");
   const [newCustCity, setNewCustCity] = useState("");
   const [newCustSaving, setNewCustSaving] = useState(false);
-
-  const voiceName = useVoiceSearch({
-    lang,
-    onResult: (txt) => setNewCustName(txt),
-    onError: (msg) => toast({ title: msg, variant: "destructive" }),
-  });
-  const voiceSearch = useVoiceSearch({
-    lang,
-    onResult: (txt) => setCustomerSearch(txt),
-    onError: (msg) => toast({ title: msg, variant: "destructive" }),
-  });
-
-  useEffect(() => {
-    if (voiceSearch.interim) setCustomerSearch(voiceSearch.interim);
-  }, [voiceSearch.interim]);
 
   const currentUser = authUser;
   const [soldBy, setSoldBy] = useState<number | null>(null);
@@ -908,11 +893,11 @@ export default function NewSalePage() {
                 <h3 className="text-lg font-bold text-foreground">{t("searchCustomerTitle")}</h3>
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => { setShowAddCustomer((v) => !v); setCustomerSearch(""); voiceSearch.stop(); }}
+                    onClick={() => { setShowAddCustomer((v) => !v); setCustomerSearch(""); }}
                     className={`flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold transition-all active:scale-95 ${showAddCustomer ? "bg-primary text-primary-foreground" : "bg-primary/15 text-primary border border-primary/30"}`}>
                     <Plus size={13} /> {t("newCustomer")}
                   </button>
-                  <button onClick={() => { setShowCustomerPicker(false); setShowAddCustomer(false); voiceName.stop(); voiceSearch.stop(); }} className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center">
+                  <button onClick={() => { setShowCustomerPicker(false); setShowAddCustomer(false); }} className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center">
                     <X size={16} className="text-muted-foreground" />
                   </button>
                 </div>
@@ -925,32 +910,12 @@ export default function NewSalePage() {
                     <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 flex flex-col gap-3">
                       <p className="text-xs font-semibold text-primary">{t("addNewCustomer")}</p>
 
-                      {/* Name field with voice mic */}
                       <div className="relative">
                         <input
                           value={newCustName} onChange={(e) => setNewCustName(e.target.value)}
                           placeholder={t("customerNamePlaceholder")}
-                          className="w-full h-12 bg-background border border-border rounded-xl px-3 pr-14 text-sm text-foreground focus:outline-none focus:border-primary" />
-                        <button
-                          type="button"
-                          onClick={() => voiceName.listening ? voiceName.stop() : voiceName.start()}
-                          className={`absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-90 ${voiceName.listening ? "bg-red-500 text-white shadow-lg shadow-red-500/40" : "bg-secondary text-muted-foreground hover:bg-primary/15 hover:text-primary"}`}>
-                          {voiceName.listening
-                            ? <motion.div animate={{ scale: [1, 1.2, 1] }} transition={{ repeat: Infinity, duration: 0.8 }}><MicOff size={15} /></motion.div>
-                            : <Mic size={15} />}
-                        </button>
+                          className="w-full h-12 bg-background border border-border rounded-xl px-3 text-sm text-foreground focus:outline-none focus:border-primary" />
                       </div>
-
-                      {/* Live listening hint */}
-                      <AnimatePresence>
-                        {voiceName.listening && (
-                          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
-                            className="flex items-center gap-2 px-3 py-2 bg-red-500/10 border border-red-500/25 rounded-xl">
-                            <motion.div className="w-2 h-2 rounded-full bg-red-500" animate={{ scale: [1, 1.5, 1] }} transition={{ repeat: Infinity, duration: 0.7 }} />
-                            <span className="text-xs text-red-400 font-medium">{t("listening")}</span>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
 
                       <input
                         value={newCustMobile} onChange={(e) => setNewCustMobile(e.target.value)}
@@ -999,21 +964,13 @@ export default function NewSalePage() {
                 <div className="relative mb-3">
                   <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <input value={customerSearch} onChange={(e) => setCustomerSearch(e.target.value)}
-                    placeholder={voiceSearch.listening ? t("listening") : t("searchCustomerPlaceholder")}
-                    className={`w-full h-11 bg-background border rounded-xl pl-9 pr-12 text-sm focus:outline-none transition-colors ${voiceSearch.listening ? "border-red-500/60 text-red-400" : "border-border focus:border-primary text-foreground"}`} />
-                  <button
-                    type="button"
-                    onClick={() => voiceSearch.listening ? voiceSearch.stop() : voiceSearch.start()}
-                    className={`absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl flex items-center justify-center transition-all active:scale-90 ${voiceSearch.listening ? "bg-red-500 text-white" : "bg-secondary text-muted-foreground hover:bg-primary/15 hover:text-primary"}`}>
-                    {voiceSearch.listening
-                      ? <motion.div animate={{ scale: [1, 1.25, 1] }} transition={{ repeat: Infinity, duration: 0.7 }}><MicOff size={13} /></motion.div>
-                      : <Mic size={13} />}
-                  </button>
+                    placeholder={t("searchCustomerPlaceholder")}
+                    className="w-full h-11 bg-background border border-border rounded-xl pl-9 pr-4 text-sm focus:outline-none focus:border-primary text-foreground" />
                 </div>
               )}
               <div className="overflow-y-auto flex-1 flex flex-col gap-2">
                 {(customers as any[] ?? []).map((c: any) => (
-                  <button key={c.id} onClick={() => { setSelectedCustomer(c); setShowCustomerPicker(false); setCustomerSearch(""); setShowAddCustomer(false); voiceSearch.stop(); }}
+                  <button key={c.id} onClick={() => { setSelectedCustomer(c); setShowCustomerPicker(false); setCustomerSearch(""); setShowAddCustomer(false); }}
                     className="flex items-center gap-3 p-3 bg-background rounded-xl border border-border text-left hover:border-primary/40 transition-all active:scale-95">
                     <div className="w-9 h-9 bg-primary/10 rounded-full flex items-center justify-center flex-shrink-0">
                       <span className="text-primary font-bold text-sm">{c.name[0]}</span>

@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Search, Users, Phone, RefreshCw, MapPin, Radio, Mic, MicOff } from "lucide-react";
+import { Plus, Search, Users, Phone, RefreshCw, MapPin, Radio, X } from "lucide-react";
 import { useListCustomers, getListCustomersQueryKey } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { getCustomerDisplayName } from "@/lib/customerName";
-import { useVoiceSearch } from "@/hooks/useVoiceSearch";
 
 export default function CustomersPage() {
   const [, navigate] = useLocation();
@@ -16,12 +15,6 @@ export default function CustomersPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [syncing, setSyncing] = useState(false);
-
-  const { listening, start: startVoice, stop: stopVoice } = useVoiceSearch({
-    lang,
-    onResult: (text) => setSearch(text),
-    onError: (msg) => toast({ title: msg, variant: "destructive" }),
-  });
 
   const { data: customers, isLoading } = useListCustomers(
     { search: search || undefined },
@@ -87,34 +80,15 @@ export default function CustomersPage() {
             data-testid="input-search-customers"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={listening ? "🎤 Listening…" : t("searchByNameOrMobile")}
-            className={`w-full h-11 bg-card border rounded-xl pl-9 pr-12 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none transition-colors ${listening ? "border-red-500/60 focus:border-red-500" : "border-border focus:border-primary"}`}
+            placeholder={t("searchByNameOrMobile")}
+            className="w-full h-11 bg-card border border-border rounded-xl pl-9 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors"
           />
-          <button
-            type="button"
-            onClick={listening ? stopVoice : startVoice}
-            className={`absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center transition-all active:scale-90 ${listening ? "bg-red-500 text-white shadow-md shadow-red-500/40" : "bg-secondary text-muted-foreground hover:bg-primary/15 hover:text-primary"}`}
-          >
-            {listening
-              ? <motion.div animate={{ scale: [1, 1.25, 1] }} transition={{ repeat: Infinity, duration: 0.7 }}><MicOff size={14} /></motion.div>
-              : <Mic size={14} />}
-          </button>
-        </div>
-
-        <AnimatePresence>
-          {listening && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              className="flex items-center gap-2 px-3 py-2 mb-3 bg-red-500/10 border border-red-500/25 rounded-xl"
-            >
-              <motion.div className="w-2 h-2 rounded-full bg-red-500 shrink-0" animate={{ scale: [1, 1.6, 1] }} transition={{ repeat: Infinity, duration: 0.7 }} />
-              <span className="text-xs text-red-400 font-medium">Listening — speak the customer name or number</span>
-              {search && <span className="ml-auto text-xs text-foreground font-semibold truncate max-w-[120px]">"{search}"</span>}
-            </motion.div>
+          {search && (
+            <button onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground">
+              <X size={13} />
+            </button>
           )}
-        </AnimatePresence>
+        </div>
 
         {isLoading ? (
           <div className="flex flex-col gap-3">

@@ -1,0 +1,21 @@
+-whenever old products purchased from customer, everything should be recorded in purchase bills navigator as similar as sales just the difference will be, making charges will be cut and everything should be similarly as able to buy old metals create system similar to when product sold. even the invoices we need to provide them same as when product sell, also dont forget to save the invoices which we generate while purshasing and record that invoice picture into purchase bills as photo in pdf format with, also the details of old product selling customer or person and save there details in excel format as well and also for security reasons we ask there id proof so need to take pic with mobile camera of that as well.
+
+-in broadcast page group invite link is not able to be send to customers number please check it properly.
+-In broadcast when uploading whatsapp link it's not directing to group when sharing to anyone that link msg.
+-clockin clockout not working or recorded.
+-if mics are unable to work please remove as its not working or try to let it work i said thousand time regarding it.
+-In add products refine category stickers with accurate jwellery sticker to understand what is chain, earrings, pendants, rings and all are looks like.
+
+In bill details customers whole details must be recorded mendatory of full names and their contact with city they live in and invoice which provided to them should be recorded in pdf or photo format so we do not need to take pictures personally and upload it.
+-also want invoice in a perticular format with our logo and everything everything followed:
+Address : Opp. Minarva Colddrinks, MG. Road, Veraval, Gir Somnath, Gujarat - India. 362265
+GST : 24AUPPP9571N1ZL
+Showroom Name : MAVJIBHAI LAXMANBHAI JEWELLERS (Meghpur Vada)
+Contact : +91 9925964441
+with BIS symbol in right bottom corner
+
+Also uploaded back side of photo please mention basic terms and condition on the invoice as well in the back page whatever required in business of jewellers showroom of gold and silver
+
+and if possible provide options to navigate or edit in future for invoice detail changing.
+
+MAKE SURE TO TEST EVEVRY SINGLE SMALL THINGS IN THE APP SHOULD BE WORKING AND PLEASE DONT CHANGE ANYTHING KEEP IT AS IT IS FROM LOGING IN TO LOGING OUT EVERYTHING WORKS NICE JUST THE GIVEN CHANGES SHOULD BE PERFECT. ALSO MAKE SURE EVEN WHEN I SAVE ZIP FILE EVERYTHING SHOULD BE THERE NO DUPLICATES NO NOTHING. AND PLEASE LET THE APP WORKS WELL WITH ALL 4 DASH OF OWNER, CUSTOMER, WORKER, AND MANAGER PROPERLY AND NICELY CHECK EVERYTHING AND FIX IF NEED. THEN MAKE PRODUCTION READY AS WE NEED TO START USING IN REAL LIFE SOON. REMOVE SAMPLE DATA AS WELL KEEP IT CLEAN.

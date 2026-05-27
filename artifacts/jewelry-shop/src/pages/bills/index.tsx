@@ -1,12 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileText, Search, X, ChevronRight, Calendar, Phone, Hash, FileSpreadsheet, MapPin, IndianRupee, Upload, Link, RefreshCw, ShoppingBag, Package, Mic, MicOff } from "lucide-react";
+import { FileText, Search, X, ChevronRight, Calendar, Phone, Hash, FileSpreadsheet, MapPin, IndianRupee, Upload, Link, RefreshCw, ShoppingBag, Package } from "lucide-react";
 import { useListBills } from "@workspace/api-client-react";
 import { BottomNav } from "@/components/BottomNav";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
-import { useVoiceSearch } from "@/hooks/useVoiceSearch";
 
 function BillStatusIcon({ bill }: { bill: any }) {
   const hasFile = !!bill.fileUrl;
@@ -50,12 +49,23 @@ export default function BillsPage() {
   const [showDateFilter, setShowDateFilter] = useState(false);
   const [relinking, setRelinking] = useState(false);
   const [metalFilter, setMetalFilter] = useState("");
+  const [purchaseBills, setPurchaseBills] = useState<any[]>([]);
+  const [purchaseLoading, setPurchaseLoading] = useState(false);
 
-  const { listening, start: startVoice, stop: stopVoice } = useVoiceSearch({
-    lang,
-    onResult: (text) => setSearch(text),
-    onError: (msg) => toast({ title: msg, variant: "destructive" }),
-  });
+  useEffect(() => {
+    if (activeTab !== "purchase") return;
+    setPurchaseLoading(true);
+    const params = new URLSearchParams();
+    if (search) params.set("q", search);
+    if (yearFilter) params.set("year", yearFilter);
+    if (dateFrom) params.set("dateFrom", dateFrom);
+    if (dateTo) params.set("dateTo", dateTo);
+    fetch(`/api/purchase-bills?${params}`, { credentials: "include" })
+      .then((r) => r.json())
+      .then((data) => setPurchaseBills(Array.isArray(data) ? data : []))
+      .catch(() => setPurchaseBills([]))
+      .finally(() => setPurchaseLoading(false));
+  }, [activeTab, search, yearFilter, dateFrom, dateTo]);
 
   const { data: bills = [], isLoading, refetch } = useListBills({
     q: search || undefined,
@@ -111,7 +121,9 @@ export default function BillsPage() {
             <div>
               <h1 className="text-xl font-bold text-foreground">{t("bills")}</h1>
               <p className="text-xs text-muted-foreground">
-                {bills.length > 0 ? `${bills.length} records` : t("searchBillsPlaceholder")}
+                {(isSales ? bills.length : purchaseBills.length) > 0
+                  ? `${isSales ? bills.length : purchaseBills.length} records`
+                  : t("searchBillsPlaceholder")}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -122,13 +134,23 @@ export default function BillsPage() {
                 <FileSpreadsheet size={15} className="text-green-500" />
                 Excel
               </button>
-              <button
-                onClick={() => navigate(`/bills/new?type=${activeTab}`)}
-                className={`flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold active:scale-95 transition-all ${tabColor}`}
-              >
-                <Upload size={15} />
-                {t("uploadBill")}
-              </button>
+              {isSales ? (
+                <button
+                  onClick={() => navigate(`/bills/new?type=sales`)}
+                  className={`flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold active:scale-95 transition-all ${tabColor}`}
+                >
+                  <Upload size={15} />
+                  {t("uploadBill")}
+                </button>
+              ) : (
+                <button
+                  onClick={() => navigate("/purchase-bills/new")}
+                  className="flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold active:scale-95 transition-all bg-violet-500 text-white"
+                >
+                  <Package size={15} />
+                  Record
+                </button>
+              )}
             </div>
           </div>
 
@@ -155,41 +177,17 @@ export default function BillsPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={listening ? "🎤 Listening…" : t("searchBillsPlaceholder")}
-              className={`w-full border rounded-xl pl-9 pr-20 py-3 text-sm focus:outline-none transition-colors bg-background ${listening ? "border-red-500/60 focus:border-red-500" : "border-border focus:border-primary"}`}
+              placeholder={t("searchBillsPlaceholder")}
+              className="w-full border border-border rounded-xl pl-9 pr-10 py-3 text-sm focus:outline-none focus:border-primary transition-colors bg-background"
             />
             <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              {search && !listening && (
+              {search && (
                 <button onClick={() => setSearch("")} className="w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground">
                   <X size={13} />
                 </button>
               )}
-              <button
-                type="button"
-                onClick={listening ? stopVoice : startVoice}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all active:scale-90 ${listening ? "bg-red-500 text-white shadow-md shadow-red-500/40" : "bg-secondary text-muted-foreground hover:bg-primary/15 hover:text-primary"}`}
-              >
-                {listening
-                  ? <motion.div animate={{ scale: [1, 1.25, 1] }} transition={{ repeat: Infinity, duration: 0.7 }}><MicOff size={14} /></motion.div>
-                  : <Mic size={14} />}
-              </button>
             </div>
           </div>
-
-          <AnimatePresence>
-            {listening && (
-              <motion.div
-                initial={{ opacity: 0, y: -6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                className="flex items-center gap-2 mt-2 px-3 py-2 bg-red-500/10 border border-red-500/25 rounded-xl"
-              >
-                <motion.div className="w-2 h-2 rounded-full bg-red-500 shrink-0" animate={{ scale: [1, 1.6, 1] }} transition={{ repeat: Infinity, duration: 0.7 }} />
-                <span className="text-xs text-red-400 font-medium">Listening — speak a name, mobile, or bill number</span>
-                {search && <span className="ml-auto text-xs text-foreground font-semibold truncate max-w-[120px]">"{search}"</span>}
-              </motion.div>
-            )}
-          </AnimatePresence>
 
           <div className="flex items-center gap-2 mt-2">
             <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide flex-1">
@@ -305,7 +303,7 @@ export default function BillsPage() {
           )}
         </AnimatePresence>
 
-        {isLoading && (
+        {(isSales ? isLoading : purchaseLoading) && (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-24 bg-card rounded-2xl border border-border animate-pulse" />
@@ -313,31 +311,52 @@ export default function BillsPage() {
           </div>
         )}
 
-        {!isLoading && bills.length === 0 && (
+        {!isSales && !purchaseLoading && purchaseBills.length === 0 && (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className={`w-20 h-20 rounded-full flex items-center justify-center mb-4 ${isSales ? "bg-amber-500/10" : "bg-violet-500/10"}`}>
-              <TabIcon size={32} className={isSales ? "text-amber-500" : "text-violet-500"} />
+            <div className="w-20 h-20 rounded-full flex items-center justify-center mb-4 bg-violet-500/10">
+              <Package size={32} className="text-violet-500" />
             </div>
             <h3 className="text-lg font-semibold text-foreground mb-1">
-              {search || yearFilter || dateFrom || dateTo ? t("noBillsFound") : `No ${isSales ? t("salesBills") : t("purchaseBills")} yet`}
+              {search || yearFilter || dateFrom || dateTo ? t("noBillsFound") : "No purchase records yet"}
             </h3>
             <p className="text-sm text-muted-foreground max-w-xs mb-6">
-              {search || yearFilter || dateFrom || dateTo
-                ? t("noResults")
-                : t("importDesc")}
+              {search || yearFilter || dateFrom || dateTo ? t("noResults") : "Record gold/silver purchases from sellers."}
+            </p>
+            {!search && !yearFilter && !dateFrom && !dateTo && (
+              <button
+                onClick={() => navigate("/purchase-bills/new")}
+                className="bg-violet-500 text-white rounded-xl px-6 py-3 text-sm font-semibold flex items-center justify-center gap-2"
+              >
+                <Package size={16} />
+                Record Purchase
+              </button>
+            )}
+          </div>
+        )}
+
+        {isSales && !isLoading && bills.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="w-20 h-20 rounded-full flex items-center justify-center mb-4 bg-amber-500/10">
+              <ShoppingBag size={32} className="text-amber-500" />
+            </div>
+            <h3 className="text-lg font-semibold text-foreground mb-1">
+              {search || yearFilter || dateFrom || dateTo ? t("noBillsFound") : `No ${t("salesBills")} yet`}
+            </h3>
+            <p className="text-sm text-muted-foreground max-w-xs mb-6">
+              {search || yearFilter || dateFrom || dateTo ? t("noResults") : t("importDesc")}
             </p>
             {!search && !yearFilter && !dateFrom && !dateTo && (
               <div className="flex flex-col gap-3 w-full max-w-xs">
                 <button
-                  onClick={() => navigate(`/bills/import?type=${activeTab}`)}
+                  onClick={() => navigate(`/bills/import?type=sales`)}
                   className="bg-card border border-border rounded-xl px-6 py-3 text-sm font-semibold flex items-center justify-center gap-2 text-foreground"
                 >
                   <FileSpreadsheet size={16} className="text-green-500" />
                   {t("importExcel")}
                 </button>
                 <button
-                  onClick={() => navigate(`/bills/new?type=${activeTab}`)}
-                  className={`text-white rounded-xl px-6 py-3 text-sm font-semibold flex items-center justify-center gap-2 ${tabColor}`}
+                  onClick={() => navigate(`/bills/new?type=sales`)}
+                  className="bg-amber-500 text-white rounded-xl px-6 py-3 text-sm font-semibold flex items-center justify-center gap-2"
                 >
                   <Upload size={16} />
                   {t("uploadBill")}
@@ -347,7 +366,63 @@ export default function BillsPage() {
           </div>
         )}
 
-        {!isLoading && bills.map((bill, i) => {
+        {!isSales && !purchaseLoading && purchaseBills.map((pb, i) => (
+          <motion.div
+            key={pb.id}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: Math.min(i * 0.03, 0.3) }}
+            className="w-full bg-card border border-violet-500/20 rounded-2xl p-4 text-left hover:border-violet-500/40 transition-all"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 flex-1 min-w-0">
+                <div className="shrink-0 w-10 h-10 rounded-xl flex items-center justify-center bg-violet-500/10">
+                  <Package size={20} className="text-violet-500" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-foreground truncate">{pb.seller_name}</p>
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
+                    <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Hash size={10} />{pb.bill_number}
+                    </span>
+                    {pb.seller_mobile && (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Phone size={10} />{pb.seller_mobile}
+                      </span>
+                    )}
+                    {pb.seller_city && (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <MapPin size={10} />{pb.seller_city}
+                      </span>
+                    )}
+                    {pb.purchase_date && (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Calendar size={10} />
+                        {new Date(pb.purchase_date).toLocaleDateString("en-IN")}
+                      </span>
+                    )}
+                  </div>
+                  {pb.net_payable && (
+                    <p className="text-xs text-violet-500 font-medium mt-0.5 flex items-center gap-0.5">
+                      <IndianRupee size={10} />
+                      {Number(pb.net_payable).toLocaleString("en-IN")}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {pb.metal_type === "silver" ? (
+                  <span className="text-[10px] bg-slate-500/15 text-slate-400 px-1.5 py-0.5 rounded-full font-medium">Silver</span>
+                ) : (
+                  <span className="text-[10px] bg-yellow-500/15 text-yellow-500 px-1.5 py-0.5 rounded-full font-medium">Gold</span>
+                )}
+                <ChevronRight size={14} className="text-muted-foreground" />
+              </div>
+            </div>
+          </motion.div>
+        ))}
+
+        {isSales && !isLoading && bills.map((bill, i) => {
           const hasFile = !!bill.fileUrl;
           const fromExcel = bill.importSource?.startsWith("excel");
           const isMerged = hasFile && fromExcel;

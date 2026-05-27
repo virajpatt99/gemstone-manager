@@ -1,19 +1,19 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { ArrowLeft, Link, Gem, Star, Circle, CircleDot, Layers, Upload, X } from "lucide-react";
+import { ArrowLeft, Upload, X } from "lucide-react";
 import { useCreateProduct, useAddProductImage, getListProductsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 
 const CATEGORIES = [
-  { id: "chains", label: "Chains", Icon: Link },
-  { id: "earrings", label: "Earrings", Icon: Gem },
-  { id: "pendants", label: "Pendants", Icon: Star },
-  { id: "rings", label: "Rings", Icon: Circle },
-  { id: "bangles", label: "Bangles", Icon: CircleDot },
-  { id: "necklaces", label: "Necklaces", Icon: Layers },
+  { id: "chains", label: "Chains", emoji: "⛓️" },
+  { id: "earrings", label: "Earrings", emoji: "💎" },
+  { id: "pendants", label: "Pendants", emoji: "🔮" },
+  { id: "rings", label: "Rings", emoji: "💍" },
+  { id: "bangles", label: "Bangles", emoji: "🪬" },
+  { id: "necklaces", label: "Necklaces", emoji: "📿" },
 ];
 
 const DEFAULT_PURITIES = ["24K", "22K", "20K", "18K", "14K", "10K", "Silver 925"];
@@ -158,10 +158,10 @@ export default function NewProductPage() {
           <div>
             <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("category")}</label>
             <div className="grid grid-cols-3 gap-2">
-              {CATEGORIES.map(({ id, label, Icon }) => (
+              {CATEGORIES.map(({ id, label, emoji }) => (
                 <button key={id} onClick={() => setCategory(id)}
                   className={`flex flex-col items-center gap-1.5 py-4 rounded-2xl border transition-all active:scale-90 ${category === id ? "bg-primary/20 border-primary text-primary" : "bg-card border-border text-muted-foreground"}`}>
-                  <Icon size={24} />
+                  <span className="text-2xl leading-none">{emoji}</span>
                   <span className="text-xs font-medium">{label}</span>
                 </button>
               ))}

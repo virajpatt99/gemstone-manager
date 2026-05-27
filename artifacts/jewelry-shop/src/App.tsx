@@ -28,6 +28,7 @@ import BillsPage from "@/pages/bills/index";
 import NewBillPage from "@/pages/bills/new";
 import BillDetailPage from "@/pages/bills/detail";
 import ImportBillsPage from "@/pages/bills/import";
+import NewPurchaseBillPage from "@/pages/bills/purchase-new";
 import BarcodesPage from "@/pages/barcodes";
 import ReportsPage from "@/pages/reports";
 import NotFound from "@/pages/not-found";
@@ -155,6 +156,12 @@ function AppRoutes() {
           <Route path="/bills/new">
             <ProtectedRoute roles={["owner", "manager", "worker"]}>
               <NewBillPage />
+            </ProtectedRoute>
+          </Route>
+
+          <Route path="/purchase-bills/new">
+            <ProtectedRoute roles={["owner", "manager", "worker"]}>
+              <NewPurchaseBillPage />
             </ProtectedRoute>
           </Route>
 
