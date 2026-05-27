@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { LogoutButton } from "@/components/LogoutButton";
 
 const ROLE_COLORS: Record<string, { bg: string; text: string; border: string }> = {
   owner:    { bg: "bg-primary/20",     text: "text-primary",     border: "border-primary/30" },

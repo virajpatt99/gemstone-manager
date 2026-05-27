@@ -67,6 +67,7 @@ A mobile-first, visual-first shop management app for jewelry stores. Supports ow
 ## Seed credentials
 
 - **Owner**: mobile `9876543210` / PIN `1234`
+- **Manager**: mobile `9876543213` / PIN `2580`
 - **Worker**: mobile `9876543211` / PIN `5678`
 - **Customer**: mobile `9876543212` / PIN `9999`
 
