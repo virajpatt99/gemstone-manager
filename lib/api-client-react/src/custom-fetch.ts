@@ -1,5 +1,11 @@
 export type CustomFetchOptions = RequestInit & {
   responseType?: "json" | "text" | "blob" | "auto";
+  /**
+   * Retry transient gateway failures (502/503/504, and network errors for
+   * idempotent requests) with backoff. Defaults to `true`. Set `false` to
+   * disable — e.g. for a request that must fail fast.
+   */
+  coldStartRetry?: boolean;
 };
 
 export type ErrorType<T = unknown> = ApiError<T>;
@@ -10,6 +16,34 @@ export type AuthTokenGetter = () => Promise<string | null> | string | null;
 
 const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
+
+// ---------------------------------------------------------------------------
+// Cold-start tolerance
+// ---------------------------------------------------------------------------
+// Sleeping hosts (e.g. a Render free service idle >15 min) return gateway
+// errors — or fail to connect — for ~30-60s while the instance wakes. Rather
+// than surface that as a failure on the first request after idle, we retry
+// these transient failures with backoff. A per-attempt timeout stops a hung
+// socket from blocking forever.
+const COLD_START_STATUSES = new Set([502, 503, 504]);
+const RETRY_BACKOFF_MS = [1500, 3000, 5000, 8000, 12000, 15000, 15000]; // ~60s of waiting across retries
+const PER_ATTEMPT_TIMEOUT_MS = 30_000;
+
+function abortError(): Error {
+  const err = new Error("The operation was aborted.");
+  err.name = "AbortError";
+  return err;
+}
+
+function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(abortError());
+    const onAbort = () => { cleanup(); reject(abortError()); };
+    const cleanup = () => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); };
+    const timer = setTimeout(() => { cleanup(); resolve(); }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Module-level configuration
@@ -360,7 +394,49 @@ export async function customFetch<T = unknown>(
 
   const requestInfo = { method, url: resolveUrl(input) };
 
-  const response = await fetch(input, { ...init, method, headers, credentials: "include" });
+  // Retry transient gateway failures so a cold-starting host doesn't surface as
+  // an error on the first request. 502/503/504 are retried for any method (the
+  // gateway rejected the request, so it never reached the app and re-sending is
+  // safe); thrown network/timeout errors are retried only for idempotent
+  // methods to avoid accidental double-submits.
+  const callerSignal = init.signal ?? null;
+  const isIdempotent = method === "GET" || method === "HEAD";
+  const maxAttempts = options.coldStartRetry === false ? 1 : RETRY_BACKOFF_MS.length + 1;
+
+  let response: Response | null = null;
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (callerSignal?.aborted) throw abortError();
+
+    const attemptCtrl = new AbortController();
+    const onCallerAbort = () => attemptCtrl.abort();
+    callerSignal?.addEventListener("abort", onCallerAbort, { once: true });
+    const timer = setTimeout(() => attemptCtrl.abort(), PER_ATTEMPT_TIMEOUT_MS);
+
+    try {
+      const res = await fetch(input, { ...init, method, headers, credentials: "include", signal: attemptCtrl.signal });
+      if (COLD_START_STATUSES.has(res.status) && attempt < maxAttempts - 1) {
+        await sleep(RETRY_BACKOFF_MS[attempt], callerSignal);
+        continue;
+      }
+      response = res;
+      break;
+    } catch (err) {
+      if (callerSignal?.aborted) throw err; // caller cancelled — propagate, don't retry
+      lastError = err;
+      if (isIdempotent && attempt < maxAttempts - 1) {
+        await sleep(RETRY_BACKOFF_MS[attempt], callerSignal);
+        continue;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", onCallerAbort);
+    }
+  }
+
+  if (!response) throw lastError ?? new Error("Request failed");
 
   if (!response.ok) {
     const errorData = await parseErrorBody(response, method);

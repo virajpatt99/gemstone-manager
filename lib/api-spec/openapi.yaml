@@ -1146,13 +1146,58 @@ components:
         status:
           type: string
           enum: [pending, partial, completed]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SaleItem"
         createdAt:
           type: string
           format: date-time
 
+    SaleItem:
+      type: object
+      required: [productId]
+      properties:
+        id:
+          type: integer
+        saleId:
+          type: integer
+        productId:
+          type: integer
+        productName:
+          type: ["string", "null"]
+        productCategory:
+          type: ["string", "null"]
+        pcs:
+          type: integer
+        grossWeight:
+          type: ["string", "null"]
+        netWeight:
+          type: ["string", "null"]
+        purity:
+          type: ["string", "null"]
+        metalType:
+          type: ["string", "null"]
+        metalValue:
+          type: ["string", "null"]
+        makingChargeType:
+          type: ["string", "null"]
+        makingChargeValue:
+          type: ["string", "null"]
+        makingChargeAmount:
+          type: ["string", "null"]
+        taxableValue:
+          type: ["string", "null"]
+        gstAmount:
+          type: ["string", "null"]
+        lineTotal:
+          type: ["string", "null"]
+        description:
+          type: ["string", "null"]
+
     SaleInput:
       type: object
-      required: [customerId, productId, saleDate, totalAmount, advancePaid]
+      required: [customerId, saleDate, totalAmount, advancePaid]
       properties:
         customerId:
           type: integer
@@ -1167,6 +1212,10 @@ components:
           type: number
         notes:
           type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SaleItem"
 
     SaleUpdate:
       type: object

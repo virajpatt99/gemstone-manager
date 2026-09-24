@@ -8,6 +8,7 @@ import { useListBills } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
@@ -22,9 +23,12 @@ export default function CustomerDetailPage({ id }: { id: number }) {
   const [, navigate] = useLocation();
   const { t, lang } = useLang();
   const { toast } = useToast();
+  const { user: authUser } = useAuth();
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<"purchases" | "bills">("purchases");
+  const [accountPin, setAccountPin] = useState("");
+  const [creatingAccount, setCreatingAccount] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
   const [editName, setEditName] = useState("");
   const [editMobile, setEditMobile] = useState("");
@@ -51,9 +55,34 @@ export default function CustomerDetailPage({ id }: { id: number }) {
     setShowEdit(true);
   };
 
+  const handleCreateAccount = async () => {
+    if (!accountPin || accountPin.length < 4) {
+      toast({ title: t("enterPin4"), variant: "destructive" });
+      return;
+    }
+    setCreatingAccount(true);
+    try {
+      const res = await fetch(`/api/customers/${id}/create-account`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: accountPin }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error ?? "Failed");
+      queryClient.invalidateQueries({ queryKey: getGetCustomerQueryKey(id) });
+      toast({ title: t("customerLoginCreated") });
+      setAccountPin("");
+    } catch (e: any) {
+      toast({ title: e.message ?? t("failedCreateLogin"), variant: "destructive" });
+    } finally {
+      setCreatingAccount(false);
+    }
+  };
+
   const handleSave = async () => {
     if (!editName) {
-      toast({ title: "Name is required", variant: "destructive" });
+      toast({ title: t("nameRequired"), variant: "destructive" });
       return;
     }
     setSaving(true);
@@ -73,10 +102,10 @@ export default function CustomerDetailPage({ id }: { id: number }) {
       if (!res.ok) throw new Error("Failed");
       queryClient.invalidateQueries({ queryKey: getGetCustomerQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
-      toast({ title: "Contact updated" });
+      toast({ title: t("contactUpdated") });
       setShowEdit(false);
     } catch {
-      toast({ title: "Failed to save", variant: "destructive" });
+      toast({ title: t("failedSaveChanges"), variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -167,6 +196,33 @@ export default function CustomerDetailPage({ id }: { id: number }) {
           {c.notes && <p className="text-muted-foreground text-sm mt-3 pt-3 border-t border-border">{c.notes}</p>}
         </div>
 
+        {authUser?.role === "owner" && (
+          <div className="bg-card border border-border rounded-2xl p-4 mb-4">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">{t("customerLogin")}</p>
+            {(c.userId ?? c.user_id) ? (
+              <p className="text-sm text-emerald-400">{t("linkedLoginAccount").replace("#{id}", String(c.userId ?? c.user_id))}</p>
+            ) : (
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={accountPin}
+                  onChange={(e) => setAccountPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder={t("pin4Placeholder")}
+                  maxLength={6}
+                  className="flex-1 h-11 bg-background border border-border rounded-xl px-3 text-sm tracking-widest text-center"
+                />
+                <button
+                  onClick={handleCreateAccount}
+                  disabled={creatingAccount || !c.mobile}
+                  className="px-4 h-11 bg-primary text-primary-foreground rounded-xl text-sm font-semibold disabled:opacity-40"
+                >
+                  {creatingAccount ? t("creatingLogin") : t("createLogin")}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex bg-card border border-border rounded-xl p-1 mb-4 gap-1">
           <button
             onClick={() => setActiveTab("purchases")}
@@ -219,8 +275,8 @@ export default function CustomerDetailPage({ id }: { id: number }) {
                       <ShoppingBag size={18} className="text-primary" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-foreground truncate">{sale.productName}</p>
-                      <p className="text-xs text-muted-foreground">{formatDate(sale.saleDate)}</p>
+                      <p className="font-semibold text-foreground truncate">{sale.items?.length ? sale.items.map((it: any) => it.productName).join(", ") : sale.productName}</p>
+                      <p className="text-xs text-muted-foreground">{formatDate(sale.saleDate)}{sale.items?.length > 1 ? ` · ${sale.items.length} ${t("itemsLabel")}` : ""}</p>
                     </div>
                     <div className="text-right shrink-0">
                       <p className="font-bold text-foreground text-sm">{formatAmount(sale.totalAmount)}</p>
@@ -341,7 +397,7 @@ export default function CustomerDetailPage({ id }: { id: number }) {
                     value={editMobile}
                     onChange={(e) => setEditMobile(e.target.value)}
                     type="tel"
-                    placeholder="e.g. 9876543210"
+                    placeholder={t("mobilePlaceholder")}
                     className="w-full h-12 bg-background border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
                   />
                 </div>

@@ -68,6 +68,10 @@
 
 /* LIGHT MODE - Enforced as dark since it's a premium dark app */
 :root {
+  --bottom-nav-height: 4.25rem;
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --bottom-nav-total-height: calc(var(--bottom-nav-height) + var(--safe-area-bottom));
+
   --button-outline: rgba(255,255,255, .10);
   --badge-outline: rgba(255,255,255, .05);
   --opaque-button-border-intensity: 9;
@@ -302,5 +306,54 @@
   .border.active-elevate-2:not(.no-active-interaction-elevate)::after,
   .border.hover-elevate:not(.no-hover-interaction-elevate)::after {
     inset: -1px;
+  }
+
+  .safe-area-bottom {
+    padding-bottom: var(--safe-area-bottom);
+  }
+
+  /* Responsive offsets for fixed/sticky UI above the mobile bottom nav (hidden md+). */
+  .fixed-above-bottom-nav {
+    bottom: var(--bottom-nav-total-height);
+  }
+
+  .sticky-above-bottom-nav {
+    bottom: var(--bottom-nav-total-height);
+  }
+
+  .float-above-bottom-nav {
+    bottom: calc(var(--bottom-nav-total-height) + 0.75rem);
+  }
+
+  .page-padding-fixed-footer {
+    padding-bottom: calc(9.5rem + var(--safe-area-bottom));
+  }
+
+  .mobile-nav-page-padding {
+    padding-bottom: 7rem;
+  }
+
+  .modal-footer-above-nav {
+    padding-bottom: calc(5.5rem + var(--safe-area-bottom));
+  }
+
+  @media (min-width: 768px) {
+    .fixed-above-bottom-nav,
+    .sticky-above-bottom-nav {
+      bottom: 0;
+    }
+
+    .float-above-bottom-nav {
+      bottom: 1.5rem;
+    }
+
+    .page-padding-fixed-footer,
+    .mobile-nav-page-padding {
+      padding-bottom: 1.5rem;
+    }
+
+    .modal-footer-above-nav {
+      padding-bottom: 1.25rem;
+    }
   }
 }

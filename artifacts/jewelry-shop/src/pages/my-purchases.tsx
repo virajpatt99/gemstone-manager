@@ -6,6 +6,7 @@ import { useGetMe, useListSales, useLogout, getGetMeQueryKey, getListSalesQueryK
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LangContext";
+import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
 
 export default function MyPurchasesPage() {
   const [, navigate] = useLocation();
@@ -41,7 +42,7 @@ export default function MyPurchasesPage() {
   function formatDate(d: string) { return new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }); }
 
   return (
-    <div className="min-h-screen bg-background pb-10">
+    <div className={`min-h-screen bg-background ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
       <div className="px-5 pt-12 pb-4">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">
@@ -58,6 +59,23 @@ export default function MyPurchasesPage() {
             <span className="text-muted-foreground text-sm font-medium">{t("logout")}</span>
           </button>
         </div>
+
+        {!isLoading && (sales?.length ?? 0) > 0 && (
+          <div className="grid grid-cols-2 gap-3 mb-5">
+            <div className="p-4 rounded-2xl bg-card border border-border">
+              <p className="text-xs text-muted-foreground">{t("totalAmount")}</p>
+              <p className="text-lg font-bold text-foreground">
+                {formatAmount((sales as any[]).reduce((a, s) => a + Number(s.totalAmount), 0))}
+              </p>
+            </div>
+            <div className="p-4 rounded-2xl bg-card border border-border">
+              <p className="text-xs text-muted-foreground">{t("balanceDue")}</p>
+              <p className="text-lg font-bold text-amber-400">
+                {formatAmount((sales as any[]).reduce((a, s) => a + Number(s.remainingAmount), 0))}
+              </p>
+            </div>
+          </div>
+        )}
 
         <h2 className="text-base font-semibold text-foreground mb-4">{t("myPurchases")}</h2>
 
@@ -90,9 +108,18 @@ export default function MyPurchasesPage() {
                       <div className="w-12 h-12 rounded-xl bg-primary/15 flex items-center justify-center">
                         <Gem size={20} className="text-primary" />
                       </div>
-                      <div>
-                        <p className="font-semibold text-foreground">{sale.productName}</p>
-                        <p className="text-xs text-muted-foreground capitalize">{sale.productCategory}</p>
+                      <div className="min-w-0">
+                        {sale.items?.length ? (
+                          <>
+                            <p className="font-semibold text-foreground truncate">{sale.items.length > 1 ? `${sale.items.length} items` : sale.items[0].productName}</p>
+                            <p className="text-xs text-muted-foreground capitalize truncate">{sale.items.map((it: any) => it.productName).join(", ")}</p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="font-semibold text-foreground">{sale.productName}</p>
+                            <p className="text-xs text-muted-foreground capitalize">{sale.productCategory}</p>
+                          </>
+                        )}
                       </div>
                     </div>
                     <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${ss.bg} ${ss.text}`}>{statusLabel(sale.status)}</span>

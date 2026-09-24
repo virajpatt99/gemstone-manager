@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AnimatePresence } from "framer-motion";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { LangProvider } from "@/contexts/LangContext";
-import { BottomNav } from "@/components/BottomNav";
+import { AppLayout } from "@/components/AppLayout";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 
 import LoginPage from "@/pages/login";
@@ -13,6 +13,8 @@ import DashboardPage from "@/pages/dashboard";
 import ProductsPage from "@/pages/products/index";
 import NewProductPage from "@/pages/products/new";
 import ProductDetailPage from "@/pages/products/detail";
+import ProductOpeningStockPage from "@/pages/products/opening-stock";
+import ProductStockAdjustmentPage from "@/pages/products/stock-adjustment";
 import SalesPage from "@/pages/sales/index";
 import NewSalePage from "@/pages/sales/new";
 import SaleDetailPage from "@/pages/sales/detail";
@@ -29,8 +31,20 @@ import NewBillPage from "@/pages/bills/new";
 import BillDetailPage from "@/pages/bills/detail";
 import ImportBillsPage from "@/pages/bills/import";
 import NewPurchaseBillPage from "@/pages/bills/purchase-new";
+import PurchasesPage from "@/pages/purchases/index";
+import NewPurchasePage from "@/pages/purchases/new";
+import PurchaseDetailPage from "@/pages/purchases/detail";
+import MaterialStockPage from "@/pages/material-stock/index";
+import MaterialStockDetailPage from "@/pages/material-stock/detail";
+import MaterialStockRefinePage from "@/pages/material-stock/refine";
+import MaterialStockCreateProductPage from "@/pages/material-stock/create-product";
+import MaterialOpeningPage from "@/pages/material-stock/opening";
+import MaterialAdjustPage from "@/pages/material-stock/adjust";
 import BarcodesPage from "@/pages/barcodes";
 import ReportsPage from "@/pages/reports";
+import ExchangesPage from "@/pages/exchanges/index";
+import NewExchangePage from "@/pages/exchanges/new";
+import ExchangeDetailPage from "@/pages/exchanges/detail";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -46,7 +60,7 @@ function AppRoutes() {
   if (isLoading) return null;
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <AppLayout>
       <AnimatePresence mode="wait">
         <Switch key={location}>
           <Route path="/login" component={LoginPage} />
@@ -67,6 +81,22 @@ function AppRoutes() {
             <ProtectedRoute roles={["owner", "manager", "worker"]}>
               <NewProductPage />
             </ProtectedRoute>
+          </Route>
+
+          <Route path="/products/:id/opening-stock">
+            {(params) => (
+              <ProtectedRoute roles={["owner", "manager"]}>
+                <ProductOpeningStockPage productId={Number(params.id)} />
+              </ProtectedRoute>
+            )}
+          </Route>
+
+          <Route path="/products/:id/stock-adjustment">
+            {(params) => (
+              <ProtectedRoute roles={["owner", "manager"]}>
+                <ProductStockAdjustmentPage productId={Number(params.id)} />
+              </ProtectedRoute>
+            )}
           </Route>
 
           <Route path="/products/:id">
@@ -148,13 +178,13 @@ function AppRoutes() {
           </Route>
 
           <Route path="/bills">
-            <ProtectedRoute roles={["owner", "manager", "worker"]}>
+            <ProtectedRoute roles={["owner", "manager"]}>
               <BillsPage />
             </ProtectedRoute>
           </Route>
 
           <Route path="/bills/new">
-            <ProtectedRoute roles={["owner", "manager", "worker"]}>
+            <ProtectedRoute roles={["owner", "manager"]}>
               <NewBillPage />
             </ProtectedRoute>
           </Route>
@@ -165,15 +195,75 @@ function AppRoutes() {
             </ProtectedRoute>
           </Route>
 
-          <Route path="/bills/import">
+          <Route path="/purchases">
             <ProtectedRoute roles={["owner", "manager", "worker"]}>
+              <PurchasesPage />
+            </ProtectedRoute>
+          </Route>
+
+          <Route path="/purchases/new">
+            <ProtectedRoute roles={["owner", "manager", "worker"]}>
+              <NewPurchasePage />
+            </ProtectedRoute>
+          </Route>
+
+          <Route path="/purchases/:id">
+            {(params) => (
+              <ProtectedRoute roles={["owner", "manager", "worker"]}>
+                <PurchaseDetailPage id={Number(params.id)} />
+              </ProtectedRoute>
+            )}
+          </Route>
+
+          <Route path="/material-stock/opening">
+            <ProtectedRoute roles={["owner", "manager"]}>
+              <MaterialOpeningPage />
+            </ProtectedRoute>
+          </Route>
+
+          <Route path="/material-stock/:id/adjust">
+            {(params) => (
+              <ProtectedRoute roles={["owner", "manager"]}>
+                <MaterialAdjustPage lotId={Number(params.id)} />
+              </ProtectedRoute>
+            )}
+          </Route>
+
+          <Route path="/material-stock/refine">
+            <ProtectedRoute roles={["owner", "manager", "worker"]}>
+              <MaterialStockRefinePage />
+            </ProtectedRoute>
+          </Route>
+
+          <Route path="/material-stock/create-product">
+            <ProtectedRoute roles={["owner", "manager", "worker"]}>
+              <MaterialStockCreateProductPage />
+            </ProtectedRoute>
+          </Route>
+
+          <Route path="/material-stock/:id">
+            {(params) => (
+              <ProtectedRoute roles={["owner", "manager", "worker"]}>
+                <MaterialStockDetailPage id={Number(params.id)} />
+              </ProtectedRoute>
+            )}
+          </Route>
+
+          <Route path="/material-stock">
+            <ProtectedRoute roles={["owner", "manager", "worker"]}>
+              <MaterialStockPage />
+            </ProtectedRoute>
+          </Route>
+
+          <Route path="/bills/import">
+            <ProtectedRoute roles={["owner", "manager"]}>
               <ImportBillsPage />
             </ProtectedRoute>
           </Route>
 
           <Route path="/bills/:id">
             {(params) => (
-              <ProtectedRoute roles={["owner", "manager", "worker"]}>
+              <ProtectedRoute roles={["owner", "manager"]}>
                 <BillDetailPage id={Number(params.id)} />
               </ProtectedRoute>
             )}
@@ -191,11 +281,30 @@ function AppRoutes() {
             </ProtectedRoute>
           </Route>
 
+          <Route path="/exchanges">
+            <ProtectedRoute roles={["owner", "manager"]}>
+              <ExchangesPage />
+            </ProtectedRoute>
+          </Route>
+
+          <Route path="/exchanges/new">
+            <ProtectedRoute roles={["owner", "manager"]}>
+              <NewExchangePage />
+            </ProtectedRoute>
+          </Route>
+
+          <Route path="/exchanges/:id">
+            {(params) => (
+              <ProtectedRoute roles={["owner", "manager"]}>
+                <ExchangeDetailPage id={Number(params.id)} />
+              </ProtectedRoute>
+            )}
+          </Route>
+
           <Route component={NotFound} />
         </Switch>
       </AnimatePresence>
-      <BottomNav />
-    </div>
+    </AppLayout>
   );
 }
 

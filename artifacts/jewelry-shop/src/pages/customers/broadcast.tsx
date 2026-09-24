@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useListCustomers } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
+import { FLOAT_ABOVE_BOTTOM_NAV_CLASS } from "@/lib/layoutConstants";
 
 type Lang = "en" | "gu" | "hi";
 
@@ -455,7 +456,7 @@ export default function BroadcastPage() {
             initial={{ y: 80, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 80, opacity: 0 }}
-            className="fixed bottom-6 left-4 right-4 z-40"
+            className={`fixed left-4 right-4 z-[60] ${FLOAT_ABOVE_BOTTOM_NAV_CLASS}`}
           >
             <div className="bg-[#25D366] rounded-2xl px-4 py-3.5 shadow-2xl flex items-center justify-between gap-3">
               <div>

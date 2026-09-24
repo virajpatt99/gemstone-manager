@@ -4,6 +4,10 @@ import { motion } from "framer-motion";
 import { Plus, Search, Link, Gem, Star, Circle, CircleDot, Layers, Package } from "lucide-react";
 import { useListProducts, getListProductsQueryKey } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
+import { categoryLabel } from "@/lib/categoryLabels";
+import { productDisplayName } from "@/lib/itemDisplay";
+import { formatPurityValue } from "@/lib/purity";
+import { formatProductListWeight } from "@/lib/productWeightDisplay";
 
 const CATEGORY_IDS = [
   { id: "", Icon: Package },
@@ -22,19 +26,11 @@ function getCategoryIcon(cat: string) {
 
 export default function ProductsPage() {
   const [, navigate] = useLocation();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
 
-  const CATEGORIES = [
-    { id: "", label: t("allSales"), Icon: Package },
-    { id: "chains", label: "Chains", Icon: Link },
-    { id: "earrings", label: "Earrings", Icon: Gem },
-    { id: "pendants", label: "Pendants", Icon: Star },
-    { id: "rings", label: "Rings", Icon: Circle },
-    { id: "bangles", label: "Bangles", Icon: CircleDot },
-    { id: "necklaces", label: "Necklaces", Icon: Layers },
-  ];
+  const getFilterLabel = (id: string) => (id ? categoryLabel(id, lang) : t("viewAll"));
 
   const { data: products, isLoading } = useListProducts(
     { category: category || undefined, search: search || undefined },
@@ -64,16 +60,16 @@ export default function ProductsPage() {
             data-testid="input-search-products"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("searchProducts")}
+            placeholder={t("searchByNameBarcode")}
             className="w-full h-11 bg-card border border-border rounded-xl pl-9 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
           />
         </div>
 
         <div className="flex gap-2 overflow-x-auto pb-2 mb-5 scrollbar-hide">
-          {CATEGORIES.map(({ id, label, Icon }) => (
+          {CATEGORY_IDS.map(({ id, Icon }) => (
             <button
-              key={id}
-              data-testid={`category-filter-${label.toLowerCase()}`}
+              key={id || "all"}
+              data-testid={`category-filter-${id || "all"}`}
               onClick={() => setCategory(id)}
               className={`flex items-center gap-1.5 px-4 py-2.5 rounded-full border text-sm font-medium whitespace-nowrap transition-all active:scale-95 ${
                 category === id
@@ -82,7 +78,7 @@ export default function ProductsPage() {
               }`}
             >
               <Icon size={14} />
-              {label}
+              {getFilterLabel(id)}
             </button>
           ))}
         </div>
@@ -124,7 +120,7 @@ export default function ProductsPage() {
                 >
                   <div className="aspect-square bg-secondary relative overflow-hidden">
                     {primaryImage ? (
-                      <img src={primaryImage} alt={product.name} className="w-full h-full object-cover" />
+                      <img src={primaryImage} alt={productDisplayName(product, lang)} className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
                         <Icon size={40} className="text-muted-foreground/40" />
@@ -132,16 +128,23 @@ export default function ProductsPage() {
                     )}
                     {product.quantity <= 2 && (
                       <div className="absolute top-2 right-2 bg-amber-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
-                        {product.quantity === 0 ? "Out" : `${product.quantity} ${t("left")}`}
+                        {product.quantity === 0 ? t("outShort") : `${product.quantity} ${t("left")}`}
                       </div>
                     )}
                   </div>
                   <div className="p-3">
-                    <p className="font-semibold text-foreground text-sm truncate">{product.name}</p>
+                    <p className="font-semibold text-foreground text-sm truncate">{productDisplayName(product, lang)}</p>
                     <div className="flex items-center justify-between mt-1">
-                      <span className="text-xs text-primary font-medium">{product.purity}</span>
-                      <span className="text-xs text-muted-foreground">{product.weight}g</span>
+                      <span className="text-xs text-primary font-medium">
+                        {(product as any).metal_type === "silver" ? t("silver") : t("gold")} · {formatPurityValue((product as any).metal_type, (product as any).purity)}
+                      </span>
+                      <span className="text-xs text-muted-foreground text-right leading-tight">
+                        {formatProductListWeight(product.weight, product.quantity ?? 0, t)}
+                      </span>
                     </div>
+                    {product.barcode && (
+                      <p className="text-[10px] text-muted-foreground font-mono mt-1 truncate">{product.barcode}</p>
+                    )}
                   </div>
                 </motion.button>
               );

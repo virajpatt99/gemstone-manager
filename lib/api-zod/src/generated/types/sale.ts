@@ -5,6 +5,7 @@
  * Jewelry Shop Management API
  * OpenAPI spec version: 0.1.0
  */
+import type { SaleItem } from './saleItem';
 import type { SaleStatus } from './saleStatus';
 
 export interface Sale {
@@ -26,5 +27,6 @@ export interface Sale {
   /** @nullable */
   notes?: string | null;
   status?: SaleStatus;
+  items?: SaleItem[];
   createdAt: Date;
 }

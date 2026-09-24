@@ -1,0 +1,30 @@
+# Render Blueprint — one web service that serves both the API and the web UI.
+# Deploy: push to GitHub → Render dashboard → New → Blueprint → pick this repo →
+# then set the 4 secret env vars (marked sync:false) in the dashboard.
+services:
+  - type: web
+    name: gemstone-manager
+    runtime: node
+    region: singapore          # closest to India + your Supabase (Tokyo)
+    plan: free                 # change to "starter" (~$7/mo) to avoid cold-start sleep
+    healthCheckPath: /api/healthz
+    buildCommand: >-
+      npm install -g pnpm@11 &&
+      pnpm install --no-frozen-lockfile &&
+      PORT=5173 BASE_PATH=/ pnpm --filter @workspace/jewelry-shop build &&
+      pnpm --filter @workspace/api-server build
+    startCommand: node artifacts/api-server/dist/index.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # --- secrets: set these in the Render dashboard (do NOT commit values) ---
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SESSION_SECRET
+        sync: false

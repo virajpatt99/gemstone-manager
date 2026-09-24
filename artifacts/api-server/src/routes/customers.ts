@@ -1,12 +1,36 @@
 import { Router } from "express";
-import { db, customersTable, salesTable, productsTable, historicalBillsTable } from "@workspace/db";
+import { db, customersTable, salesTable, productsTable, historicalBillsTable, usersTable } from "@workspace/db";
 import { eq, ilike, or, sql } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth";
+import { requireAuth, requireStaff, requireManagement, requireOwner } from "../middlewares/auth";
 import { logger } from "../lib/logger";
+import { getSaleItems } from "../lib/saleItems";
+import bcrypt from "bcryptjs";
+import { resolveCustomerIdForUser, customerOwnsRecord, linkCustomerToUser } from "../lib/customerAccess";
 
 const router = Router();
 
-router.get("/customers", requireAuth, async (req, res) => {
+router.get("/customers/me", requireAuth, async (req, res) => {
+  try {
+    const user = req.session.user!;
+    if (user.role !== "customer") {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+    const customerId = await resolveCustomerIdForUser(user);
+    if (!customerId) {
+      res.status(404).json({ error: "No customer record linked to this account" });
+      return;
+    }
+    const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, customerId));
+    if (!customer) { res.status(404).json({ error: "Not found" }); return; }
+    res.json(customer);
+  } catch (err) {
+    logger.error({ err }, "Get customer me error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/customers", requireStaff, async (req, res) => {
   try {
     const { search } = req.query as Record<string, string>;
     let query = db.select().from(customersTable).$dynamic();
@@ -19,7 +43,7 @@ router.get("/customers", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/customers/sync-from-bills", requireAuth, async (req, res) => {
+router.post("/customers/sync-from-bills", requireManagement, async (req, res) => {
   try {
     const bills = await db
       .select({
@@ -69,11 +93,11 @@ router.post("/customers/sync-from-bills", requireAuth, async (req, res) => {
     res.json({ success: true, created, skipped });
   } catch (err) {
     logger.error({ err }, "Sync customers from bills error");
-    res.status(500).json({ error: (err as Error).message ?? "Sync failed" });
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
-router.post("/customers", requireAuth, async (req, res) => {
+router.post("/customers", requireStaff, async (req, res) => {
   try {
     const { name, mobile, address, notes, gender } = req.body;
     if (mobile) {
@@ -94,6 +118,14 @@ router.post("/customers", requireAuth, async (req, res) => {
 router.get("/customers/:id", requireAuth, async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
+    const user = req.session.user!;
+    if (user.role === "customer") {
+      const owns = await customerOwnsRecord(user, id);
+      if (!owns) { res.status(403).json({ error: "Forbidden" }); return; }
+    } else if (!["owner", "manager", "worker"].includes(user.role)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
     const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, id));
     if (!customer) { res.status(404).json({ error: "Not found" }); return; }
     res.json(customer);
@@ -103,7 +135,7 @@ router.get("/customers/:id", requireAuth, async (req, res) => {
   }
 });
 
-router.patch("/customers/:id", requireAuth, async (req, res) => {
+router.patch("/customers/:id", requireStaff, async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
     const { name, mobile, address, notes, gender } = req.body;
@@ -122,9 +154,70 @@ router.patch("/customers/:id", requireAuth, async (req, res) => {
   }
 });
 
+router.post("/customers/:id/create-account", requireOwner, async (req, res) => {
+  try {
+    const customerId = parseInt(req.params.id as string);
+    const { pin, name, mobile } = req.body;
+    if (!pin || String(pin).length < 4) {
+      res.status(400).json({ error: "PIN required (minimum 4 digits)" });
+      return;
+    }
+    const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, customerId));
+    if (!customer) {
+      res.status(404).json({ error: "Customer not found" });
+      return;
+    }
+    if (customer.userId != null) {
+      res.status(409).json({ error: "Customer already has a linked login account" });
+      return;
+    }
+    const accountName = (typeof name === "string" && name.trim()) ? name.trim() : customer.name;
+    const accountMobile = (typeof mobile === "string" && mobile.trim()) ? mobile.trim() : customer.mobile;
+    if (!accountMobile) {
+      res.status(400).json({ error: "Customer mobile is required to create a login account" });
+      return;
+    }
+    const pinHash = await bcrypt.hash(String(pin), 10);
+    const [user] = await db.insert(usersTable).values({
+      name: accountName,
+      mobile: accountMobile,
+      pinHash,
+      role: "customer",
+    }).returning();
+    const linked = await linkCustomerToUser(customerId, user.id);
+    if (!linked) {
+      await db.delete(usersTable).where(eq(usersTable.id, user.id));
+      res.status(409).json({ error: "Failed to link login to customer record" });
+      return;
+    }
+    res.status(201).json({
+      userId: user.id,
+      customerId,
+      name: user.name,
+      mobile: user.mobile,
+      role: user.role,
+    });
+  } catch (err: any) {
+    if (err?.code === "23505") {
+      res.status(409).json({ error: "Mobile number already used by another login account" });
+      return;
+    }
+    logger.error({ err }, "Create customer account error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 router.get("/customers/:id/sales", requireAuth, async (req, res) => {
   try {
     const customerId = parseInt(req.params.id as string);
+    const user = req.session.user!;
+    if (user.role === "customer") {
+      const owns = await customerOwnsRecord(user, customerId);
+      if (!owns) { res.status(403).json({ error: "Forbidden" }); return; }
+    } else if (!["owner", "manager", "worker"].includes(user.role)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
     const sales = await db.select().from(salesTable).where(eq(salesTable.customerId, customerId)).orderBy(salesTable.createdAt);
     const withNames = await Promise.all(
       sales.map(async (s) => {
@@ -136,6 +229,7 @@ router.get("/customers/:id/sales", requireAuth, async (req, res) => {
           customerMobile: customer?.mobile ?? null,
           productName: product?.name ?? null,
           productCategory: product?.category ?? null,
+          items: await getSaleItems(s, product),
         };
       })
     );

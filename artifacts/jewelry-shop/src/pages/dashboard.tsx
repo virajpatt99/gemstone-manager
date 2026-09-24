@@ -12,6 +12,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
 import { useToast } from "@/hooks/use-toast";
+import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
 
 const fadeIn = {
   hidden: { opacity: 0, y: 16 },
@@ -120,11 +121,11 @@ export default function DashboardPage() {
         return;
       }
       if (!res.ok) throw new Error("Failed");
-      toast({ title: clockDir === "in" ? "✅ Clocked In!" : "👋 Clocked Out!", description: `Time recorded: ${nowTimeStr()}` });
+      toast({ title: clockDir === "in" ? `✅ ${t("clockIn")}!` : `👋 ${t("clockOut")}!`, description: nowTimeStr() });
       setShowClock(false);
       fetchToday();
     } catch {
-      toast({ title: "Failed to save", variant: "destructive" });
+      toast({ title: t("failed"), variant: "destructive" });
     } finally {
       setClockSaving(false);
     }
@@ -154,7 +155,7 @@ export default function DashboardPage() {
     const hasClockedOut = !!todayRecord?.clock_out;
 
     return (
-      <div className="min-h-screen bg-background pb-24">
+      <div className={`min-h-screen bg-background ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
         <div className="px-5 pt-12 pb-6">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
@@ -167,7 +168,7 @@ export default function DashboardPage() {
                   <h1 className="text-lg font-bold text-foreground">{user?.name}</h1>
                   {isManager && (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-400 border border-violet-500/30">
-                      Manager
+                      {t("managerBadge")}
                     </span>
                   )}
                 </div>
@@ -182,17 +183,17 @@ export default function DashboardPage() {
           <div className="bg-card border border-border rounded-2xl p-4 mb-5">
             <div className="flex items-center gap-2 mb-3">
               <Clock size={16} className="text-primary" />
-              <span className="text-sm font-semibold text-foreground">Today's Attendance</span>
+              <span className="text-sm font-semibold text-foreground">{t("todaysAttendance")}</span>
             </div>
             <div className="grid grid-cols-2 gap-2 mb-3">
               <div className={`rounded-xl p-3 text-center border ${hasClockedIn ? "bg-emerald-500/10 border-emerald-500/25" : "bg-secondary border-border"}`}>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-0.5">Clock In</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-0.5">{t("clockIn")}</p>
                 <p className={`text-base font-bold ${hasClockedIn ? "text-emerald-400" : "text-muted-foreground"}`}>
                   {hasClockedIn ? formatTime12(todayRecord.clock_in) : "—"}
                 </p>
               </div>
               <div className={`rounded-xl p-3 text-center border ${hasClockedOut ? "bg-rose-500/10 border-rose-500/25" : "bg-secondary border-border"}`}>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-0.5">Clock Out</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-0.5">{t("clockOut")}</p>
                 <p className={`text-base font-bold ${hasClockedOut ? "text-rose-400" : "text-muted-foreground"}`}>
                   {hasClockedOut ? formatTime12(todayRecord.clock_out) : "—"}
                 </p>
@@ -203,14 +204,14 @@ export default function DashboardPage() {
                 onClick={() => openClock("in")}
                 className="flex-1 h-12 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-all"
               >
-                <Clock size={15} /> {hasClockedIn ? "Update In" : "Clock In"}
+                <Clock size={15} /> {hasClockedIn ? t("updateClockIn") : t("clockIn")}
               </button>
               <button
                 onClick={() => openClock("out")}
                 disabled={!hasClockedIn}
                 className="flex-1 h-12 bg-rose-500/15 border border-rose-500/30 text-rose-400 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-30"
               >
-                <LogOut size={15} /> {hasClockedOut ? "Update Out" : "Clock Out"}
+                <LogOut size={15} /> {hasClockedOut ? t("updateClockOut") : t("clockOut")}
               </button>
             </div>
           </div>
@@ -222,8 +223,8 @@ export default function DashboardPage() {
               { label: t("viewProducts"), icon: Gem, color: "bg-blue-500/20 border-blue-500/30", action: "/products" },
               { label: t("customers"), icon: Users, color: "bg-purple-500/20 border-purple-500/30", action: "/customers" },
               ...(isManager ? [
-                { label: "Staff Attendance", icon: CalendarDays, color: "bg-primary/10 border-primary/20", action: "/attendance" },
-                { label: "Barcode Management", icon: ScanBarcode, color: "bg-amber-500/10 border-amber-500/20", action: "/barcodes" },
+                { label: t("staffAttendance"), icon: CalendarDays, color: "bg-primary/10 border-primary/20", action: "/attendance" },
+                { label: t("barcodeManagement"), icon: ScanBarcode, color: "bg-amber-500/10 border-amber-500/20", action: "/barcodes" },
               ] : []),
             ].map((item, i) => (
               <motion.button
@@ -265,9 +266,9 @@ export default function DashboardPage() {
                 {clockStep === "pin" ? (
                   <>
                     <p className="text-center text-lg font-bold text-foreground mb-1">
-                      {clockDir === "in" ? "Clock In" : "Clock Out"}
+                      {clockDir === "in" ? t("clockIn") : t("clockOut")}
                     </p>
-                    <p className="text-center text-sm text-muted-foreground mb-6">Enter your PIN to confirm</p>
+                    <p className="text-center text-sm text-muted-foreground mb-6">{t("enterPinConfirm")}</p>
 
                     <div className="flex justify-center gap-4 mb-8">
                       {[0, 1, 2, 3].map(i => (
@@ -291,7 +292,7 @@ export default function DashboardPage() {
                         </button>
                       ))}
                       <button onClick={() => setShowClock(false)} className="h-16 rounded-2xl bg-secondary text-muted-foreground text-sm font-semibold active:scale-90 transition-all">
-                        Cancel
+                        {t("cancel")}
                       </button>
                       <button
                         onClick={() => handlePinDigit("0")}
@@ -310,9 +311,9 @@ export default function DashboardPage() {
                 ) : (
                   <>
                     <p className="text-center text-lg font-bold text-foreground mb-1">
-                      {clockDir === "in" ? "Clock In" : "Clock Out"}
+                      {clockDir === "in" ? t("clockIn") : t("clockOut")}
                     </p>
-                    <p className="text-center text-sm text-muted-foreground mb-6">Current time — cannot be changed</p>
+                    <p className="text-center text-sm text-muted-foreground mb-6">{t("currentTimeCannotChange")}</p>
 
                     <div className="flex flex-col items-center mb-8">
                       <div className={`px-8 py-5 rounded-2xl border-2 ${clockDir === "in" ? "bg-emerald-500/10 border-emerald-500/30" : "bg-rose-500/10 border-rose-500/30"}`}>
@@ -320,7 +321,7 @@ export default function DashboardPage() {
                           {liveTime || nowTimeStr()}
                         </p>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-2">🔒 Time is locked to real time</p>
+                      <p className="text-xs text-muted-foreground mt-2">🔒 {t("cannotBeChanged")}</p>
                     </div>
 
                     <button
@@ -328,10 +329,10 @@ export default function DashboardPage() {
                       disabled={clockSaving}
                       className={`w-full h-14 rounded-2xl text-white text-lg font-bold active:scale-95 transition-all disabled:opacity-50 ${clockDir === "in" ? "bg-emerald-500" : "bg-rose-500"}`}
                     >
-                      {clockSaving ? "Saving…" : clockDir === "in" ? "✅ Confirm Clock In" : "👋 Confirm Clock Out"}
+                      {clockSaving ? t("saving") : clockDir === "in" ? `✅ ${t("clockIn")}` : `👋 ${t("clockOut")}`}
                     </button>
                     <button onClick={() => setClockStep("pin")} className="w-full h-11 mt-2 rounded-2xl bg-secondary text-muted-foreground font-medium">
-                      Back
+                      {t("back")}
                     </button>
                   </>
                 )}
@@ -361,10 +362,10 @@ export default function DashboardPage() {
                 <img src={logoUrl} alt="logo" className="w-full h-full object-cover" />
               </div>
               <div>
-                <p className="text-muted-foreground text-xs">Welcome back</p>
+                <p className="text-muted-foreground text-xs">{t("welcomeBack")}</p>
                 <div className="flex items-center gap-2">
                   <h1 className="text-lg font-bold text-foreground">{user?.name}</h1>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-400 border border-violet-500/30">Manager</span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-400 border border-violet-500/30">{t("managerBadge")}</span>
                 </div>
               </div>
             </div>
@@ -378,10 +379,10 @@ export default function DashboardPage() {
           <motion.div custom={1} initial="hidden" animate="visible" variants={fadeIn}
             className="grid grid-cols-2 gap-3 mb-4">
             {[
-              { label: "New Bill", icon: ShoppingBag, color: "bg-violet-500/20 border-violet-500/30 text-violet-300", action: "/sales/new" },
-              { label: "All Sales", icon: Receipt, color: "bg-emerald-500/15 border-emerald-500/25 text-emerald-300", action: "/sales" },
-              { label: "Products", icon: Gem, color: "bg-blue-500/15 border-blue-500/25 text-blue-300", action: "/products" },
-              { label: "Customers", icon: Users, color: "bg-purple-500/15 border-purple-500/25 text-purple-300", action: "/customers" },
+              { label: t("newSale"), icon: ShoppingBag, color: "bg-violet-500/20 border-violet-500/30 text-violet-300", action: "/sales/new" },
+              { label: t("sales"), icon: Receipt, color: "bg-emerald-500/15 border-emerald-500/25 text-emerald-300", action: "/sales" },
+              { label: t("products"), icon: Gem, color: "bg-blue-500/15 border-blue-500/25 text-blue-300", action: "/products" },
+              { label: t("customers"), icon: Users, color: "bg-purple-500/15 border-purple-500/25 text-purple-300", action: "/customers" },
             ].map((item) => (
               <button key={item.label} onClick={() => navigate(item.action)}
                 className={`flex items-center gap-3 p-4 rounded-2xl border ${item.color} active:scale-95 transition-all`}>
@@ -396,17 +397,17 @@ export default function DashboardPage() {
             className="bg-card border border-border rounded-2xl p-4 mb-4">
             <div className="flex items-center gap-2 mb-3">
               <Clock size={15} className="text-violet-400" />
-              <span className="text-sm font-semibold text-foreground">My Attendance</span>
+              <span className="text-sm font-semibold text-foreground">{t("myAttendance")}</span>
             </div>
             <div className="grid grid-cols-2 gap-2 mb-3">
               <div className={`rounded-xl p-3 text-center border ${hasClockedIn ? "bg-emerald-500/10 border-emerald-500/25" : "bg-secondary border-border"}`}>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-0.5">Clock In</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-0.5">{t("clockIn")}</p>
                 <p className={`text-base font-bold ${hasClockedIn ? "text-emerald-400" : "text-muted-foreground"}`}>
                   {hasClockedIn ? formatTime12(todayRecord.clock_in) : "—"}
                 </p>
               </div>
               <div className={`rounded-xl p-3 text-center border ${hasClockedOut ? "bg-rose-500/10 border-rose-500/25" : "bg-secondary border-border"}`}>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-0.5">Clock Out</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-0.5">{t("clockOut")}</p>
                 <p className={`text-base font-bold ${hasClockedOut ? "text-rose-400" : "text-muted-foreground"}`}>
                   {hasClockedOut ? formatTime12(todayRecord.clock_out) : "—"}
                 </p>
@@ -415,11 +416,11 @@ export default function DashboardPage() {
             <div className="flex gap-2">
               <button onClick={() => openClock("in")}
                 className="flex-1 h-11 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-all">
-                <Clock size={14} /> {hasClockedIn ? "Update In" : "Clock In"}
+                <Clock size={14} /> {hasClockedIn ? t("updateClockIn") : t("clockIn")}
               </button>
               <button onClick={() => openClock("out")} disabled={!hasClockedIn}
                 className="flex-1 h-11 bg-rose-500/15 border border-rose-500/30 text-rose-400 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-30">
-                <LogOut size={14} /> {hasClockedOut ? "Update Out" : "Clock Out"}
+                <LogOut size={14} /> {hasClockedOut ? t("updateClockOut") : t("clockOut")}
               </button>
             </div>
           </motion.div>
@@ -431,9 +432,9 @@ export default function DashboardPage() {
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <CalendarDays size={15} className="text-violet-400" />
-                  <span className="text-sm font-semibold text-foreground">Staff Today</span>
+                  <span className="text-sm font-semibold text-foreground">{t("staffToday")}</span>
                 </div>
-                <button onClick={() => navigate("/attendance")} className="text-xs text-primary">View all</button>
+                <button onClick={() => navigate("/attendance")} className="text-xs text-primary">{t("viewAll")}</button>
               </div>
               <div className="flex flex-col gap-2">
                 {todayStats!.teamToday.map((m: any, i: number) => (
@@ -447,9 +448,9 @@ export default function DashboardPage() {
                     </div>
                     <div className="text-right">
                       {m.clock_in ? (
-                        <p className="text-xs text-emerald-400 font-medium">{formatTime12(m.clock_in)}{m.clock_out ? ` → ${formatTime12(m.clock_out)}` : " (in)"}</p>
+                        <p className="text-xs text-emerald-400 font-medium">{formatTime12(m.clock_in)}{m.clock_out ? ` → ${formatTime12(m.clock_out)}` : ` (${t("working")})`}</p>
                       ) : (
-                        <p className="text-xs text-muted-foreground">Not in</p>
+                        <p className="text-xs text-muted-foreground">{t("notIn")}</p>
                       )}
                     </div>
                   </div>
@@ -462,8 +463,8 @@ export default function DashboardPage() {
           {pendingList.length > 0 && (
             <motion.div custom={4} initial="hidden" animate="visible" variants={fadeIn} className="mb-4">
               <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-semibold text-foreground">Pending Payments</h2>
-                <button onClick={() => navigate("/sales")} className="text-primary text-xs">See all</button>
+                <h2 className="text-sm font-semibold text-foreground">{t("pendingPayments")}</h2>
+                <button onClick={() => navigate("/sales")} className="text-primary text-xs">{t("seeAll")}</button>
               </div>
               <div className="flex flex-col gap-2">
                 {pendingList.map((sale: any) => (
@@ -474,11 +475,11 @@ export default function DashboardPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-foreground text-sm truncate">{sale.customerName}</p>
-                      <p className="text-xs text-muted-foreground truncate">{sale.productName}</p>
+                      <p className="text-xs text-muted-foreground truncate">{sale.items?.length ? sale.items.map((it: any) => it.productName).join(", ") : sale.productName}</p>
                     </div>
                     <div className="text-right flex-shrink-0">
                       <p className="font-bold text-amber-400 text-sm">{formatAmount(sale.remainingAmount)}</p>
-                      <p className="text-[10px] text-muted-foreground">due</p>
+                      <p className="text-[10px] text-muted-foreground">{t("due")}</p>
                     </div>
                   </button>
                 ))}
@@ -490,8 +491,8 @@ export default function DashboardPage() {
           {recentList.length > 0 && (
             <motion.div custom={5} initial="hidden" animate="visible" variants={fadeIn} className="mb-4">
               <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-semibold text-foreground">Recent Sales</h2>
-                <button onClick={() => navigate("/sales")} className="text-primary text-xs">See all</button>
+                <h2 className="text-sm font-semibold text-foreground">{t("recentSales")}</h2>
+                <button onClick={() => navigate("/sales")} className="text-primary text-xs">{t("seeAll")}</button>
               </div>
               <div className="flex flex-col gap-2">
                 {recentList.map((sale: any) => (
@@ -502,7 +503,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-foreground text-sm truncate">{sale.customerName}</p>
-                      <p className="text-xs text-muted-foreground truncate">{sale.productName}</p>
+                      <p className="text-xs text-muted-foreground truncate">{sale.items?.length ? sale.items.map((it: any) => it.productName).join(", ") : sale.productName}</p>
                     </div>
                     <div className="text-right flex-shrink-0">
                       <p className="font-bold text-foreground text-sm">{formatAmount(sale.totalAmount)}</p>
@@ -518,8 +519,8 @@ export default function DashboardPage() {
           {alertList.length > 0 && (
             <motion.div custom={6} initial="hidden" animate="visible" variants={fadeIn} className="mb-4">
               <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-semibold text-foreground">Low Stock</h2>
-                <button onClick={() => navigate("/products")} className="text-primary text-xs">View all</button>
+                <h2 className="text-sm font-semibold text-foreground">{t("lowStock")}</h2>
+                <button onClick={() => navigate("/products")} className="text-primary text-xs">{t("viewAll")}</button>
               </div>
               <div className="flex flex-col gap-2">
                 {alertList.map((p: any) => (
@@ -532,7 +533,7 @@ export default function DashboardPage() {
                       <p className="font-semibold text-foreground text-sm truncate">{p.name}</p>
                       <p className="text-xs text-muted-foreground">{p.category} · {p.purity}</p>
                     </div>
-                    <p className="text-amber-400 font-bold text-sm flex-shrink-0">{p.quantity} left</p>
+                    <p className="text-amber-400 font-bold text-sm flex-shrink-0">{p.quantity} {t("left")}</p>
                   </button>
                 ))}
               </div>
@@ -545,13 +546,13 @@ export default function DashboardPage() {
             <button onClick={() => navigate("/attendance")}
               className="flex items-center gap-2 p-3.5 rounded-2xl bg-card border border-border text-left active:scale-95 transition-all">
               <CalendarDays size={16} className="text-muted-foreground" />
-              <span className="text-sm font-medium text-foreground">Attendance</span>
+              <span className="text-sm font-medium text-foreground">{t("attendance")}</span>
               <ChevronRight size={14} className="ml-auto text-muted-foreground" />
             </button>
             <button onClick={() => navigate("/barcodes")}
               className="flex items-center gap-2 p-3.5 rounded-2xl bg-card border border-border text-left active:scale-95 transition-all">
               <ScanBarcode size={16} className="text-muted-foreground" />
-              <span className="text-sm font-medium text-foreground">Barcodes</span>
+              <span className="text-sm font-medium text-foreground">{t("barcodes")}</span>
               <ChevronRight size={14} className="ml-auto text-muted-foreground" />
             </button>
           </motion.div>
@@ -568,8 +569,8 @@ export default function DashboardPage() {
                 className="w-full bg-card rounded-t-3xl p-6" onClick={e => e.stopPropagation()}>
                 {clockStep === "pin" ? (
                   <>
-                    <p className="text-center text-lg font-bold text-foreground mb-1">{clockDir === "in" ? "Clock In" : "Clock Out"}</p>
-                    <p className="text-center text-sm text-muted-foreground mb-6">Enter your PIN to confirm</p>
+                    <p className="text-center text-lg font-bold text-foreground mb-1">{clockDir === "in" ? t("clockIn") : t("clockOut")}</p>
+                    <p className="text-center text-sm text-muted-foreground mb-6">{t("enterPinConfirm")}</p>
                     <div className="flex justify-center gap-4 mb-8">
                       {[0,1,2,3].map(i => (
                         <motion.div key={i} animate={pinError ? { x: [0,-8,8,-8,8,0] } : {}} transition={{ duration: 0.4 }}
@@ -581,26 +582,26 @@ export default function DashboardPage() {
                         <button key={d} onClick={() => handlePinDigit(d)}
                           className="h-16 rounded-2xl bg-secondary text-foreground text-2xl font-semibold active:scale-90 active:bg-violet-500/20 transition-all">{d}</button>
                       ))}
-                      <button onClick={() => setShowClock(false)} className="h-16 rounded-2xl bg-secondary text-muted-foreground text-sm font-semibold active:scale-90 transition-all">Cancel</button>
+                      <button onClick={() => setShowClock(false)} className="h-16 rounded-2xl bg-secondary text-muted-foreground text-sm font-semibold active:scale-90 transition-all">{t("cancel")}</button>
                       <button onClick={() => handlePinDigit("0")} className="h-16 rounded-2xl bg-secondary text-foreground text-2xl font-semibold active:scale-90 active:bg-violet-500/20 transition-all">0</button>
                       <button onClick={() => setPinDigits(p => p.slice(0,-1))} className="h-16 rounded-2xl bg-secondary text-foreground flex items-center justify-center active:scale-90 transition-all"><Delete size={20} /></button>
                     </div>
                   </>
                 ) : (
                   <>
-                    <p className="text-center text-lg font-bold text-foreground mb-1">{clockDir === "in" ? "Clock In" : "Clock Out"}</p>
-                    <p className="text-center text-sm text-muted-foreground mb-6">Current time — cannot be changed</p>
+                    <p className="text-center text-lg font-bold text-foreground mb-1">{clockDir === "in" ? t("clockIn") : t("clockOut")}</p>
+                    <p className="text-center text-sm text-muted-foreground mb-6">{t("currentTimeCannotChange")}</p>
                     <div className="flex flex-col items-center mb-8">
                       <div className={`px-8 py-5 rounded-2xl border-2 ${clockDir === "in" ? "bg-emerald-500/10 border-emerald-500/30" : "bg-rose-500/10 border-rose-500/30"}`}>
                         <p className={`text-5xl font-bold tabular-nums tracking-tight ${clockDir === "in" ? "text-emerald-400" : "text-rose-400"}`}>{liveTime || nowTimeStr()}</p>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-2">🔒 Time is locked to real time</p>
+                      <p className="text-xs text-muted-foreground mt-2">🔒 {t("cannotBeChanged")}</p>
                     </div>
                     <button onClick={handleClockConfirm} disabled={clockSaving}
                       className={`w-full h-14 rounded-2xl text-white text-lg font-bold active:scale-95 transition-all disabled:opacity-50 ${clockDir === "in" ? "bg-emerald-500" : "bg-rose-500"}`}>
-                      {clockSaving ? "Saving…" : clockDir === "in" ? "✅ Confirm Clock In" : "👋 Confirm Clock Out"}
+                      {clockSaving ? t("saving") : clockDir === "in" ? `✅ ${t("clockIn")}` : `👋 ${t("clockOut")}`}
                     </button>
-                    <button onClick={() => setClockStep("pin")} className="w-full h-11 mt-2 rounded-2xl bg-secondary text-muted-foreground font-medium">Back</button>
+                    <button onClick={() => setClockStep("pin")} className="w-full h-11 mt-2 rounded-2xl bg-secondary text-muted-foreground font-medium">{t("back")}</button>
                   </>
                 )}
               </motion.div>
@@ -635,7 +636,7 @@ export default function DashboardPage() {
           onClick={() => navigate("/sales/new")}
           className="w-full h-16 bg-primary text-primary-foreground rounded-2xl text-lg font-bold flex items-center justify-center gap-3 mb-6 active:scale-95 transition-all shadow-lg shadow-primary/25"
         >
-          <ShoppingBag size={24} /> 🧾 Create New Bill
+          <ShoppingBag size={24} /> 🧾 {t("newSale")}
         </motion.button>
 
         {sumLoading ? (
@@ -678,8 +679,8 @@ export default function DashboardPage() {
               <CalendarDays size={20} className="text-primary" />
             </div>
             <div className="text-left flex-1">
-              <p className="font-semibold text-foreground text-sm">Staff Attendance</p>
-              <p className="text-xs text-muted-foreground">View worker clock-in / clock-out records</p>
+              <p className="font-semibold text-foreground text-sm">{t("staffAttendance")}</p>
+              <p className="text-xs text-muted-foreground">{t("staffAttendanceDesc")}</p>
             </div>
             <ChevronRight size={18} className="text-muted-foreground" />
           </button>
@@ -691,8 +692,8 @@ export default function DashboardPage() {
               <ScanBarcode size={20} className="text-amber-500" />
             </div>
             <div className="text-left flex-1">
-              <p className="font-semibold text-foreground text-sm">Barcode Management</p>
-              <p className="text-xs text-muted-foreground">Generate, print & reprint product barcode tags</p>
+              <p className="font-semibold text-foreground text-sm">{t("barcodeManagement")}</p>
+              <p className="text-xs text-muted-foreground">{t("barcodeManagementDesc")}</p>
             </div>
             <ChevronRight size={18} className="text-muted-foreground" />
           </button>
@@ -724,7 +725,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-foreground truncate">{sale.customerName}</p>
-                  <p className="text-xs text-muted-foreground truncate">{sale.productName}</p>
+                  <p className="text-xs text-muted-foreground truncate">{sale.items?.length ? sale.items.map((it: any) => it.productName).join(", ") : sale.productName}</p>
                 </div>
                 <div className="text-right">
                   <p className="font-bold text-amber-400">{formatAmount(sale.remainingAmount)}</p>
@@ -761,7 +762,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-foreground truncate">{sale.customerName}</p>
-                  <p className="text-xs text-muted-foreground truncate">{sale.productName}</p>
+                  <p className="text-xs text-muted-foreground truncate">{sale.items?.length ? sale.items.map((it: any) => it.productName).join(", ") : sale.productName}</p>
                 </div>
                 <div className="text-right">
                   <p className="font-bold text-foreground">{formatAmount(sale.totalAmount)}</p>

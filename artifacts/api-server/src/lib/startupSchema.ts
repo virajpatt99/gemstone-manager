@@ -1,0 +1,593 @@
+import { sql } from "drizzle-orm";
+import { db } from "@workspace/db";
+import { logger } from "./logger";
+
+async function runSchemaStep(step: string, query: ReturnType<typeof sql>): Promise<void> {
+  try {
+    await db.execute(query);
+  } catch (err) {
+    logger.error({ err, step }, "Startup schema initialization failed");
+    throw err;
+  }
+}
+
+/** Ordered idempotent startup DDL — must complete before HTTP listener starts. */
+export async function initializeSchema(): Promise<void> {
+  logger.info("Starting schema initialization");
+  await runSchemaStep("step_1", sql`
+  CREATE TABLE IF NOT EXISTS "session" (
+    "sid" varchar NOT NULL,
+    "sess" json NOT NULL,
+    "expire" timestamp(6) NOT NULL,
+    CONSTRAINT "session_pkey" PRIMARY KEY ("sid")
+  )
+`);
+  await runSchemaStep("step_2", sql`CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "session" ("expire")`);
+  await runSchemaStep("step_3", sql`ALTER TABLE historical_bills ADD COLUMN IF NOT EXISTS bill_type TEXT DEFAULT 'sales'`);
+  await runSchemaStep("step_4", sql`ALTER TABLE historical_bills ADD COLUMN IF NOT EXISTS metal_type TEXT DEFAULT 'gold'`);
+  await runSchemaStep("step_5", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS payment_method TEXT DEFAULT 'cash'`);
+  await runSchemaStep("step_6", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS metal_rate TEXT`);
+  await runSchemaStep("step_7", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS metal_value TEXT`);
+  await runSchemaStep("step_8", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS making_charge_amount TEXT`);
+  await runSchemaStep("step_9", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS making_charge_type TEXT DEFAULT 'fixed'`);
+  await runSchemaStep("step_10", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS making_charge_value TEXT`);
+  await runSchemaStep("step_11", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS gst_amount TEXT`);
+  await runSchemaStep("step_12", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS sold_by INTEGER`);
+  await runSchemaStep("step_13", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS bill_photo_url TEXT`);
+  await runSchemaStep("step_14", sql`
+  DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_enum e
+      JOIN pg_type t ON e.enumtypid = t.oid
+      WHERE t.typname = 'sale_status' AND e.enumlabel = 'voided'
+    ) THEN
+      ALTER TYPE sale_status ADD VALUE 'voided';
+    END IF;
+  END $$;
+`);
+  await runSchemaStep("step_15", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS voided_at TIMESTAMPTZ`);
+  await runSchemaStep("step_16", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS voided_by INTEGER`);
+  await runSchemaStep("step_17", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS void_reason TEXT`);
+  await runSchemaStep("step_18", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS barcode TEXT`);
+  await runSchemaStep("step_19", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS metal_type TEXT DEFAULT 'gold'`);
+  await runSchemaStep("step_20", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS gross_weight TEXT`);
+  await runSchemaStep("step_21", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS making_charge TEXT DEFAULT '0'`);
+  await runSchemaStep("step_22", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS making_charge_type TEXT DEFAULT 'fixed'`);
+  await runSchemaStep("step_23", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'in_stock'`);
+  await runSchemaStep("step_24", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS item_type_key TEXT`);
+  await runSchemaStep("step_25", sql`ALTER TABLE products ALTER COLUMN category DROP NOT NULL`);
+  await runSchemaStep("step_26", sql`
+  CREATE TABLE IF NOT EXISTS purchases (
+    id serial PRIMARY KEY,
+    bill_number text NOT NULL,
+    purchase_date date NOT NULL,
+    supplier_name text NOT NULL,
+    supplier_mobile text,
+    supplier_address text,
+    supplier_city text,
+    total_amount numeric(12,2) NOT NULL,
+    gst_amount numeric(12,2),
+    amount_paid numeric(12,2) NOT NULL DEFAULT 0,
+    remaining_amount numeric(12,2) NOT NULL,
+    status text NOT NULL DEFAULT 'pending',
+    payment_method text DEFAULT 'cash',
+    notes text,
+    document_url text,
+    recorded_by integer,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )
+`);
+  await runSchemaStep("step_27", sql`
+  CREATE TABLE IF NOT EXISTS purchase_items (
+    id serial PRIMARY KEY,
+    purchase_id integer NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+    product_id integer NOT NULL REFERENCES products(id),
+    pcs integer NOT NULL DEFAULT 1,
+    gross_weight text,
+    net_weight text,
+    purity text,
+    metal_type text DEFAULT 'gold',
+    metal_rate text,
+    metal_value text,
+    making_charge_type text DEFAULT 'fixed',
+    making_charge_value text,
+    making_charge_amount text,
+    gst_amount text,
+    line_total text,
+    description text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )
+`);
+  await runSchemaStep("step_28", sql`
+  CREATE TABLE IF NOT EXISTS purchase_payments (
+    id serial PRIMARY KEY,
+    purchase_id integer NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+    amount numeric(12,2) NOT NULL,
+    payment_date date NOT NULL,
+    notes text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )
+`);
+  await runSchemaStep("step_29", sql`
+  ALTER TABLE purchase_items ADD COLUMN IF NOT EXISTS intake_type TEXT
+`);
+  await runSchemaStep("step_30", sql`
+  ALTER TABLE purchase_items ADD COLUMN IF NOT EXISTS item_type_key TEXT
+`);
+  await runSchemaStep("step_31", sql`
+  UPDATE purchase_items SET intake_type = 'finished' WHERE intake_type IS NULL AND product_id IS NOT NULL
+`);
+  await runSchemaStep("step_32", sql`
+  UPDATE purchase_items SET intake_type = 'material' WHERE intake_type IS NULL
+`);
+  await runSchemaStep("step_33", sql`
+  ALTER TABLE purchase_items ALTER COLUMN intake_type SET DEFAULT 'material'
+`);
+  await runSchemaStep("step_34", sql`
+  ALTER TABLE purchase_items ALTER COLUMN product_id DROP NOT NULL
+`);
+  await runSchemaStep("step_35", sql`
+  CREATE TABLE IF NOT EXISTS material_stock_lots (
+    id serial PRIMARY KEY,
+    purchase_id integer NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+    purchase_item_id integer NOT NULL REFERENCES purchase_items(id) ON DELETE CASCADE,
+    material_name text NOT NULL,
+    item_type_key text,
+    metal_type text NOT NULL DEFAULT 'gold',
+    purity text,
+    gross_weight text,
+    net_weight text,
+    pcs integer NOT NULL DEFAULT 1,
+    cost_basis numeric(12,2),
+    status text NOT NULL DEFAULT 'available',
+    notes text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )
+`);
+  await runSchemaStep("step_36", sql`
+  CREATE INDEX IF NOT EXISTS idx_material_stock_lots_metal ON material_stock_lots(metal_type)
+`);
+  await runSchemaStep("step_37", sql`
+  CREATE INDEX IF NOT EXISTS idx_material_stock_lots_status ON material_stock_lots(status)
+`);
+  await runSchemaStep("step_38", sql`
+  CREATE INDEX IF NOT EXISTS idx_material_stock_lots_purchase ON material_stock_lots(purchase_id)
+`);
+  await runSchemaStep("step_39", sql`
+  CREATE TABLE IF NOT EXISTS material_refinements (
+    id serial PRIMARY KEY,
+    refinement_number text NOT NULL,
+    material_lot_id integer NOT NULL REFERENCES material_stock_lots(id) ON DELETE CASCADE,
+    purchase_id integer NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+    purchase_item_id integer NOT NULL REFERENCES purchase_items(id) ON DELETE CASCADE,
+    processed_by integer REFERENCES users(id) ON DELETE SET NULL,
+    notes text,
+    resulting_material_lot_id integer,
+    resulting_product_id integer REFERENCES products(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )
+`);
+  await runSchemaStep("step_40", sql`
+  ALTER TABLE material_refinements ADD COLUMN IF NOT EXISTS resulting_product_id integer REFERENCES products(id) ON DELETE SET NULL
+`);
+  await runSchemaStep("step_41", sql`
+  CREATE UNIQUE INDEX IF NOT EXISTS material_refinements_resulting_product_unique
+  ON material_refinements (resulting_product_id) WHERE resulting_product_id IS NOT NULL
+`);
+  await runSchemaStep("step_42", sql`
+  ALTER TABLE products ADD COLUMN IF NOT EXISTS source_material_lot_id integer REFERENCES material_stock_lots(id) ON DELETE SET NULL
+`);
+  await runSchemaStep("step_43", sql`
+  ALTER TABLE products ADD COLUMN IF NOT EXISTS source_refinement_id integer REFERENCES material_refinements(id) ON DELETE SET NULL
+`);
+  await runSchemaStep("step_44", sql`
+  ALTER TABLE products ADD COLUMN IF NOT EXISTS source_purchase_item_id integer REFERENCES purchase_items(id) ON DELETE SET NULL
+`);
+  await runSchemaStep("step_45", sql`
+  ALTER TABLE products ADD COLUMN IF NOT EXISTS origin_type text
+`);
+  await runSchemaStep("step_46", sql`
+  CREATE UNIQUE INDEX IF NOT EXISTS products_source_material_lot_unique ON products (source_material_lot_id) WHERE source_material_lot_id IS NOT NULL
+`);
+  await runSchemaStep("step_47", sql`
+  CREATE UNIQUE INDEX IF NOT EXISTS material_refinements_number_unique
+  ON material_refinements (refinement_number)
+`);
+  await runSchemaStep("step_48", sql`
+  CREATE INDEX IF NOT EXISTS idx_material_refinements_lot ON material_refinements(material_lot_id)
+`);
+  await runSchemaStep("step_49", sql`
+  CREATE SEQUENCE IF NOT EXISTS refinement_number_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1
+`);
+  await runSchemaStep("step_50", sql`
+  SELECT setval(
+    'refinement_number_seq',
+    GREATEST(
+      (SELECT COALESCE(last_value, 1) FROM refinement_number_seq),
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(refinement_number FROM 5) AS INTEGER))
+        FROM material_refinements
+        WHERE refinement_number ~ '^REF-[0-9]+$'
+      ), 0)
+    ),
+    true
+  )
+`);
+  await runSchemaStep("step_51", sql`
+  ALTER TABLE material_stock_lots ADD COLUMN IF NOT EXISTS lot_origin text NOT NULL DEFAULT 'purchase'
+`);
+  await runSchemaStep("step_52", sql`
+  ALTER TABLE material_stock_lots ADD COLUMN IF NOT EXISTS parent_material_lot_id integer
+`);
+  await runSchemaStep("step_53", sql`
+  ALTER TABLE material_stock_lots ADD COLUMN IF NOT EXISTS source_refinement_id integer
+`);
+  await runSchemaStep("step_54", sql`
+  ALTER TABLE material_stock_lots ADD COLUMN IF NOT EXISTS remaining_net_weight numeric(10,3)
+`);
+  await runSchemaStep("step_55", sql`
+  ALTER TABLE material_stock_lots ADD COLUMN IF NOT EXISTS original_net_weight numeric(10,3)
+`);
+  await runSchemaStep("step_56", sql`
+  UPDATE material_stock_lots
+  SET remaining_net_weight = ROUND(CAST(NULLIF(TRIM(net_weight), '') AS numeric), 3)
+  WHERE remaining_net_weight IS NULL
+    AND net_weight IS NOT NULL
+    AND TRIM(net_weight) ~ '^[0-9]+(\\.[0-9]+)?$'
+`);
+  await runSchemaStep("step_57", sql`
+  UPDATE material_stock_lots SET remaining_net_weight = 0 WHERE remaining_net_weight IS NULL
+`);
+  await runSchemaStep("step_58", sql`
+  UPDATE material_stock_lots SET remaining_net_weight = 0 WHERE status = 'consumed'
+`);
+  await runSchemaStep("step_59", sql`
+  UPDATE material_stock_lots
+  SET original_net_weight = ROUND(CAST(NULLIF(TRIM(net_weight), '') AS numeric), 3)
+  WHERE original_net_weight IS NULL
+    AND net_weight IS NOT NULL
+    AND TRIM(net_weight) ~ '^[0-9]+(\\.[0-9]+)?$'
+`);
+  await runSchemaStep("step_60", sql`
+  UPDATE material_stock_lots SET original_net_weight = remaining_net_weight WHERE original_net_weight IS NULL
+`);
+  await runSchemaStep("step_61", sql`
+  ALTER TABLE material_stock_lots ALTER COLUMN remaining_net_weight SET DEFAULT 0
+`);
+  await runSchemaStep("step_62", sql`
+  ALTER TABLE material_stock_lots ALTER COLUMN remaining_net_weight SET NOT NULL
+`);
+  await runSchemaStep("step_63", sql`
+  ALTER TABLE material_refinements ADD COLUMN IF NOT EXISTS input_weight numeric(10,3)
+`);
+  await runSchemaStep("step_64", sql`
+  ALTER TABLE material_refinements ADD COLUMN IF NOT EXISTS output_weight numeric(10,3)
+`);
+  await runSchemaStep("step_65", sql`
+  ALTER TABLE material_refinements ADD COLUMN IF NOT EXISTS wastage_weight numeric(10,3)
+`);
+  await runSchemaStep("step_66", sql`
+  ALTER TABLE material_refinements ADD COLUMN IF NOT EXISTS input_purity text
+`);
+  await runSchemaStep("step_67", sql`
+  ALTER TABLE material_refinements ADD COLUMN IF NOT EXISTS output_purity text
+`);
+  await runSchemaStep("step_68", sql`
+  ALTER TABLE material_refinements ADD COLUMN IF NOT EXISTS metal_type text DEFAULT 'gold'
+`);
+  await runSchemaStep("step_69", sql`
+  DROP INDEX IF EXISTS products_source_material_lot_unique
+`);
+  await runSchemaStep("step_70", sql`
+  CREATE UNIQUE INDEX IF NOT EXISTS material_refinements_resulting_lot_unique
+  ON material_refinements (resulting_material_lot_id) WHERE resulting_material_lot_id IS NOT NULL
+`);
+  await runSchemaStep("step_71", sql`
+  CREATE INDEX IF NOT EXISTS idx_material_stock_lots_parent ON material_stock_lots (parent_material_lot_id)
+`);
+  await runSchemaStep("step_72", sql`
+  CREATE INDEX IF NOT EXISTS idx_material_stock_lots_source_refinement ON material_stock_lots (source_refinement_id)
+`);
+  await runSchemaStep("step_73", sql`
+  CREATE INDEX IF NOT EXISTS idx_material_stock_lots_origin_status ON material_stock_lots (lot_origin, status)
+`);
+  await runSchemaStep("step_74", sql`
+  CREATE TABLE IF NOT EXISTS exchanges (
+    id serial PRIMARY KEY,
+    exchange_number text,
+    original_sale_id integer NOT NULL REFERENCES sales(id),
+    customer_id integer NOT NULL REFERENCES customers(id),
+    exchange_date date NOT NULL,
+    status text NOT NULL DEFAULT 'draft',
+    reason text,
+    notes text,
+    original_value_used numeric(12,2) NOT NULL DEFAULT 0,
+    replacement_value numeric(12,2) NOT NULL DEFAULT 0,
+    difference_amount numeric(12,2) NOT NULL DEFAULT 0,
+    difference_direction text NOT NULL DEFAULT 'even',
+    customer_due_amount numeric(12,2) NOT NULL DEFAULT 0,
+    owner_exception_used boolean NOT NULL DEFAULT false,
+    approved_by integer,
+    confirmed_by integer,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )
+`);
+  await runSchemaStep("step_75", sql`
+  CREATE UNIQUE INDEX IF NOT EXISTS exchanges_exchange_number_unique
+  ON exchanges (exchange_number) WHERE exchange_number IS NOT NULL
+`);
+  await runSchemaStep("step_76", sql`
+  CREATE SEQUENCE IF NOT EXISTS exchange_number_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1
+`);
+  await runSchemaStep("step_77", sql`
+  SELECT setval(
+    'exchange_number_seq',
+    GREATEST(
+      (SELECT COALESCE(last_value, 1) FROM exchange_number_seq),
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(exchange_number FROM 8) AS INTEGER))
+        FROM exchanges
+        WHERE exchange_number ~ '^MLJ-EX-[0-9]+$'
+      ), 0) + 1
+    ),
+    false
+  )
+`);
+  await runSchemaStep("step_78", sql`
+  CREATE TABLE IF NOT EXISTS exchange_returned_items (
+    id serial PRIMARY KEY,
+    exchange_id integer NOT NULL REFERENCES exchanges(id) ON DELETE CASCADE,
+    original_sale_item_id integer,
+    product_id integer NOT NULL REFERENCES products(id),
+    metal_type text NOT NULL DEFAULT 'gold',
+    quantity integer NOT NULL DEFAULT 1,
+    weight text,
+    exchange_value numeric(12,2) NOT NULL DEFAULT 0,
+    eligibility_confirmed boolean NOT NULL DEFAULT false,
+    eligibility_notes text,
+    notes text
+  )
+`);
+  await runSchemaStep("step_79", sql`
+  CREATE TABLE IF NOT EXISTS exchange_replacement_items (
+    id serial PRIMARY KEY,
+    exchange_id integer NOT NULL REFERENCES exchanges(id) ON DELETE CASCADE,
+    product_id integer REFERENCES products(id),
+    metal_type text NOT NULL DEFAULT 'gold',
+    quantity integer NOT NULL DEFAULT 1,
+    weight text,
+    purity text,
+    description text,
+    metal_rate text,
+    metal_value text,
+    making_charge_type text DEFAULT 'percentage',
+    making_charge_value text,
+    making_charge_amount text,
+    taxable_value text,
+    gst_amount text,
+    line_total text,
+    notes text
+  )
+`);
+  await runSchemaStep("step_80", sql`
+  CREATE TABLE IF NOT EXISTS stock_movements (
+    id serial PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    movement_type text NOT NULL,
+    entity_type text NOT NULL,
+    entity_id integer NOT NULL,
+    product_id integer NOT NULL REFERENCES products(id),
+    quantity_delta integer NOT NULL,
+    quantity_before integer NOT NULL,
+    quantity_after integer NOT NULL,
+    reference text,
+    user_id integer,
+    user_name text,
+    reason text,
+    metadata jsonb
+  )
+`);
+  await runSchemaStep("step_81", sql`
+  CREATE INDEX IF NOT EXISTS idx_stock_movements_product_created
+  ON stock_movements (product_id, created_at)
+`);
+  await runSchemaStep("step_82", sql`
+  CREATE INDEX IF NOT EXISTS idx_stock_movements_entity
+  ON stock_movements (entity_type, entity_id)
+`);
+  await runSchemaStep("step_83", sql`
+  CREATE TABLE IF NOT EXISTS material_lot_movements (
+    id serial PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    movement_type text NOT NULL,
+    entity_type text NOT NULL,
+    entity_id integer NOT NULL,
+    material_lot_id integer NOT NULL REFERENCES material_stock_lots(id),
+    weight_delta numeric(12,3) NOT NULL,
+    weight_before numeric(12,3) NOT NULL,
+    weight_after numeric(12,3) NOT NULL,
+    pcs_delta integer,
+    reference text,
+    user_id integer,
+    user_name text,
+    reason text,
+    metadata jsonb
+  )
+`);
+  await runSchemaStep("step_84", sql`
+  CREATE INDEX IF NOT EXISTS idx_material_lot_movements_lot_created
+  ON material_lot_movements (material_lot_id, created_at)
+`);
+  await runSchemaStep("step_85", sql`
+  CREATE INDEX IF NOT EXISTS idx_material_lot_movements_entity
+  ON material_lot_movements (entity_type, entity_id)
+`);
+  await runSchemaStep("step_86", sql`
+  CREATE TABLE IF NOT EXISTS opening_stock_records (
+    id serial PRIMARY KEY,
+    product_id integer NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    quantity integer NOT NULL,
+    effective_date date NOT NULL,
+    reason text NOT NULL,
+    reference text NOT NULL UNIQUE,
+    created_by integer REFERENCES users(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    metadata jsonb
+  )
+`);
+  await runSchemaStep("step_87", sql`
+  CREATE TABLE IF NOT EXISTS stock_adjustments (
+    id serial PRIMARY KEY,
+    product_id integer NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    system_quantity integer NOT NULL,
+    physical_count integer NOT NULL,
+    adjustment_delta integer NOT NULL,
+    quantity_after integer NOT NULL,
+    reason text NOT NULL,
+    reference text NOT NULL UNIQUE,
+    created_by integer REFERENCES users(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    metadata jsonb
+  )
+`);
+  await runSchemaStep("step_88", sql`
+  CREATE TABLE IF NOT EXISTS material_opening_records (
+    id serial PRIMARY KEY,
+    material_lot_id integer NOT NULL REFERENCES material_stock_lots(id) ON DELETE RESTRICT,
+    opening_weight numeric(10,3) NOT NULL,
+    reason text NOT NULL,
+    reference text NOT NULL UNIQUE,
+    created_by integer REFERENCES users(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    metadata jsonb
+  )
+`);
+  await runSchemaStep("step_89", sql`
+  CREATE TABLE IF NOT EXISTS material_adjustments (
+    id serial PRIMARY KEY,
+    material_lot_id integer NOT NULL REFERENCES material_stock_lots(id) ON DELETE RESTRICT,
+    system_weight numeric(10,3) NOT NULL,
+    physical_weight numeric(10,3) NOT NULL,
+    adjustment_delta numeric(10,3) NOT NULL,
+    remaining_after numeric(10,3) NOT NULL,
+    reason text NOT NULL,
+    reference text NOT NULL UNIQUE,
+    created_by integer REFERENCES users(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    metadata jsonb
+  )
+`);
+  await runSchemaStep("step_90", sql`
+  ALTER TABLE material_stock_lots ALTER COLUMN purchase_id DROP NOT NULL
+`);
+  await runSchemaStep("step_91", sql`
+  ALTER TABLE material_stock_lots ALTER COLUMN purchase_item_id DROP NOT NULL
+`);
+  await runSchemaStep("step_92", sql`
+  ALTER TABLE material_refinements ALTER COLUMN purchase_id DROP NOT NULL
+`);
+  await runSchemaStep("step_93", sql`
+  ALTER TABLE material_refinements ALTER COLUMN purchase_item_id DROP NOT NULL
+`);
+  await runSchemaStep("step_94", sql`
+  CREATE SEQUENCE IF NOT EXISTS opening_stock_ref_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1
+`);
+  await runSchemaStep("step_95", sql`
+  CREATE SEQUENCE IF NOT EXISTS stock_adjustment_ref_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1
+`);
+  await runSchemaStep("step_96", sql`
+  CREATE SEQUENCE IF NOT EXISTS material_opening_ref_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1
+`);
+  await runSchemaStep("step_97", sql`
+  CREATE SEQUENCE IF NOT EXISTS material_adjustment_ref_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1
+`);
+  await runSchemaStep("step_98", sql`
+  SELECT setval(
+    'opening_stock_ref_seq',
+    GREATEST(
+      (SELECT COALESCE(last_value, 1) FROM opening_stock_ref_seq),
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(reference FROM 4) AS INTEGER))
+        FROM opening_stock_records
+        WHERE reference ~ '^OS-[0-9]+$'
+      ), 0)
+    ),
+    true
+  )
+`);
+  await runSchemaStep("step_99", sql`
+  SELECT setval(
+    'stock_adjustment_ref_seq',
+    GREATEST(
+      (SELECT COALESCE(last_value, 1) FROM stock_adjustment_ref_seq),
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(reference FROM 5) AS INTEGER))
+        FROM stock_adjustments
+        WHERE reference ~ '^ADJ-[0-9]+$'
+      ), 0)
+    ),
+    true
+  )
+`);
+  await runSchemaStep("step_100", sql`
+  SELECT setval(
+    'material_opening_ref_seq',
+    GREATEST(
+      (SELECT COALESCE(last_value, 1) FROM material_opening_ref_seq),
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(reference FROM 5) AS INTEGER))
+        FROM material_opening_records
+        WHERE reference ~ '^MOS-[0-9]+$'
+      ), 0)
+    ),
+    true
+  )
+`);
+  await runSchemaStep("step_101", sql`
+  SELECT setval(
+    'material_adjustment_ref_seq',
+    GREATEST(
+      (SELECT COALESCE(last_value, 1) FROM material_adjustment_ref_seq),
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(reference FROM 5) AS INTEGER))
+        FROM material_adjustments
+        WHERE reference ~ '^MAD-[0-9]+$'
+      ), 0)
+    ),
+    true
+  )
+`);
+  await runSchemaStep("step_102", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS idempotency_key TEXT`);
+  await runSchemaStep("step_103", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS sales_idempotency_key_unique
+    ON sales (idempotency_key) WHERE idempotency_key IS NOT NULL
+  `);
+
+  const duplicateBarcodes = await db.execute(sql`
+    SELECT barcode, COUNT(*)::int AS cnt, array_agg(id ORDER BY id) AS product_ids
+    FROM products
+    WHERE barcode IS NOT NULL AND TRIM(barcode) <> ''
+    GROUP BY barcode
+    HAVING COUNT(*) > 1
+  `);
+  if (duplicateBarcodes.rows.length > 0) {
+    const summary = duplicateBarcodes.rows
+      .map((row) => {
+        const r = row as { barcode: string; cnt: number; product_ids: number[] };
+        return `${r.barcode} (${r.cnt} products: ${r.product_ids.join(", ")})`;
+      })
+      .join("; ");
+    throw new Error(
+      `Cannot add unique barcode index: duplicate barcodes exist. Resolve manually before restart: ${summary}`,
+    );
+  }
+  await runSchemaStep("step_104", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS products_barcode_unique
+    ON products (barcode) WHERE barcode IS NOT NULL AND TRIM(barcode) <> ''
+  `);
+
+  logger.info({ steps: 104 }, "Schema initialization complete");
+}

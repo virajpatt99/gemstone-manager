@@ -1,63 +1,53 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { motion } from "framer-motion";
 import { ArrowLeft, Upload, X } from "lucide-react";
 import { useCreateProduct, useAddProductImage, getListProductsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
+import { categoryLabel } from "@/lib/categoryLabels";
+import { ItemTypePicker } from "@/components/ItemTypePicker";
+import { ProductPurityPicker } from "@/components/ProductPurityPicker";
+import { validateMetalPurity } from "@/lib/purity";
+import { defaultPurityForMetal } from "@workspace/jewellery-items";
+import type { JewelleryItemType } from "@workspace/jewellery-items";
 
 const CATEGORIES = [
-  { id: "chains", label: "Chains", emoji: "⛓️" },
-  { id: "earrings", label: "Earrings", emoji: "💎" },
-  { id: "pendants", label: "Pendants", emoji: "🔮" },
-  { id: "rings", label: "Rings", emoji: "💍" },
-  { id: "bangles", label: "Bangles", emoji: "🪬" },
-  { id: "necklaces", label: "Necklaces", emoji: "📿" },
+  { id: "chains", emoji: "⛓️" },
+  { id: "earrings", emoji: "💎" },
+  { id: "pendants", emoji: "🔮" },
+  { id: "rings", emoji: "💍" },
+  { id: "bangles", emoji: "🪬" },
+  { id: "necklaces", emoji: "📿" },
 ];
 
-const DEFAULT_PURITIES = ["24K", "22K", "20K", "18K", "14K", "10K", "Silver 925"];
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xs font-bold uppercase tracking-wide text-primary/80">{title}</h2>
+      {children}
+    </section>
+  );
+}
 
 export default function NewProductPage() {
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const createProduct = useCreateProduct();
   const addImage = useAddProductImage();
 
   const [name, setName] = useState("");
+  const [itemTypeKey, setItemTypeKey] = useState<string | null>(null);
   const [category, setCategory] = useState("");
   const [metalType, setMetalType] = useState<"gold" | "silver">("gold");
   const [grossWeight, setGrossWeight] = useState("");
   const [weight, setWeight] = useState("");
   const [purity, setPurity] = useState("");
-  const [purityWarning, setPurityWarning] = useState("");
-  const [customPurities, setCustomPurities] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem("customPurities") || "[]"); } catch { return []; }
-  });
-  const [showPurityEditor, setShowPurityEditor] = useState(false);
-  const [newPurityInput, setNewPurityInput] = useState("");
-  const allPurities = [...DEFAULT_PURITIES, ...customPurities];
-
-  const addCustomPurity = () => {
-    const val = newPurityInput.trim().toUpperCase();
-    if (!val || allPurities.includes(val)) { setNewPurityInput(""); return; }
-    const updated = [...customPurities, val];
-    setCustomPurities(updated);
-    localStorage.setItem("customPurities", JSON.stringify(updated));
-    setNewPurityInput("");
-  };
-
-  const removeCustomPurity = (p: string) => {
-    const updated = customPurities.filter((x) => x !== p);
-    setCustomPurities(updated);
-    localStorage.setItem("customPurities", JSON.stringify(updated));
-    if (purity === p) { setPurity(""); setPurityWarning(""); }
-  };
   const [makingChargeType, setMakingChargeType] = useState<"fixed" | "percentage">("fixed");
   const [makingCharge, setMakingCharge] = useState("");
-  const [quantity, setQuantity] = useState("1");
+  const [barcode, setBarcode] = useState("");
   const [notes, setNotes] = useState("");
   const [uploadedImages, setUploadedImages] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -77,53 +67,53 @@ export default function NewProductPage() {
       if (!res.ok) throw new Error("Upload failed");
       const { url } = await res.json();
       setUploadedImages((prev) => [...prev, url]);
-      toast({ title: "Photo uploaded" });
+      toast({ title: t("photoUploaded") });
     } catch {
-      toast({ title: "Photo upload failed — check file size and format", variant: "destructive" });
+      toast({ title: t("photoUploadFailedFormat"), variant: "destructive" });
     } finally {
       setUploading(false);
       e.target.value = "";
     }
   };
 
-  const checkPurityMismatch = (metal: string, p: string) => {
-    const isGoldPurity = ["24K", "22K", "20K", "18K", "14K", "10K"].includes(p);
-    const isSilverPurity = p === "Silver 925";
-    if (metal === "gold" && isSilverPurity) return "⚠️ Purity mismatch: Silver 925 is not a gold purity";
-    if (metal === "silver" && isGoldPurity) return `⚠️ Purity mismatch: ${p} is a gold purity, not silver`;
-    return "";
-  };
-
   const handleMetalChange = (m: "gold" | "silver") => {
     setMetalType(m);
-    if (purity) setPurityWarning(checkPurityMismatch(m, purity));
-  };
-
-  const handlePurityChange = (p: string) => {
-    setPurity(p);
-    setPurityWarning(checkPurityMismatch(metalType, p));
+    if (purity) {
+      const check = validateMetalPurity(m, purity);
+      if (!check.valid) setPurity(defaultPurityForMetal(m));
+    }
   };
 
   const handleSubmit = async () => {
-    if (!name || !category || !weight || !purity) {
-      toast({ title: "Please fill all required fields", variant: "destructive" });
+    if ((!name.trim() && !itemTypeKey) || !category || !weight || !purity) {
+      toast({ title: t("fillRequiredFields"), variant: "destructive" });
       return;
     }
-    if (purityWarning) {
-      toast({ title: purityWarning, description: "Please correct the metal type or purity before saving.", variant: "destructive" });
+    const purityCheck = validateMetalPurity(metalType, purity);
+    if (!purityCheck.valid) {
+      toast({ title: purityCheck.error ?? t("correctMetalPurity"), variant: "destructive" });
+      return;
+    }
+    const net = parseFloat(weight);
+    if (Number.isNaN(net) || net <= 0) {
+      toast({ title: t("netWeightRequired"), variant: "destructive" });
       return;
     }
     createProduct.mutate(
       {
         data: {
-          name, category: category as any,
-          weight: parseFloat(weight),
-          purity, quantity: parseInt(quantity),
+          name: name.trim() || undefined,
+          item_type_key: itemTypeKey || undefined,
+          category: category as any,
+          weight: net,
+          purity: purityCheck.normalized ?? purity,
+          quantity: 0,
           notes: notes || undefined,
           metal_type: metalType,
           gross_weight: grossWeight ? parseFloat(grossWeight) : undefined,
           making_charge: makingCharge ? parseFloat(makingCharge) : undefined,
           making_charge_type: makingChargeType,
+          barcode: barcode.trim() || undefined,
         } as any,
       },
       {
@@ -134,10 +124,16 @@ export default function NewProductPage() {
             });
           }
           queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
-          toast({ title: "Product added", description: `Barcode: ${product.barcode ?? "generating..."}` });
+          toast({
+            title: t("productAdded"),
+            description: t("productAddedBarcode").replace("{barcode}", product.barcode ?? "…"),
+          });
           navigate("/products");
         },
-        onError: () => toast({ title: "Failed to add product", variant: "destructive" }),
+        onError: (err: any) => {
+          const msg = err?.response?.data?.error ?? err?.message;
+          toast({ title: msg || t("failedAddProduct"), variant: "destructive" });
+        },
       }
     );
   };
@@ -151,129 +147,97 @@ export default function NewProductPage() {
             <span className="text-foreground text-sm font-medium">{t("back")}</span>
           </button>
           <h1 className="text-xl font-bold text-foreground">{t("addProduct")}</h1>
-          
         </div>
 
-        <div className="flex flex-col gap-5">
-          <div>
-            <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("category")}</label>
-            <div className="grid grid-cols-3 gap-2">
-              {CATEGORIES.map(({ id, label, emoji }) => (
-                <button key={id} onClick={() => setCategory(id)}
-                  className={`flex flex-col items-center gap-1.5 py-4 rounded-2xl border transition-all active:scale-90 ${category === id ? "bg-primary/20 border-primary text-primary" : "bg-card border-border text-muted-foreground"}`}>
-                  <span className="text-2xl leading-none">{emoji}</span>
-                  <span className="text-xs font-medium">{label}</span>
-                </button>
-              ))}
+        <div className="flex flex-col gap-6">
+          <Section title={t("sectionItem")}>
+            <div>
+              <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("category")}</label>
+              <div className="grid grid-cols-3 gap-2">
+                {CATEGORIES.map(({ id, emoji }) => (
+                  <button key={id} onClick={() => setCategory(id)}
+                    className={`flex flex-col items-center gap-1.5 py-4 rounded-2xl border transition-all active:scale-90 ${category === id ? "bg-primary/20 border-primary text-primary" : "bg-card border-border text-muted-foreground"}`}>
+                    <span className="text-2xl leading-none">{emoji}</span>
+                    <span className="text-xs font-medium">{categoryLabel(id, lang)}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+            <ItemTypePicker
+              metal={metalType}
+              value={itemTypeKey}
+              customName={name}
+              onTypeChange={(key, master?: JewelleryItemType) => {
+                setItemTypeKey(key);
+                if (master) setName(master.en);
+              }}
+              onCustomNameChange={(v) => {
+                setName(v);
+                if (v.trim()) setItemTypeKey(null);
+              }}
+            />
+          </Section>
 
-          <div>
-            <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("productName")} *</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("productName")}
-              className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary" />
-          </div>
-
-          <div>
-            <label className="block text-sm text-muted-foreground mb-2 font-medium">Metal Type *</label>
+          <Section title={t("sectionMetal")}>
             <div className="flex gap-2">
               {(["gold", "silver"] as const).map((m) => (
                 <button key={m} onClick={() => handleMetalChange(m)}
                   className={`flex-1 h-12 rounded-xl border text-sm font-semibold transition-all active:scale-95 ${metalType === m ? "bg-primary text-primary-foreground border-primary" : "bg-card border-border text-muted-foreground"}`}>
-                  {m === "gold" ? "🥇 Gold" : "⚪ Silver"}
+                  {m === "gold" ? `🥇 ${t("gold")}` : `⚪ ${t("silver")}`}
                 </button>
               ))}
             </div>
-          </div>
+          </Section>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm text-muted-foreground mb-2 font-medium">Gross Weight (g) *</label>
-              <input type="number" value={grossWeight} onChange={(e) => setGrossWeight(e.target.value)} placeholder="0.000"
-                className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary" />
-            </div>
-            <div>
-              <label className="block text-sm text-muted-foreground mb-2 font-medium">Net Weight (g) *</label>
-              <input type="number" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="0.000"
-                className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary" />
-            </div>
-          </div>
+          <Section title={t("sectionPurity")}>
+            <ProductPurityPicker
+              metalType={metalType}
+              purity={purity}
+              onPurityChange={setPurity}
+              t={t}
+            />
+          </Section>
 
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-sm text-muted-foreground font-medium">{t("purity")} *</label>
-              <button type="button" onClick={() => setShowPurityEditor((v) => !v)}
-                className="text-xs text-primary font-semibold bg-primary/10 border border-primary/25 px-2.5 py-1 rounded-lg active:scale-95 transition-all">
-                {showPurityEditor ? "Done" : "✏️ Edit Purities"}
-              </button>
-            </div>
-            {showPurityEditor && (
-              <div className="mb-3 p-3 bg-card border border-border rounded-xl flex flex-col gap-2">
-                <p className="text-xs text-muted-foreground font-medium">Custom Purities</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {customPurities.map((p) => (
-                    <div key={p} className="flex items-center gap-1 bg-primary/10 border border-primary/30 rounded-lg px-2 py-1">
-                      <span className="text-xs text-primary font-semibold">{p}</span>
-                      <button onClick={() => removeCustomPurity(p)} className="text-rose-400 hover:text-rose-300 ml-1">
-                        <X size={11} />
-                      </button>
-                    </div>
-                  ))}
-                  {customPurities.length === 0 && <p className="text-xs text-muted-foreground">No custom purities yet</p>}
-                </div>
-                <div className="flex gap-2">
-                  <input value={newPurityInput} onChange={(e) => setNewPurityInput(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && addCustomPurity()}
-                    placeholder="e.g. 916, 750, 999…" maxLength={12}
-                    className="flex-1 h-9 bg-background border border-border rounded-lg px-3 text-sm text-foreground focus:outline-none focus:border-primary" />
-                  <button onClick={addCustomPurity}
-                    className="h-9 px-3 bg-primary text-primary-foreground rounded-lg text-sm font-semibold active:scale-95 transition-all">
-                    Add
-                  </button>
-                </div>
+          <Section title={t("sectionWeight")}>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("grossWtField")} *</label>
+                <input type="number" value={grossWeight} onChange={(e) => setGrossWeight(e.target.value)} placeholder="0.000"
+                  className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary" />
               </div>
-            )}
-            <div className="flex gap-2 flex-wrap">
-              {allPurities.map((p) => {
-                const isMismatch = purity === p && !!purityWarning;
-                const isCustom = customPurities.includes(p);
-                return (
-                  <button key={p} onClick={() => handlePurityChange(p)}
-                    className={`px-4 py-2.5 rounded-xl border text-sm font-medium transition-all active:scale-90 ${purity === p ? isMismatch ? "bg-rose-500/20 text-rose-400 border-rose-500/60" : "bg-primary text-primary-foreground border-primary" : isCustom ? "bg-violet-500/10 border-violet-500/30 text-violet-300" : "bg-card border-border text-muted-foreground"}`}>
-                    {p}
-                  </button>
-                );
-              })}
-            </div>
-            {purityWarning && (
-              <div className="flex items-center gap-2 mt-1.5 px-3 py-2 bg-rose-500/10 border border-rose-500/30 rounded-xl">
-                <span className="text-rose-400 text-xs font-semibold">{purityWarning}</span>
+              <div>
+                <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("netWtField")} *</label>
+                <input type="number" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="0.000"
+                  className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary" />
               </div>
-            )}
-          </div>
+            </div>
+          </Section>
 
-          <div>
-            <label className="block text-sm text-muted-foreground mb-2 font-medium">Making Charge</label>
+          <Section title={t("sectionPricing")}>
             <div className="flex gap-2 mb-2">
               {(["fixed", "percentage"] as const).map((type) => (
                 <button key={type} onClick={() => setMakingChargeType(type)}
                   className={`flex-1 h-10 rounded-xl border text-sm font-semibold transition-all active:scale-95 ${makingChargeType === type ? "bg-primary text-primary-foreground border-primary" : "bg-card border-border text-muted-foreground"}`}>
-                  {type === "fixed" ? "₹ Fixed" : "% Percentage"}
+                  {type === "fixed" ? t("fixedLabel") : t("percentLabel")}
                 </button>
               ))}
             </div>
             <input type="number" value={makingCharge} onChange={(e) => setMakingCharge(e.target.value)}
               placeholder={makingChargeType === "fixed" ? "e.g. 5000" : "e.g. 10"}
               className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary" />
-          </div>
+          </Section>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("quantity")} *</label>
-              <input type="number" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="1"
-                className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary" />
+          <Section title={t("sectionInventory")}>
+            <div className="bg-secondary/40 border border-border rounded-xl p-3 mb-3">
+              <p className="text-sm text-muted-foreground">{t("productMasterQtyZeroHint")}</p>
             </div>
-          </div>
+            <div>
+              <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("barcodes")}</label>
+              <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder={t("autoBarcodePh")}
+                className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary font-mono text-sm" />
+            </div>
+            <p className="text-xs text-muted-foreground mt-2">{t("autoBarcodePh")}</p>
+          </Section>
 
           <div>
             <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("notes")}</label>
@@ -303,7 +267,7 @@ export default function NewProductPage() {
             )}
           </div>
 
-          <button onClick={handleSubmit} disabled={createProduct.isPending || !name || !category || !weight || !purity}
+          <button onClick={handleSubmit} disabled={createProduct.isPending || (!name && !itemTypeKey) || !category || !weight || !purity}
             className="w-full h-14 bg-primary text-primary-foreground rounded-2xl text-lg font-semibold disabled:opacity-40 active:scale-95 transition-all">
             {createProduct.isPending ? t("saving") : t("saveProduct")}
           </button>

@@ -1,37 +1,66 @@
 import { Router } from "express";
-import { db, productsTable, productImagesTable } from "@workspace/db";
-import { eq, ilike, and, sql } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth";
+import { db, productsTable, productImagesTable, saleItemsTable, salesTable, stockMovementsTable } from "@workspace/db";
+import { eq, ilike, and, or, desc, inArray, sql } from "drizzle-orm";
+import { getJewelleryItemType, searchItemTypeKeys, validateMetalPurity, type ProductMetal } from "@workspace/jewellery-items";
+import { requireStaff, requireManagement } from "../middlewares/auth";
 import { logger } from "../lib/logger";
+import {
+  defaultBarcodeForId,
+  ensureUniqueBarcode,
+  normalizeBarcode,
+  parseQuantity,
+  parseWeight,
+  statusFromQuantity,
+  withExtras,
+} from "../lib/productHelpers";
+import {
+  applyProductQuantityChange,
+  parseNonNegativeIntegerQuantity,
+} from "../lib/productQuantityEdit";
+import { quantityEditBlockedReason } from "../lib/inventoryEligibility";
 
 const router = Router();
 
-async function withExtras(product: any) {
-  try {
-    const result = await db.execute(sql`
-      SELECT barcode, metal_type, gross_weight, making_charge, making_charge_type, status
-      FROM products WHERE id = ${product.id}
-    `);
-    return { ...product, ...(result.rows[0] ?? {}) };
-  } catch {
-    return product;
-  }
+function resolveProductMetal(value: unknown): ProductMetal {
+  return value === "silver" ? "silver" : "gold";
 }
 
-router.get("/products", requireAuth, async (req, res) => {
+function validateAndNormalizePurity(
+  metal: ProductMetal,
+  purity: string,
+): { ok: true; normalized: string } | { ok: false; error: string } {
+  const result = validateMetalPurity(metal, purity);
+  if (!result.valid) {
+    return { ok: false, error: result.error ?? "Invalid purity for selected metal" };
+  }
+  return { ok: true, normalized: result.normalized ?? purity.trim() };
+}
+
+router.get("/products", requireStaff, async (req, res) => {
   try {
     const { category, search } = req.query as Record<string, string>;
     let query = db.select().from(productsTable).$dynamic();
     const conditions = [];
     if (category) conditions.push(eq(productsTable.category, category as any));
-    if (search) conditions.push(ilike(productsTable.name, `%${search}%`));
+    if (search) {
+      const term = search.trim();
+      const typeKeys = searchItemTypeKeys(term);
+      const searchConds = [
+        ilike(productsTable.name, `%${term}%`),
+        eq(productsTable.barcode, term),
+      ];
+      if (typeKeys.length > 0) {
+        searchConds.push(inArray(productsTable.itemTypeKey, typeKeys));
+      }
+      conditions.push(or(...searchConds));
+    }
     if (conditions.length) query = query.where(and(...conditions));
     const products = await query.orderBy(productsTable.createdAt);
     const withImages = await Promise.all(
       products.map(async (p) => {
         const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, p.id));
         return withExtras({ ...p, images });
-      })
+      }),
     );
     res.json(withImages);
   } catch (err) {
@@ -40,49 +69,146 @@ router.get("/products", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/products", requireAuth, async (req, res) => {
+router.post("/products", requireStaff, async (req, res) => {
   try {
-    const { name, category, weight, purity, quantity, notes, metal_type, gross_weight, making_charge, making_charge_type } = req.body;
+    const {
+      name, category, weight, purity, quantity, notes,
+      metal_type, gross_weight, making_charge, making_charge_type, barcode,
+      item_type_key,
+    } = req.body;
+
+    const itemTypeKey = item_type_key?.trim() || null;
+    if (itemTypeKey && !getJewelleryItemType(itemTypeKey)) {
+      res.status(400).json({ error: "Unknown item type key" });
+      return;
+    }
+    const master = getJewelleryItemType(itemTypeKey);
+    const resolvedName = name?.trim() || master?.en || "";
+    if (!resolvedName || !category || !purity?.trim()) {
+      res.status(400).json({ error: "Name, category, and purity are required" });
+      return;
+    }
+    const netWeight = parseWeight(weight);
+    if (netWeight == null || netWeight <= 0) {
+      res.status(400).json({ error: "Net weight must be greater than zero" });
+      return;
+    }
+    if (quantity !== undefined && quantity !== null && quantity !== "" && parseQuantity(quantity, 0) > 0) {
+      res.status(400).json({ error: "Use Opening Stock to add inventory." });
+      return;
+    }
+    const qty = 0;
+    const grossWeight = gross_weight != null ? parseWeight(gross_weight) : null;
+    if (gross_weight != null && gross_weight !== "" && grossWeight == null) {
+      res.status(400).json({ error: "Gross weight must be a non-negative number" });
+      return;
+    }
+
+    const metal = resolveProductMetal(metal_type);
+    const purityCheck = validateAndNormalizePurity(metal, purity);
+    if (!purityCheck.ok) {
+      res.status(400).json({ error: purityCheck.error });
+      return;
+    }
+
     const [product] = await db.insert(productsTable).values({
-      name, category, weight: String(weight), purity, quantity: quantity ?? 1, notes,
+      name: resolvedName,
+      itemTypeKey,
+      category,
+      weight: String(netWeight),
+      purity: purityCheck.normalized,
+      quantity: qty,
+      notes: notes?.trim() || null,
+      metalType: metal,
+      grossWeight: grossWeight != null ? String(grossWeight) : null,
+      makingCharge: making_charge != null ? String(making_charge) : "0",
+      makingChargeType: making_charge_type === "percentage" ? "percentage" : "fixed",
+      status: statusFromQuantity(qty),
     }).returning();
-    const barcode = `MLJ${String(product.id).padStart(8, "0")}`;
-    await db.execute(sql`
-      UPDATE products SET
-        barcode = ${barcode},
-        metal_type = ${metal_type || "gold"},
-        gross_weight = ${gross_weight ? String(gross_weight) : null},
-        making_charge = ${making_charge ? String(making_charge) : "0"},
-        making_charge_type = ${making_charge_type || "fixed"},
-        status = 'in_stock'
-      WHERE id = ${product.id}
-    `);
-    res.status(201).json(await withExtras({ ...product, images: [] }));
+
+    let assignedBarcode = normalizeBarcode(barcode ?? "");
+    if (assignedBarcode) {
+      await ensureUniqueBarcode(assignedBarcode);
+    } else {
+      assignedBarcode = defaultBarcodeForId(product.id);
+    }
+
+    const [updated] = await db.update(productsTable)
+      .set({ barcode: assignedBarcode })
+      .where(eq(productsTable.id, product.id))
+      .returning();
+
+    res.status(201).json(await withExtras({ ...updated, images: [] }));
   } catch (err) {
     logger.error({ err }, "Create product error");
+    const message = err instanceof Error ? err.message : "Internal server error";
+    if (message.includes("Barcode")) {
+      res.status(409).json({ error: message });
+      return;
+    }
     res.status(500).json({ error: "Internal server error" });
   }
 });
 
-router.get("/products/barcode/:code", requireAuth, async (req, res) => {
+router.get("/products/barcode/:code", requireStaff, async (req, res) => {
   try {
-    const result = await db.execute(sql`SELECT * FROM products WHERE barcode = ${req.params.code} LIMIT 1`);
-    if (!result.rows[0]) { res.status(404).json({ error: "Product not found" }); return; }
-    const product = result.rows[0] as any;
+    const code = normalizeBarcode(req.params.code as string);
+    if (!code) {
+      res.status(400).json({ error: "Barcode is required" });
+      return;
+    }
+    const [product] = await db.select().from(productsTable).where(eq(productsTable.barcode, code)).limit(1);
+    if (!product) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
     const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, product.id));
-    res.json({ ...product, images });
+    res.json(await withExtras({ ...product, images }));
   } catch (err) {
     logger.error({ err }, "Barcode lookup error");
     res.status(500).json({ error: "Internal server error" });
   }
 });
 
-router.get("/products/:id", requireAuth, async (req, res) => {
+router.get("/products/:id/sales", requireStaff, async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
-    if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+    if (Number.isNaN(id)) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const rows = await db
+      .select({
+        saleId: salesTable.id,
+        saleDate: salesTable.saleDate,
+        totalAmount: salesTable.totalAmount,
+        status: salesTable.status,
+        pcs: saleItemsTable.pcs,
+        lineTotal: saleItemsTable.lineTotal,
+      })
+      .from(saleItemsTable)
+      .innerJoin(salesTable, eq(saleItemsTable.saleId, salesTable.id))
+      .where(eq(saleItemsTable.productId, id))
+      .orderBy(desc(salesTable.createdAt));
+    res.json(rows);
+  } catch (err) {
+    logger.error({ err }, "Product sales history error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/products/:id", requireStaff, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id as string);
+    if (Number.isNaN(id)) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
     const [product] = await db.select().from(productsTable).where(eq(productsTable.id, id));
-    if (!product) { res.status(404).json({ error: "Not found" }); return; }
+    if (!product) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
     const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
     res.json(await withExtras({ ...product, images }));
   } catch (err) {
@@ -91,39 +217,214 @@ router.get("/products/:id", requireAuth, async (req, res) => {
   }
 });
 
-router.patch("/products/:id", requireAuth, async (req, res) => {
+router.post("/products/:id/assign-barcode", requireStaff, async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
-    const { name, category, weight, purity, quantity, notes, metal_type, gross_weight, making_charge, making_charge_type, status } = req.body;
-    const updateData: Record<string, any> = {};
-    if (name !== undefined) updateData.name = name;
-    if (category !== undefined) updateData.category = category;
-    if (weight !== undefined) updateData.weight = String(weight);
-    if (purity !== undefined) updateData.purity = purity;
-    if (quantity !== undefined) updateData.quantity = quantity;
-    if (notes !== undefined) updateData.notes = notes;
-    if (Object.keys(updateData).length > 0) {
-      await db.update(productsTable).set(updateData).where(eq(productsTable.id, id));
+    if (Number.isNaN(id)) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
     }
-    if (metal_type !== undefined) await db.execute(sql`UPDATE products SET metal_type = ${metal_type} WHERE id = ${id}`);
-    if (gross_weight !== undefined) await db.execute(sql`UPDATE products SET gross_weight = ${String(gross_weight)} WHERE id = ${id}`);
-    if (making_charge !== undefined) await db.execute(sql`UPDATE products SET making_charge = ${String(making_charge)} WHERE id = ${id}`);
-    if (making_charge_type !== undefined) await db.execute(sql`UPDATE products SET making_charge_type = ${making_charge_type} WHERE id = ${id}`);
-    if (status !== undefined) await db.execute(sql`UPDATE products SET status = ${status} WHERE id = ${id}`);
     const [product] = await db.select().from(productsTable).where(eq(productsTable.id, id));
-    if (!product) { res.status(404).json({ error: "Not found" }); return; }
+    if (!product) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (product.barcode) {
+      const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
+      res.json(await withExtras({ ...product, images }));
+      return;
+    }
+    const assigned = defaultBarcodeForId(id);
+    await ensureUniqueBarcode(assigned, id);
+    const [updated] = await db.update(productsTable)
+      .set({ barcode: assigned })
+      .where(eq(productsTable.id, id))
+      .returning();
     const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
-    res.json(await withExtras({ ...product, images }));
+    res.json(await withExtras({ ...updated, images }));
   } catch (err) {
-    logger.error({ err }, "Update product error");
+    logger.error({ err }, "Assign barcode error");
     res.status(500).json({ error: "Internal server error" });
   }
 });
 
-router.delete("/products/:id", requireAuth, async (req, res) => {
+router.patch("/products/:id", requireStaff, async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
-    await db.delete(productsTable).where(eq(productsTable.id, id));
+    if (Number.isNaN(id)) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const {
+      name, category, weight, purity, quantity, notes,
+      metal_type, gross_weight, making_charge, making_charge_type, status, barcode,
+      item_type_key, expectedQuantity,
+    } = req.body;
+
+    const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, id));
+    if (!existing) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const updateData: Partial<typeof productsTable.$inferInsert> = {};
+
+    if (name !== undefined) updateData.name = String(name).trim();
+    if (item_type_key !== undefined) {
+      const key = item_type_key?.trim() || null;
+      if (key && !getJewelleryItemType(key)) {
+        res.status(400).json({ error: "Unknown item type key" });
+        return;
+      }
+      updateData.itemTypeKey = key;
+    }
+    if (category !== undefined) updateData.category = category;
+    if (notes !== undefined) updateData.notes = notes?.trim() || null;
+
+    const nextMetal = metal_type !== undefined
+      ? resolveProductMetal(metal_type)
+      : resolveProductMetal(existing.metalType);
+    const nextPurityRaw = purity !== undefined ? String(purity).trim() : existing.purity;
+    if (purity !== undefined || metal_type !== undefined) {
+      const purityCheck = validateAndNormalizePurity(nextMetal, nextPurityRaw);
+      if (!purityCheck.ok) {
+        res.status(400).json({ error: purityCheck.error });
+        return;
+      }
+      updateData.purity = purityCheck.normalized;
+    }
+
+    if (weight !== undefined) {
+      const netWeight = parseWeight(weight);
+      if (netWeight == null || netWeight <= 0) {
+        res.status(400).json({ error: "Net weight must be greater than zero" });
+        return;
+      }
+      updateData.weight = String(netWeight);
+    }
+    if (gross_weight !== undefined) {
+      if (gross_weight === null || gross_weight === "") {
+        updateData.grossWeight = null;
+      } else {
+        const gw = parseWeight(gross_weight);
+        if (gw == null) {
+          res.status(400).json({ error: "Gross weight must be a non-negative number" });
+          return;
+        }
+        updateData.grossWeight = String(gw);
+      }
+    }
+    let newQuantity: number | undefined;
+    if (quantity !== undefined) {
+      const role = req.session.user?.role;
+      if (role !== "owner" && role !== "manager") {
+        res.status(403).json({ error: "Only managers and owners can change product quantity" });
+        return;
+      }
+      const parsedQty = parseNonNegativeIntegerQuantity(quantity);
+      if (parsedQty === null) {
+        res.status(400).json({ error: "Quantity must be a non-negative whole number" });
+        return;
+      }
+      newQuantity = parsedQty;
+    }
+    if (metal_type !== undefined) updateData.metalType = nextMetal;
+    if (making_charge !== undefined) updateData.makingCharge = String(making_charge);
+    if (making_charge_type !== undefined) {
+      updateData.makingChargeType = making_charge_type === "percentage" ? "percentage" : "fixed";
+    }
+    if (status !== undefined && newQuantity === undefined) {
+      updateData.status = status === "sold" ? "sold" : "in_stock";
+    }
+    if (barcode !== undefined) {
+      const code = normalizeBarcode(String(barcode));
+      if (!code) {
+        res.status(400).json({ error: "Barcode cannot be empty" });
+        return;
+      }
+      await ensureUniqueBarcode(code, id);
+      updateData.barcode = code;
+    }
+
+    if (Object.keys(updateData).length === 0 && newQuantity === undefined) {
+      res.status(400).json({ error: "Nothing to update" });
+      return;
+    }
+
+    const sessionUser = req.session.user!;
+
+    if (newQuantity !== undefined) {
+      const [currentProduct] = await db.select().from(productsTable).where(eq(productsTable.id, id)).limit(1);
+      if (!currentProduct) {
+        res.status(404).json({ error: "Not found" });
+        return;
+      }
+      const blockedReason = quantityEditBlockedReason(currentProduct);
+      if (blockedReason) {
+        res.status(400).json({ error: blockedReason });
+        return;
+      }
+
+      const product = await db.transaction(async (tx) => {
+        await applyProductQuantityChange(tx, {
+          productId: id,
+          newQuantity,
+          expectedQuantity,
+          user: sessionUser,
+        });
+
+        if (Object.keys(updateData).length > 0) {
+          await tx.update(productsTable).set(updateData).where(eq(productsTable.id, id));
+        }
+
+        const [updated] = await tx.select().from(productsTable).where(eq(productsTable.id, id));
+        return updated;
+      });
+
+      const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
+      res.json(await withExtras({ ...product, images }));
+      return;
+    }
+
+    const [product] = await db.update(productsTable).set(updateData).where(eq(productsTable.id, id)).returning();
+    const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
+    res.json(await withExtras({ ...product, images }));
+  } catch (err) {
+    logger.error({ err }, "Update product error");
+    const message = err instanceof Error ? err.message : "Internal server error";
+    if (message === "NOT_FOUND") {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (message === "STALE_QUANTITY") {
+      res.status(409).json({ error: "Product quantity changed since preview. Refresh and try again." });
+      return;
+    }
+    if (message.includes("Barcode")) {
+      res.status(409).json({ error: message });
+      return;
+    }
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.delete("/products/:id", requireManagement, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id as string);
+    if (Number.isNaN(id)) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`DELETE FROM stock_adjustments WHERE product_id = ${id}`);
+      await tx.execute(sql`DELETE FROM opening_stock_records WHERE product_id = ${id}`);
+      await tx.delete(stockMovementsTable).where(eq(stockMovementsTable.productId, id));
+      await tx.execute(
+        sql`DELETE FROM material_lot_movements WHERE entity_type = 'material_finished_product' AND entity_id = ${id}`,
+      );
+      await tx.delete(productImagesTable).where(eq(productImagesTable.productId, id));
+      await tx.delete(productsTable).where(eq(productsTable.id, id));
+    });
     res.json({ success: true });
   } catch (err) {
     logger.error({ err }, "Delete product error");
@@ -131,7 +432,7 @@ router.delete("/products/:id", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/products/:id/images", requireAuth, async (req, res) => {
+router.post("/products/:id/images", requireStaff, async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
     const { url } = req.body;
@@ -143,7 +444,7 @@ router.post("/products/:id/images", requireAuth, async (req, res) => {
   }
 });
 
-router.delete("/products/:id/images/:imageId", requireAuth, async (req, res) => {
+router.delete("/products/:id/images/:imageId", requireStaff, async (req, res) => {
   try {
     const imageId = parseInt(req.params.imageId as string);
     await db.delete(productImagesTable).where(eq(productImagesTable.id, imageId));

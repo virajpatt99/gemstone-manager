@@ -108,8 +108,12 @@ export default function SalesPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-foreground truncate">{sale.customerName}</p>
-                    <p className="text-xs text-muted-foreground truncate">{sale.productName}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{formatDate(sale.saleDate)}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {sale.items?.length ? sale.items.map((it: any) => it.productName).join(", ") : sale.productName}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {formatDate(sale.saleDate)}{sale.items?.length > 1 ? ` · ${sale.items.length} items` : ""}
+                    </p>
                   </div>
                   <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
                     <p className="font-bold text-foreground">{formatAmount(sale.totalAmount)}</p>

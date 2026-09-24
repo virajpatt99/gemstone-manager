@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { LogoutButton } from "@/components/LogoutButton";
+import { docTypeLabel, DOC_TYPE_OPTIONS } from "@/lib/docTypeLabels";
 
 const ROLE_COLORS: Record<string, { bg: string; text: string; border: string }> = {
   owner:    { bg: "bg-primary/20",     text: "text-primary",     border: "border-primary/30" },
@@ -19,14 +20,6 @@ const ROLE_COLORS: Record<string, { bg: string; text: string; border: string }> 
   worker:   { bg: "bg-blue-500/20",    text: "text-blue-400",    border: "border-blue-500/30" },
   customer: { bg: "bg-emerald-500/20", text: "text-emerald-400", border: "border-emerald-500/30" },
 };
-
-const DOC_TYPES = [
-  { key: "aadhaar",         label: "Aadhaar Card",    icon: "🪪" },
-  { key: "pan",             label: "PAN Card",         icon: "💳" },
-  { key: "driving_licence", label: "Driving Licence", icon: "🚗" },
-  { key: "passport",        label: "Passport",         icon: "📓" },
-  { key: "other",           label: "Other ID Proof",   icon: "📄" },
-];
 
 function UserAvatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
   const dim = size === "sm" ? "w-9 h-9 text-base" : size === "lg" ? "w-16 h-16 text-2xl" : "w-11 h-11 text-lg";
@@ -42,7 +35,7 @@ export default function WorkersPage() {
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const { user: currentUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -81,7 +74,7 @@ export default function WorkersPage() {
   const [uploading, setUploading] = useState(false);
 
   const roleLabel = (r: string) =>
-    r === "owner" ? "Owner" : r === "manager" ? "Manager" : r === "worker" ? "Worker" : "Customer";
+    r === "owner" ? t("roleOwner") : r === "manager" ? t("roleManager") : r === "worker" ? t("roleWorker") : t("roleCustomer");
 
   const openProfile = async (u: any) => {
     setSelectedUser(u);
@@ -125,12 +118,12 @@ export default function WorkersPage() {
       });
       if (!res.ok) throw new Error();
       queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
-      toast({ title: "Profile saved" });
+      toast({ title: t("profileSaved") });
       setShowPinReset(false);
       setNewPin("");
       setSelectedUser((prev: any) => ({ ...prev, ...body, name: editName }));
     } catch {
-      toast({ title: "Failed to save changes", variant: "destructive" });
+      toast({ title: t("failedSaveChanges"), variant: "destructive" });
     } finally { setSaving(false); }
   };
 
@@ -147,9 +140,9 @@ export default function WorkersPage() {
       if (!res.ok) throw new Error();
       const doc = await res.json();
       setDocuments((prev) => [doc, ...prev]);
-      toast({ title: "Document uploaded" });
+      toast({ title: t("documentUploaded") });
     } catch {
-      toast({ title: "Upload failed", variant: "destructive" });
+      toast({ title: t("uploadFailed"), variant: "destructive" });
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -161,15 +154,15 @@ export default function WorkersPage() {
     try {
       await fetch(`/api/users/${selectedUser.id}/documents/${docId}`, { method: "DELETE", credentials: "include" });
       setDocuments((prev) => prev.filter((d) => d.id !== docId));
-      toast({ title: "Document removed" });
+      toast({ title: t("documentRemoved") });
     } catch {
-      toast({ title: "Failed to remove document", variant: "destructive" });
+      toast({ title: t("failedRemoveDocument"), variant: "destructive" });
     }
   };
 
   const handleCreateStaff = () => {
     if (!addName || !addMobile || !addPin) {
-      toast({ title: "Name, mobile and PIN are required", variant: "destructive" });
+      toast({ title: t("staffFieldsRequired"), variant: "destructive" });
       return;
     }
     createUser.mutate(
@@ -177,12 +170,12 @@ export default function WorkersPage() {
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
-          toast({ title: `${addRole === "manager" ? "Manager" : "Worker"} added` });
+          toast({ title: addRole === "manager" ? t("managerAdded") : t("workerAdded") });
           setShowAdd(false);
           setAddName(""); setAddMobile(""); setAddPin(""); setAddRole("worker");
           setAddEmail(""); setAddAddress(""); setAddJoining(new Date().toISOString().split("T")[0]);
         },
-        onError: () => toast({ title: "Failed to add staff member", variant: "destructive" }),
+        onError: () => toast({ title: t("failedAddStaff"), variant: "destructive" }),
       }
     );
   };
@@ -191,11 +184,11 @@ export default function WorkersPage() {
     deleteUser.mutate({ id }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
-        toast({ title: "Staff member removed" });
+        toast({ title: t("staffRemoved") });
         setShowDeleteConfirm(false);
         setSelectedUser(null);
       },
-      onError: () => toast({ title: "Failed to remove staff member", variant: "destructive" }),
+      onError: () => toast({ title: t("failedRemoveStaff"), variant: "destructive" }),
     });
   };
 
@@ -254,8 +247,8 @@ export default function WorkersPage() {
             })}
             {staffUsers.length === 0 && (
               <div className="text-center py-12 text-muted-foreground">
-                <p className="mb-1 font-semibold">No staff yet</p>
-                <p className="text-sm">Tap + to add a worker or manager</p>
+                <p className="mb-1 font-semibold">{t("noStaffYet")}</p>
+                <p className="text-sm">{t("tapToAddStaff")}</p>
               </div>
             )}
           </div>
@@ -279,7 +272,7 @@ export default function WorkersPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="font-bold text-foreground text-lg truncate">{selectedUser.name}</p>
                     {(selectedUser.status ?? "active") === "inactive" && (
-                      <span className="text-[10px] bg-rose-500/20 text-rose-400 border border-rose-500/30 px-2 py-0.5 rounded-full">Inactive</span>
+                      <span className="text-[10px] bg-rose-500/20 text-rose-400 border border-rose-500/30 px-2 py-0.5 rounded-full">{t("inactiveBadge")}</span>
                     )}
                   </div>
                   <p className="text-sm text-muted-foreground">{selectedUser.mobile}</p>
@@ -294,33 +287,33 @@ export default function WorkersPage() {
                 {(["profile", "documents"] as const).map((tab) => (
                   <button key={tab} onClick={() => setActiveTab(tab)}
                     className={`flex-1 h-9 rounded-xl text-sm font-semibold border transition-all ${activeTab === tab ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border text-muted-foreground"}`}>
-                    {tab === "profile" ? "👤 Profile" : "📁 ID Proofs"}
+                    {tab === "profile" ? `👤 ${t("profileTab")}` : `📁 ${t("idProofsTab")}`}
                   </button>
                 ))}
               </div>
 
-              <div className="overflow-y-auto flex-1 px-5 pb-8">
+              <div className="overflow-y-auto flex-1 min-h-0 px-5">
 
                 {/* ── Profile Tab ── */}
                 {activeTab === "profile" && (
-                  <div className="flex flex-col gap-4 pt-1">
+                  <div className="flex flex-col gap-4 pt-1 pb-4">
 
                     {/* Role & Status (non-owners only) */}
                     {selectedUser.role !== "owner" && (
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs text-muted-foreground mb-1.5">Role</label>
+                          <label className="block text-xs text-muted-foreground mb-1.5">{t("roleLabel")}</label>
                           <div className="flex gap-1.5">
                             {(["worker", "manager"] as const).map((r) => (
                               <button key={r} onClick={() => setEditRole(r)}
                                 className={`flex-1 h-9 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${editRole === r ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border text-muted-foreground"}`}>
-                                {r === "manager" ? "👔 Mgr" : "👷 Worker"}
+                                {r === "manager" ? `👔 ${t("roleShortMgr")}` : `👷 ${t("roleShortWorker")}`}
                               </button>
                             ))}
                           </div>
                         </div>
                         <div>
-                          <label className="block text-xs text-muted-foreground mb-1.5">Status</label>
+                          <label className="block text-xs text-muted-foreground mb-1.5">{t("statusLabel")}</label>
                           <div className="flex gap-1.5">
                             {(["active", "inactive"] as const).map((s) => (
                               <button key={s} onClick={() => setEditStatus(s)}
@@ -336,38 +329,38 @@ export default function WorkersPage() {
                     )}
 
                     <div>
-                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><Edit3 size={11} /> Full Name</label>
+                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><Edit3 size={11} /> {t("fullName")}</label>
                       <input value={editName} onChange={(e) => setEditName(e.target.value)}
                         className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
                     </div>
 
                     <div>
-                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><Phone size={11} /> Mobile</label>
+                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><Phone size={11} /> {t("mobile")}</label>
                       <input type="tel" value={editMobile} onChange={(e) => setEditMobile(e.target.value)}
                         className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
                     </div>
 
                     <div>
-                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><Mail size={11} /> Email</label>
-                      <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} placeholder="Optional"
+                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><Mail size={11} /> {t("emailLabel")}</label>
+                      <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} placeholder={t("emailOptionalPh")}
                         className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
                     </div>
 
                     <div>
-                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><MapPin size={11} /> Address</label>
-                      <textarea value={editAddress} onChange={(e) => setEditAddress(e.target.value)} placeholder="Optional" rows={2}
+                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><MapPin size={11} /> {t("address")}</label>
+                      <textarea value={editAddress} onChange={(e) => setEditAddress(e.target.value)} placeholder={t("addressOptionalPh")} rows={2}
                         className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-foreground focus:outline-none focus:border-primary text-sm resize-none" />
                     </div>
 
                     <div>
-                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><Calendar size={11} /> Joining Date</label>
+                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><Calendar size={11} /> {t("joiningDateLabel")}</label>
                       <input type="date" value={editJoining} onChange={(e) => setEditJoining(e.target.value)}
                         className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
                     </div>
 
                     <div>
-                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><StickyNote size={11} /> Notes</label>
-                      <textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} placeholder="Internal notes (optional)" rows={2}
+                      <label className="block text-xs text-muted-foreground mb-1.5 flex items-center gap-1"><StickyNote size={11} /> {t("notes")}</label>
+                      <textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} placeholder={t("internalNotesPh")} rows={2}
                         className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-foreground focus:outline-none focus:border-primary text-sm resize-none" />
                     </div>
 
@@ -376,60 +369,49 @@ export default function WorkersPage() {
                       <div className="border-t border-border pt-3">
                         <button onClick={() => setShowPinReset((v) => !v)}
                           className="flex items-center gap-2 text-sm font-semibold text-primary hover:opacity-80 transition-all">
-                          <KeyRound size={15} /> {showPinReset ? "Cancel PIN Reset" : "Reset Login PIN"}
+                          <KeyRound size={15} /> {showPinReset ? t("cancelPinReset") : t("resetLoginPin")}
                         </button>
                         <AnimatePresence>
                           {showPinReset && (
                             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
                               className="overflow-hidden mt-3">
                               <input type="password" value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                                placeholder="New PIN (4–6 digits)" maxLength={6}
+                                placeholder={t("newPinPh6")} maxLength={6}
                                 className="w-full h-11 bg-background border border-primary/40 rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm tracking-widest text-center" />
-                              <p className="text-xs text-muted-foreground mt-1">PIN will update on Save</p>
+                              <p className="text-xs text-muted-foreground mt-1">{t("pinUpdateOnSave")}</p>
                             </motion.div>
                           )}
                         </AnimatePresence>
                       </div>
                     )}
 
-                    <button onClick={handleSaveProfile} disabled={saving}
-                      className="w-full py-4 bg-primary text-primary-foreground rounded-2xl font-bold text-base disabled:opacity-40 active:scale-95 transition-all">
-                      {saving ? "Saving…" : "Save Changes"}
-                    </button>
-
-                    {selectedUser.role !== "owner" && (
-                      <button onClick={() => setShowDeleteConfirm(true)}
-                        className="w-full h-11 bg-destructive/15 border border-destructive/30 text-destructive rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-all mb-4">
-                        <Trash2 size={15} /> Remove Staff Member
-                      </button>
-                    )}
                   </div>
                 )}
 
                 {/* ── Documents Tab ── */}
                 {activeTab === "documents" && (
-                  <div className="flex flex-col gap-4 pt-2">
+                  <div className="flex flex-col gap-4 pt-2 pb-4">
                     {/* Upload panel */}
                     <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4">
-                      <p className="text-xs font-semibold text-primary mb-3 uppercase tracking-wide">Upload ID Document</p>
+                      <p className="text-xs font-semibold text-primary mb-3 uppercase tracking-wide">{t("uploadIdDocument")}</p>
                       <div className="grid grid-cols-3 gap-1.5 mb-3">
-                        {DOC_TYPES.map((d) => (
+                        {DOC_TYPE_OPTIONS.map((d) => (
                           <button key={d.key} onClick={() => setUploadDocType(d.key)}
                             className={`flex flex-col items-center py-2.5 px-1 rounded-xl border text-center transition-all active:scale-95 ${uploadDocType === d.key ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border text-muted-foreground"}`}>
                             <span className="text-lg mb-0.5">{d.icon}</span>
-                            <span className="text-[9px] font-semibold leading-tight">{d.label}</span>
+                            <span className="text-[9px] font-semibold leading-tight">{docTypeLabel(d.key, lang)}</span>
                           </button>
                         ))}
                       </div>
                       <button onClick={() => fileInputRef.current?.click()} disabled={uploading}
                         className="w-full h-11 bg-primary text-primary-foreground rounded-xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50">
                         {uploading
-                          ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Uploading…</>
-                          : <><Upload size={15} /> Choose File & Upload</>}
+                          ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> {t("uploading")}</>
+                          : <><Upload size={15} /> {t("chooseFileUpload")}</>}
                       </button>
                       <input ref={fileInputRef} type="file" accept="image/*,application/pdf" className="hidden"
                         onChange={(e) => { const f = e.target.files?.[0]; if (f) handleUploadDoc(f); }} />
-                      <p className="text-[10px] text-muted-foreground mt-2 text-center">Supports JPG, PNG, PDF · Max 20 MB</p>
+                      <p className="text-[10px] text-muted-foreground mt-2 text-center">{t("docUploadHint")}</p>
                     </div>
 
                     {/* Document list */}
@@ -440,19 +422,19 @@ export default function WorkersPage() {
                     ) : documents.length === 0 ? (
                       <div className="text-center py-8">
                         <FileText size={36} className="text-muted-foreground mx-auto mb-3 opacity-40" />
-                        <p className="text-muted-foreground text-sm">No documents uploaded yet</p>
+                        <p className="text-muted-foreground text-sm">{t("noDocumentsYet")}</p>
                       </div>
                     ) : (
                       <div className="flex flex-col gap-2">
                         {documents.map((doc: any) => {
-                          const dt = DOC_TYPES.find((d) => d.key === doc.doc_type) ?? DOC_TYPES[4];
-                          const fileUrl = `/api/uploads/staff-docs/${doc.file_path?.split("/").pop() ?? ""}`;
+                          const dt = DOC_TYPE_OPTIONS.find((d) => d.key === doc.doc_type) ?? DOC_TYPE_OPTIONS[4];
+                          const fileUrl = doc.fileUrl ?? doc.file_url ?? doc.storage_path ?? doc.file_path ?? `/api/users/${selectedUser?.id}/documents/${doc.id}/file`;
                           return (
                             <div key={doc.id} className="flex items-center gap-3 p-3 bg-background border border-border rounded-xl">
                               <span className="text-2xl">{dt.icon}</span>
                               <div className="flex-1 min-w-0">
-                                <p className="font-semibold text-foreground text-sm truncate">{doc.doc_name ?? doc.original_name ?? "Document"}</p>
-                                <p className="text-xs text-muted-foreground">{dt.label} · {new Date(doc.uploaded_at ?? doc.createdAt).toLocaleDateString("en-IN")}</p>
+                                <p className="font-semibold text-foreground text-sm truncate">{doc.doc_name ?? doc.original_name ?? docTypeLabel(doc.doc_type ?? "other", lang)}</p>
+                                <p className="text-xs text-muted-foreground">{docTypeLabel(doc.doc_type ?? "other", lang)} · {new Date(doc.uploaded_at ?? doc.createdAt).toLocaleDateString("en-IN")}</p>
                               </div>
                               <a href={fileUrl} target="_blank" rel="noopener noreferrer"
                                 className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center hover:bg-primary/20 transition-all">
@@ -474,6 +456,21 @@ export default function WorkersPage() {
                   </div>
                 )}
               </div>
+
+              {activeTab === "profile" && (
+                <div className="shrink-0 px-5 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] border-t border-border bg-card space-y-2">
+                  <button onClick={handleSaveProfile} disabled={saving}
+                    className="w-full py-4 bg-primary text-primary-foreground rounded-2xl font-bold text-base disabled:opacity-40 active:scale-95 transition-all">
+                    {saving ? t("saving") : t("saveChanges")}
+                  </button>
+                  {selectedUser.role !== "owner" && (
+                    <button onClick={() => setShowDeleteConfirm(true)}
+                      className="w-full h-11 bg-destructive/15 border border-destructive/30 text-destructive rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-all">
+                      <Trash2 size={15} /> {t("removeStaffMember")}
+                    </button>
+                  )}
+                </div>
+              )}
             </motion.div>
           </motion.div>
         )}
@@ -491,17 +488,17 @@ export default function WorkersPage() {
                   <AlertTriangle size={22} className="text-destructive" />
                 </div>
                 <div>
-                  <p className="font-bold text-foreground">Remove Staff Member?</p>
+                  <p className="font-bold text-foreground">{t("removeStaffConfirm")}</p>
                   <p className="text-sm text-muted-foreground">{selectedUser.name}</p>
                 </div>
               </div>
-              <p className="text-sm text-muted-foreground">This permanently deletes their account and all documents. Consider setting status to Inactive instead.</p>
+              <p className="text-sm text-muted-foreground">{t("removeStaffWarning")}</p>
               <div className="flex gap-2">
                 <button onClick={() => setShowDeleteConfirm(false)}
-                  className="flex-1 h-11 bg-secondary rounded-xl font-semibold text-sm text-foreground active:scale-95 transition-all">Cancel</button>
+                  className="flex-1 h-11 bg-secondary rounded-xl font-semibold text-sm text-foreground active:scale-95 transition-all">{t("cancel")}</button>
                 <button onClick={() => handleDelete(selectedUser.id)} disabled={deleteUser.isPending}
                   className="flex-1 h-11 bg-destructive text-white rounded-xl font-semibold text-sm active:scale-95 transition-all disabled:opacity-50">
-                  {deleteUser.isPending ? "Removing…" : "Remove"}
+                  {deleteUser.isPending ? t("removing") : t("delete")}
                 </button>
               </div>
             </motion.div>
@@ -517,10 +514,10 @@ export default function WorkersPage() {
             onClick={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}>
             <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 28, stiffness: 300 }}
-              className="w-full bg-card rounded-t-3xl max-h-[90vh] overflow-y-auto">
-              <div className="p-5 flex flex-col gap-4">
+              className="w-full bg-card rounded-t-3xl max-h-[85vh] flex flex-col">
+              <div className="overflow-y-auto flex-1 min-h-0 p-5 flex flex-col gap-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xl font-bold text-foreground">Add Staff Member</h3>
+                  <h3 className="text-xl font-bold text-foreground">{t("addTeamMember")}</h3>
                   <button onClick={() => setShowAdd(false)} className="w-9 h-9 bg-secondary rounded-full flex items-center justify-center">
                     <X size={16} className="text-muted-foreground" />
                   </button>
@@ -530,31 +527,33 @@ export default function WorkersPage() {
                   {(["worker", "manager"] as const).map((r) => (
                     <button key={r} onClick={() => setAddRole(r)}
                       className={`flex-1 py-3 rounded-xl border text-sm font-semibold transition-all active:scale-95 ${addRole === r ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border text-muted-foreground"}`}>
-                      {r === "manager" ? "👔 Manager" : "👷 Worker"}
+                      {r === "manager" ? `👔 ${t("roleManager")}` : `👷 ${t("roleWorker")}`}
                     </button>
                   ))}
                 </div>
 
-                <input value={addName} onChange={(e) => setAddName(e.target.value)} placeholder="Full Name *"
+                <input value={addName} onChange={(e) => setAddName(e.target.value)} placeholder={t("fullNameRequiredPh")}
                   className="h-12 bg-background border border-border rounded-xl px-4 text-foreground focus:outline-none focus:border-primary text-sm" />
-                <input type="tel" value={addMobile} onChange={(e) => setAddMobile(e.target.value)} placeholder="Mobile Number *"
+                <input type="tel" value={addMobile} onChange={(e) => setAddMobile(e.target.value)} placeholder={t("mobileRequiredPh")}
                   className="h-12 bg-background border border-border rounded-xl px-4 text-foreground focus:outline-none focus:border-primary text-sm" />
                 <input type="password" value={addPin} onChange={(e) => setAddPin(e.target.value.replace(/\D/g,"").slice(0,6))}
-                  placeholder="Login PIN (4–6 digits) *" maxLength={6}
+                  placeholder={t("loginPinPh6")} maxLength={6}
                   className="h-12 bg-background border border-border rounded-xl px-4 text-foreground focus:outline-none focus:border-primary text-sm tracking-widest text-center" />
-                <input type="email" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} placeholder="Email (optional)"
+                <input type="email" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} placeholder={t("emailOptionalPh")}
                   className="h-12 bg-background border border-border rounded-xl px-4 text-foreground focus:outline-none focus:border-primary text-sm" />
-                <input value={addAddress} onChange={(e) => setAddAddress(e.target.value)} placeholder="Address (optional)"
+                <input value={addAddress} onChange={(e) => setAddAddress(e.target.value)} placeholder={t("addressOptionalPh")}
                   className="h-12 bg-background border border-border rounded-xl px-4 text-foreground focus:outline-none focus:border-primary text-sm" />
                 <div>
-                  <label className="block text-xs text-muted-foreground mb-1.5">Joining Date</label>
+                  <label className="block text-xs text-muted-foreground mb-1.5">{t("joiningDateLabel")}</label>
                   <input type="date" value={addJoining} onChange={(e) => setAddJoining(e.target.value)}
                     className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
                 </div>
 
+              </div>
+              <div className="shrink-0 p-5 pt-0 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] border-t border-border bg-card">
                 <button onClick={handleCreateStaff} disabled={createUser.isPending}
                   className="w-full h-14 bg-primary text-primary-foreground rounded-2xl text-base font-bold disabled:opacity-40 active:scale-95 transition-all">
-                  {createUser.isPending ? "Adding…" : "Add Staff Member"}
+                  {createUser.isPending ? t("adding") : t("addTeamMember")}
                 </button>
               </div>
             </motion.div>

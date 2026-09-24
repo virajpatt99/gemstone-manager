@@ -1,0 +1,131 @@
+/**
+ * Unit checks for custom GST invoice HTML template (no DB).
+ * Run: node scripts/test-gst-invoice-template.mjs
+ */
+import { buildInvoiceHtml } from "../artifacts/jewelry-shop/src/lib/gst-invoice.ts";
+import {
+  planFrontPages,
+  ROWS_PER_PAGE,
+  derivePaymentStatus,
+} from "../artifacts/jewelry-shop/src/lib/invoice-template-layout.ts";
+
+globalThis.window = { location: { origin: "http://localhost:5173" } };
+
+function item(i, overrides = {}) {
+  return {
+    name: `Product ${i}`,
+    purity: "22K",
+    metalType: "gold",
+    pcs: i === 2 ? 2 : 1,
+    grossWeight: "10.500",
+    netWeight: "10.000",
+    metalRate: 125000,
+    metalValue: 1250000 * (i === 2 ? 2 : 1) * 0.08,
+    makingChargeAmount: 500 * (i === 2 ? 2 : 1),
+    taxableValue: 1250000 * (i === 2 ? 2 : 1) * 0.08 + 500 * (i === 2 ? 2 : 1),
+    gstAmount: 0,
+    barcode: `MLJ0000000${i}`,
+    ...overrides,
+  };
+}
+
+function snapshot(itemCount = 2) {
+  const items = Array.from({ length: itemCount }, (_, idx) => item(idx + 1));
+  const subtotal = items.reduce((a, it) => a + it.taxableValue, 0);
+  const gst = Math.round(subtotal * 0.03 * 100) / 100;
+  const total = Math.round((subtotal + gst) * 100) / 100;
+  return {
+    invoiceNo: "MLJ-000042",
+    date: "2026-09-24",
+    customer: {
+      name: "Test Customer",
+      mobile: "9876543210",
+      address: "MG Road",
+      city: "Veraval",
+      customerId: 99,
+    },
+    items,
+    metalRate: 125000,
+    subtotal,
+    gst,
+    total,
+    advancePaid: 1000,
+    remaining: Math.max(0, total - 1000),
+    paymentMethod: "cash",
+    salesPerson: "Ravi",
+  };
+}
+
+let failed = 0;
+function check(name, ok, detail = "") {
+  console.log(`${name}: ${ok ? "PASS" : "FAIL"}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) failed += 1;
+}
+
+const snap2 = snapshot(2);
+const html2 = buildInvoiceHtml(snap2, "en");
+check("no_front_jpg", !html2.includes("invoices/invoice-front.jpg"));
+check("no_back_jpg", !html2.includes("invoices/invoice-back.jpg"));
+check("html_back_page", html2.includes("inv-back-doc") && html2.includes("invoice-page-back"));
+check("mlj_logo", html2.includes("logo.jpeg"));
+check("invoice_no", html2.includes("MLJ-000042"));
+check("invoice_no_field", html2.includes('data-invoice-field="invoice-number"'));
+check("customer_name", html2.includes("Test Customer"));
+check("customer_name_field", html2.includes('data-invoice-field="customer-name"'));
+check("product_rows", (html2.match(/Product 1/g) ?? []).length >= 1);
+check("product_two", html2.includes("Product 2"));
+check("barcode_col", html2.includes("MLJ00000001"));
+check("barcode_field", html2.includes('data-invoice-field="item-barcode"'));
+check("pcs_two", html2.includes(">2<"));
+check("tcs_dash", html2.includes('data-invoice-field="tcs"') && html2.includes(">-<"));
+check("html_front_template", html2.includes("inv-doc") && html2.includes("inv-items"));
+check("info_table_grid", html2.includes("inv-info-table"));
+check("tax_table_grid", html2.includes("inv-tax-table") && html2.includes(">Tax<") && html2.includes(">Rate<"));
+check("footer_anchored", html2.includes("inv-main") && html2.includes('class="inv-footer"'));
+check("a4_fill_layout", html2.includes("inv-body-fill") && html2.includes("height: 297mm"));
+check("table_spacer", html2.includes("inv-row-spacer"));
+check("fixed_table_layout", html2.includes("table-layout: fixed"));
+check("bis_logo", html2.includes("bis-logo.png"));
+check("state_removed", !html2.includes('data-invoice-field="invoice-state"'));
+check("order_id_removed", !html2.includes('data-invoice-field="order-id"'));
+check("customer_state_removed", !html2.includes('data-invoice-field="customer-state"'));
+check("payment_ref_label", html2.includes("Payment Ref. No."));
+check("for_text_removed", !html2.includes(">For :<") && !html2.includes(">For:<"));
+check("taxable_value_label", html2.includes("Taxable Value") && !html2.includes("Taxable&lt;br&gt;Value"));
+check("larger_mlj_logo", html2.includes('width="80" height="80"'));
+check("larger_bis_logo", html2.includes('width="68" height="68"'));
+check("back_gujarati_terms", html2.includes("વેચાણ બિલ માટેના નિયમો અને શરતો"));
+check("back_gujarati_font", html2.includes("inv-back-gu"));
+check("back_bank_details", html2.includes("3644170162") && html2.includes("HDFC0008556"));
+check("back_visit_again", html2.includes("Visit Again"));
+check("two_pages_normal", (html2.match(/class="invoice-page/g) ?? []).length === 2);
+check("page_break_css", html2.includes("@page { size: A4 portrait; margin: 0; }"));
+check("print_color_adjust", html2.includes("print-color-adjust: exact"));
+check("a4_width", html2.includes("width: 210mm"));
+
+const longName =
+  "22K Gold Diamond Designer Finger Ring With Premium Stone And Handcrafted Filigree Detailing";
+const snapLong = snapshot(1);
+snapLong.items[0].name = longName;
+const htmlLong = buildInvoiceHtml(snapLong, "en");
+check("long_name_present", htmlLong.includes("22K Gold Diamond Designer Finger Ring"));
+check("long_name_truncated", htmlLong.includes("…"));
+check("long_name_no_stretch", htmlLong.includes("table-layout: fixed"));
+
+const snap12 = snapshot(12);
+const html12 = buildInvoiceHtml(snap12, "en");
+check("twelve_item_pages", (html12.match(/class="invoice-page/g) ?? []).length === 3);
+check("continued_banner", html12.includes("Continued"));
+check("back_on_final_page", html12.includes("invoice-page-back"));
+
+check("plan_single_page", planFrontPages(snap2.items).length === 1);
+check("plan_two_front_pages", planFrontPages(snap12.items).length === 2);
+check("rows_per_page", ROWS_PER_PAGE === 10);
+check("payment_status_partial", derivePaymentStatus({ total: 1000, advancePaid: 400, remaining: 600 }) === "Partial");
+
+if (failed) {
+  process.exitCode = 1;
+  console.error(`\n${failed} check(s) failed`);
+} else {
+  console.log("\nAll gst-invoice template checks passed");
+}

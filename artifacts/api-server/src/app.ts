@@ -1,17 +1,23 @@
 import express, { type Express } from "express";
 import path from "path";
-import cors from "cors";
+import fs from "fs";
 import pinoHttp from "pino-http";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import router from "./routes";
 import { logger } from "./lib/logger";
-import { db } from "@workspace/db";
-import { sql } from "drizzle-orm";
+import { validateAppConfig, getSessionSecret } from "./lib/config";
+import { configureCors } from "./lib/corsMiddleware";
+import { csrfOriginGuard } from "./middlewares/csrfOriginGuard";
+
+validateAppConfig();
 
 const PgStore = connectPgSimple(session);
 
 const app: Express = express();
+
+// Render terminates TLS at the edge; trust the first proxy hop for req.secure / req.protocol / req.ip.
+app.set("trust proxy", 1);
 
 app.use(
   pinoHttp({
@@ -32,7 +38,7 @@ app.use(
     },
   }),
 );
-app.use(cors({ origin: true, credentials: true }));
+configureCors(app);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -45,7 +51,7 @@ const store = new PgStore({
 app.use(
   session({
     store,
-    secret: process.env.SESSION_SECRET ?? "dev-secret-change-in-prod",
+    secret: getSessionSecret(),
     resave: false,
     saveUninitialized: false,
     cookie: {
@@ -57,57 +63,23 @@ app.use(
   }),
 );
 
-// Serve locally uploaded bill photos (fallback when object storage is not configured)
-app.use("/api/uploads", express.static(path.join(process.cwd(), "uploads")));
+app.use("/api", csrfOriginGuard, router);
 
-app.use("/api", router);
+// Serve the built frontend in production (single-service deploy: API + UI on the
+// same origin, so the session cookie works without CORS/cross-site cookie hacks).
+// Skipped in dev (no build present) — Vite serves the UI there.
+const clientDist = process.env.CLIENT_DIST_PATH || path.join(process.cwd(), "artifacts/jewelry-shop/dist/public");
+if (fs.existsSync(clientDist)) {
+  app.use(express.static(clientDist));
+  // SPA fallback: any non-API GET returns index.html so client-side routing works.
+  app.use((req, res, next) => {
+    if (req.method !== "GET" || req.path.startsWith("/api")) return next();
+    res.sendFile(path.join(clientDist, "index.html"));
+  });
+  logger.info({ clientDist }, "Serving frontend static files");
+}
 
-// Ensure session table exists (required by connect-pg-simple)
-db.execute(sql`
-  CREATE TABLE IF NOT EXISTS "session" (
-    "sid" varchar NOT NULL,
-    "sess" json NOT NULL,
-    "expire" timestamp(6) NOT NULL,
-    CONSTRAINT "session_pkey" PRIMARY KEY ("sid")
-  )
-`).then(() =>
-  db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "session" ("expire")`)
-).catch((err) => logger.error({ err }, "Failed to create session table"));
-
-// Ensure extra columns exist (safe to run repeatedly)
-db.execute(sql`ALTER TABLE historical_bills ADD COLUMN IF NOT EXISTS bill_type TEXT DEFAULT 'sales'`)
-  .catch((err) => logger.error({ err }, "Failed to add bill_type column"));
-db.execute(sql`ALTER TABLE historical_bills ADD COLUMN IF NOT EXISTS metal_type TEXT DEFAULT 'gold'`)
-  .catch((err) => logger.error({ err }, "Failed to add metal_type column"));
-db.execute(sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS payment_method TEXT DEFAULT 'cash'`)
-  .catch((err) => logger.error({ err }, "Failed to add payment_method column"));
-db.execute(sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS metal_rate TEXT`)
-  .catch((err) => logger.error({ err }, "Failed to add metal_rate column"));
-db.execute(sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS metal_value TEXT`)
-  .catch((err) => logger.error({ err }, "Failed to add metal_value column"));
-db.execute(sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS making_charge_amount TEXT`)
-  .catch((err) => logger.error({ err }, "Failed to add making_charge_amount column"));
-db.execute(sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS making_charge_type TEXT DEFAULT 'fixed'`)
-  .catch((err) => logger.error({ err }, "Failed to add making_charge_type column"));
-db.execute(sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS making_charge_value TEXT`)
-  .catch((err) => logger.error({ err }, "Failed to add making_charge_value column"));
-db.execute(sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS gst_amount TEXT`)
-  .catch((err) => logger.error({ err }, "Failed to add gst_amount column"));
-db.execute(sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS sold_by INTEGER`)
-  .catch((err) => logger.error({ err }, "Failed to add sold_by column"));
-db.execute(sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS bill_photo_url TEXT`)
-  .catch((err) => logger.error({ err }, "Failed to add bill_photo_url column"));
-db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS barcode TEXT`)
-  .catch((err) => logger.error({ err }, "Failed to add barcode column"));
-db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS metal_type TEXT DEFAULT 'gold'`)
-  .catch((err) => logger.error({ err }, "Failed to add products.metal_type column"));
-db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS gross_weight TEXT`)
-  .catch((err) => logger.error({ err }, "Failed to add gross_weight column"));
-db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS making_charge TEXT DEFAULT '0'`)
-  .catch((err) => logger.error({ err }, "Failed to add making_charge column"));
-db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS making_charge_type TEXT DEFAULT 'fixed'`)
-  .catch((err) => logger.error({ err }, "Failed to add making_charge_type column"));
-db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'in_stock'`)
-  .catch((err) => logger.error({ err }, "Failed to add status column"));
+/** connect-pg-simple store; exposed for graceful shutdown pool cleanup in index.ts. */
+export { store as sessionStore };
 
 export default app;

@@ -7,17 +7,25 @@ export const productCategoryEnum = pgEnum("product_category", ["chains", "earrin
 export const productsTable = pgTable("products", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
-  category: productCategoryEnum("category").notNull(),
+  /** Optional — item type is primary classification; category may be unset on material-origin products. */
+  category: productCategoryEnum("category"),
   weight: numeric("weight", { precision: 10, scale: 3 }).notNull(),
   purity: text("purity").notNull(),
   quantity: integer("quantity").notNull().default(0),
   notes: text("notes"),
   metalType: text("metal_type").default("gold"),
   barcode: text("barcode"),
+  /** Optional link to @workspace/jewellery-items master key (e.g. jhumka). */
+  itemTypeKey: text("item_type_key"),
   grossWeight: text("gross_weight"),
   makingCharge: text("making_charge").default("0"),
   makingChargeType: text("making_charge_type").default("fixed"),
   status: text("status").default("in_stock"),
+  /** Traceability: product created from owned material (not a new purchase). FK enforced in SQL migration. */
+  sourceMaterialLotId: integer("source_material_lot_id"),
+  sourceRefinementId: integer("source_refinement_id"),
+  sourcePurchaseItemId: integer("source_purchase_item_id"),
+  originType: text("origin_type"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

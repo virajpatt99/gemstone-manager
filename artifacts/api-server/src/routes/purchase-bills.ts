@@ -1,11 +1,11 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import { requireAuth, requireRole } from "../middlewares/auth";
+import { requireStaff, requireRole } from "../middlewares/auth";
 
 const router = Router();
 
-router.get("/purchase-bills", requireAuth, async (req, res) => {
+router.get("/purchase-bills", requireStaff, async (req, res) => {
   try {
     const { q, year, dateFrom, dateTo } = req.query as Record<string, string>;
     const conditions: ReturnType<typeof sql>[] = [];
@@ -27,7 +27,7 @@ router.get("/purchase-bills", requireAuth, async (req, res) => {
   }
 });
 
-router.get("/purchase-bills/:id", requireAuth, async (req, res) => {
+router.get("/purchase-bills/:id", requireStaff, async (req, res) => {
   try {
     const rows = await db.execute(sql`SELECT * FROM purchase_bills WHERE id = ${parseInt(req.params.id as string)}`);
     if (rows.rows.length === 0) return void res.status(404).json({ error: "Not found" });

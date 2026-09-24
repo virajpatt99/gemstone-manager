@@ -5,6 +5,7 @@ async function run() {
     CREATE TABLE IF NOT EXISTS attendance (
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id),
+      worker_name TEXT NOT NULL,
       date DATE NOT NULL,
       clock_in TIME,
       clock_out TIME,

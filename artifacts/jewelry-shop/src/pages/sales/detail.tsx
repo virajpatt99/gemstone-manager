@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { ArrowLeft, User, Package, Plus, IndianRupee } from "lucide-react";
+import { ArrowLeft, User, Package, Plus, IndianRupee, Printer, Repeat, Ban } from "lucide-react";
+import { invoiceFromSavedSale, printGSTInvoice } from "@/lib/gst-invoice";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   useGetSale,
@@ -19,6 +20,7 @@ const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
   partial: { bg: "bg-blue-500/20", text: "text-blue-400" },
   completed: { bg: "bg-emerald-500/20", text: "text-emerald-400" },
+  voided: { bg: "bg-red-500/20", text: "text-red-400" },
 };
 
 function formatAmount(v: number | string) {
@@ -32,11 +34,16 @@ export default function SaleDetailPage({ id }: { id: number }) {
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const { user } = useAuth();
   const canEdit = user?.role === "owner";
+  const canExchange = user?.role === "owner" || user?.role === "manager";
+  const canVoid = canExchange;
   const addPayment = useAddPayment();
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [showVoidModal, setShowVoidModal] = useState(false);
+  const [voidReason, setVoidReason] = useState("");
+  const [voiding, setVoiding] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split("T")[0]);
   const [paymentNotes, setPaymentNotes] = useState("");
@@ -53,12 +60,12 @@ export default function SaleDetailPage({ id }: { id: number }) {
           queryClient.invalidateQueries({ queryKey: getGetSaleQueryKey(id) });
           queryClient.invalidateQueries({ queryKey: getGetSalePaymentsQueryKey(id) });
           queryClient.invalidateQueries({ queryKey: getListSalesQueryKey() });
-          toast({ title: "Payment recorded" });
+          toast({ title: t("paymentRecorded") });
           setShowPaymentModal(false);
           setPaymentAmount("");
           setPaymentNotes("");
         },
-        onError: () => toast({ title: "Failed to record payment", variant: "destructive" }),
+        onError: () => toast({ title: t("paymentFailed"), variant: "destructive" }),
       }
     );
   };
@@ -75,22 +82,84 @@ export default function SaleDetailPage({ id }: { id: number }) {
   }
 
   const s = sale as any;
-  const statusStyle = STATUS_STYLES[s.status] ?? STATUS_STYLES.pending;
-  const statusKey = s.status === "completed" ? "paid" : s.status === "partial" ? "partial" : "pending";
+  const isVoided = s.status === "voided" || !!s.voidedAt || !!s.voided_at;
+  const statusStyle = isVoided ? STATUS_STYLES.voided : (STATUS_STYLES[s.status] ?? STATUS_STYLES.pending);
+  const statusKey = isVoided ? "voided" : s.status === "completed" ? "paid" : s.status === "partial" ? "partial" : "pending";
+  const invoiceNo = `MLJ-${String(s.id).padStart(6, "0")}`;
+  const lineItems = s.items?.length
+    ? s.items
+    : [{ productId: s.productId, productName: s.productName, productCategory: s.productCategory, pcs: 1 }];
+
+  const handleVoidSale = async () => {
+    if (!voidReason.trim()) return;
+    setVoiding(true);
+    try {
+      const res = await fetch(`/api/sales/${id}/void`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ reason: voidReason.trim() }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error ?? "Failed");
+      queryClient.invalidateQueries({ queryKey: getGetSaleQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListSalesQueryKey() });
+      toast({ title: t("voidSaleSuccess") });
+      setShowVoidModal(false);
+      setVoidReason("");
+    } catch (err) {
+      toast({
+        title: t("voidSaleFailed"),
+        description: err instanceof Error ? err.message : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setVoiding(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background pb-28">
       <div className="px-5 pt-12 pb-4">
-        <div className="flex items-center gap-3 mb-6">
-          <button onClick={() => navigate("/sales")} data-testid="button-back" className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-card border border-border hover:bg-secondary hover:border-primary/40 transition-all active:scale-95">
-            <ArrowLeft size={18} className="text-foreground" />
-            <span className="text-foreground text-sm font-medium">{t("back")}</span>
-          </button>
-          <h1 className="text-xl font-bold text-foreground">{t("saleDetails")}</h1>
-          <span className={`text-xs font-semibold px-3 py-1.5 rounded-full ${statusStyle.bg} ${statusStyle.text}`}>
-            {t(statusKey as any)}
-          </span>
-          
+        <div className="flex flex-col gap-3 mb-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <button onClick={() => navigate("/sales")} data-testid="button-back" className="flex shrink-0 items-center gap-1.5 px-3 py-2.5 rounded-xl bg-card border border-border hover:bg-secondary hover:border-primary/40 transition-all active:scale-95">
+              <ArrowLeft size={18} className="text-foreground" />
+              <span className="text-foreground text-sm font-medium">{t("back")}</span>
+            </button>
+            <h1 className="text-xl font-bold text-foreground flex-1 min-w-0 truncate">{t("saleDetails")}</h1>
+            <span className={`shrink-0 text-xs font-semibold px-3 py-1.5 rounded-full ${statusStyle.bg} ${statusStyle.text}`}>
+              {t(statusKey as any)}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {canExchange && !isVoided && (
+              <button
+                onClick={() => navigate(`/exchanges/new?saleId=${s.id}`)}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-card border border-border text-sm font-semibold active:scale-95 transition-all"
+              >
+                <Repeat size={16} /> Exchange
+              </button>
+            )}
+            {canVoid && !isVoided && (
+              <button
+                data-testid="button-void-sale"
+                onClick={() => setShowVoidModal(true)}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm font-semibold active:scale-95 transition-all"
+              >
+                <Ban size={16} /> {t("voidSale")}
+              </button>
+            )}
+            <button
+              onClick={() => {
+                const ok = printGSTInvoice(invoiceFromSavedSale(s, undefined, lang), lang);
+                if (!ok) toast({ title: t("allowPopupsPrint"), variant: "destructive" });
+              }}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary/15 text-primary text-sm font-semibold active:scale-95 transition-all"
+            >
+              <Printer size={16} /> Print Invoice
+            </button>
+          </div>
         </div>
 
         <div className="bg-card border border-border rounded-2xl p-5 mb-4">
@@ -106,17 +175,26 @@ export default function SaleDetailPage({ id }: { id: number }) {
               {t("view")}
             </button>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-primary/15 flex items-center justify-center">
-              <Package size={20} className="text-primary" />
-            </div>
-            <div>
-              <p className="font-semibold text-foreground">{s.productName}</p>
-              <p className="text-muted-foreground text-xs capitalize">{s.productCategory}</p>
-            </div>
-            <button onClick={() => navigate(`/products/${s.productId}`)} className="ml-auto text-primary text-sm">
-              {t("view")}
-            </button>
+          <div className="flex flex-col gap-2">
+            {lineItems.map((it: any, idx: number) => (
+              <div key={it.id ?? idx} className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl bg-primary/15 flex items-center justify-center shrink-0">
+                  <Package size={20} className="text-primary" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-semibold text-foreground truncate">{it.productName}</p>
+                  <p className="text-muted-foreground text-xs capitalize">
+                    {[it.productCategory, it.netWeight ? `${it.netWeight}g` : null, it.purity, it.pcs > 1 ? `${it.pcs} pcs` : null].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                <div className="ml-auto text-right shrink-0">
+                  {it.lineTotal != null && <p className="text-sm font-semibold text-foreground">{formatAmount(it.lineTotal)}</p>}
+                  <button onClick={() => navigate(`/products/${it.productId}`)} className="text-primary text-xs">
+                    {t("view")}
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -139,7 +217,7 @@ export default function SaleDetailPage({ id }: { id: number }) {
 
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-base font-semibold text-foreground">{t("paymentHistory")}</h2>
-          {canEdit && Number(s.remainingAmount) > 0 && (
+          {canEdit && !isVoided && Number(s.remainingAmount) > 0 && (
             <button
               data-testid="button-add-payment"
               onClick={() => setShowPaymentModal(true)}
@@ -181,12 +259,72 @@ export default function SaleDetailPage({ id }: { id: number }) {
         <div className="mt-5 bg-card border border-border rounded-2xl p-4">
           <p className="text-xs text-muted-foreground mb-1">{t("saleDate")}</p>
           <p className="text-foreground font-medium">{formatDate(s.saleDate)}</p>
+          {isVoided && (
+            <div className="mt-4 pt-4 border-t border-border flex flex-col gap-2">
+              <p className="text-xs text-muted-foreground">{t("voidedAt")}</p>
+              <p className="text-sm text-foreground">
+                {s.voidedAt || s.voided_at
+                  ? new Date(s.voidedAt ?? s.voided_at).toLocaleString("en-IN")
+                  : "—"}
+              </p>
+              {(s.voidedByName || s.voided_by) && (
+                <>
+                  <p className="text-xs text-muted-foreground mt-2">{t("voidedBy")}</p>
+                  <p className="text-sm text-foreground">{s.voidedByName ?? `#${s.voided_by}`}</p>
+                </>
+              )}
+              {(s.voidReason || s.void_reason) && (
+                <>
+                  <p className="text-xs text-muted-foreground mt-2">{t("voidReason")}</p>
+                  <p className="text-sm text-foreground">{s.voidReason ?? s.void_reason}</p>
+                </>
+              )}
+            </div>
+          )}
           {s.notes && <>
             <p className="text-xs text-muted-foreground mt-3 mb-1">{t("notes")}</p>
             <p className="text-foreground text-sm">{s.notes}</p>
           </>}
         </div>
       </div>
+
+      {showVoidModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-end z-50 p-4">
+          <motion.div initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="w-full bg-card rounded-3xl p-6 flex flex-col gap-4">
+            <h3 className="text-xl font-bold text-foreground">{t("voidSaleTitle")}</h3>
+            <p className="text-sm text-muted-foreground">{t("voidSaleConfirm")}</p>
+            <div className="bg-background border border-border rounded-xl p-3 text-sm">
+              <p><span className="text-muted-foreground">{t("invoiceNoLabel")}:</span> {invoiceNo}</p>
+              <ul className="mt-2 flex flex-col gap-1">
+                {lineItems.map((it: any, idx: number) => (
+                  <li key={it.id ?? idx} className="text-foreground">
+                    {it.productName} — {it.pcs ?? 1} {t("pcs")}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <label className="block text-sm text-muted-foreground mb-2">{t("voidSaleReason")}</label>
+              <textarea
+                data-testid="input-void-reason"
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                placeholder={t("voidSaleReasonPh")}
+                className="w-full min-h-[88px] bg-background border border-border rounded-xl px-4 py-3 text-foreground focus:outline-none focus:border-primary"
+              />
+            </div>
+            <button
+              data-testid="button-confirm-void"
+              onClick={handleVoidSale}
+              disabled={voiding || !voidReason.trim()}
+              className="w-full h-14 bg-red-600 text-white rounded-2xl text-lg font-semibold disabled:opacity-40"
+            >
+              {voiding ? t("saving") : t("voidSale")}
+            </button>
+            <button onClick={() => setShowVoidModal(false)} className="w-full h-12 bg-secondary rounded-2xl font-medium text-foreground">{t("cancel")}</button>
+          </motion.div>
+        </div>
+      )}
 
       {showPaymentModal && (
         <div className="fixed inset-0 bg-black/60 flex items-end z-50 p-4">

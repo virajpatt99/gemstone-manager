@@ -1,5 +1,11 @@
-import app from "./app";
+import type { Server } from "node:http";
+import app, { sessionStore } from "./app";
+import { pool } from "@workspace/db";
 import { logger } from "./lib/logger";
+import { initializeSchema } from "./lib/startupSchema";
+
+/** Render allows ~30s after SIGTERM before SIGKILL. */
+const SHUTDOWN_TIMEOUT_MS = 30_000;
 
 const rawPort = process.env["PORT"];
 
@@ -15,7 +21,77 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-app.listen(port, (err) => {
+try {
+  await initializeSchema();
+} catch (err) {
+  logger.error({ err }, "Startup aborted: schema initialization failed");
+  process.exit(1);
+}
+
+let shuttingDown = false;
+
+async function closeDatabasePool(): Promise<void> {
+  await pool.end();
+  logger.info("Database pool closed");
+}
+
+async function closeSessionStore(): Promise<void> {
+  // connect-pg-simple (conString mode) owns a separate pg.Pool; close() stops prune
+  // timers and ends that pool. When constructed with an external pool, close() is a no-op
+  // for the pool — here the store uses its own connections via DATABASE_URL.
+  await sessionStore.close();
+  logger.info("Session store closed");
+}
+
+async function gracefulShutdown(signal: string, server: Server): Promise<void> {
+  if (shuttingDown) {
+    logger.warn({ signal }, "Shutdown already in progress");
+    return;
+  }
+  shuttingDown = true;
+
+  logger.info({ signal }, "Graceful shutdown started");
+
+  const forceExitTimer = setTimeout(() => {
+    logger.error({ timeoutMs: SHUTDOWN_TIMEOUT_MS }, "Graceful shutdown timed out; forcing exit");
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS);
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.close((err) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        logger.info("HTTP server closed");
+        resolve();
+      });
+    });
+
+    await closeSessionStore();
+    await closeDatabasePool();
+
+    clearTimeout(forceExitTimer);
+    logger.info("Graceful shutdown complete");
+    process.exit(0);
+  } catch (err) {
+    clearTimeout(forceExitTimer);
+    logger.error({ err, signal }, "Graceful shutdown failed");
+    process.exit(1);
+  }
+}
+
+function registerShutdownHandlers(server: Server): void {
+  const onSignal = (signal: string) => {
+    void gracefulShutdown(signal, server);
+  };
+
+  process.on("SIGTERM", () => onSignal("SIGTERM"));
+  process.on("SIGINT", () => onSignal("SIGINT"));
+}
+
+const server = app.listen(port, (err) => {
   if (err) {
     logger.error({ err }, "Error listening on port");
     process.exit(1);
@@ -23,3 +99,5 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
 });
+
+registerShutdownHandlers(server);

@@ -60,7 +60,7 @@ export default function ProfilePage() {
       { data: { currentPin, newPin } },
       {
         onSuccess: () => { setCurrentPin(""); setNewPin(""); setConfirmPin(""); setChangingPin(false); setPinSuccess(true); setTimeout(() => setPinSuccess(false), 3000); },
-        onError: (err: any) => { const msg = err?.response?.data?.error ?? "Failed to change PIN"; setPinError(msg); },
+        onError: (err: any) => { const msg = err?.response?.data?.error ?? t("failed"); setPinError(msg); },
       }
     );
   };
@@ -74,7 +74,7 @@ export default function ProfilePage() {
   const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith("image/")) { setPhotoError("Please select an image file"); return; }
+    if (!file.type.startsWith("image/")) { setPhotoError(t("selectFile")); return; }
     if (file.size > 5 * 1024 * 1024) { setPhotoError("Image must be under 5MB"); return; }
 
     setUploadingPhoto(true);
@@ -93,7 +93,7 @@ export default function ProfilePage() {
         { data: { avatarUrl } },
         {
           onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() }); refetch(); },
-          onError: () => setPhotoError("Failed to save photo"),
+          onError: () => setPhotoError(t("uploadFailed")),
         }
       );
     } catch {

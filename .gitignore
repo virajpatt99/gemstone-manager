@@ -1,5 +1,10 @@
 # See https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
 
+# secrets / local env
+.env
+.env.*
+!.env.example
+
 # compiled output
 dist
 tmp
@@ -47,3 +52,30 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# package manager cache
+.pnpm-store/
+
+# runtime uploads (local dev)
+artifacts/api-server/uploads/
+
+# invoice layout calibration / debug screenshots
+artifacts/jewelry-shop/public/invoices/_*.png
+
+# generated audit / investigation output
+scripts/.harden-grants-*.json
+scripts/reports/*-execution.json
+scripts/_legacy-review-output.json
+
+# local-only dev scripts (informal; use e2e-*.mjs instead)
+scripts/_smoke-api-checks.mjs
+
+# DB cleanup plans and operational reports (environment-specific / business data)
+scripts/reports/*-plan.json
+scripts/reports/6B-*.md
+scripts/reports/*-execution.md
+
+# audit reports with live shop product IDs from physical testing
+scripts/reports/6G-product-to-invoice-workflow-audit.md
+scripts/reports/6H-product-inventory-functional-fix-report.md
+scripts/reports/6J-universal-scanner.md

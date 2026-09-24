@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { ArrowLeft, FolderOpen, FileText, CheckCircle, AlertCircle, Loader2, X, Upload, FileSpreadsheet, Link, ShoppingBag, Package } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
+import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
 
 interface FileProg {
   file: File;
@@ -49,7 +50,7 @@ export default function NewBillPage() {
     if (!incoming) return;
     const pdfs = Array.from(incoming).filter(isPdf);
     if (!pdfs.length) {
-      toast({ title: "No PDF files found", description: "Only PDF files are supported.", variant: "destructive" });
+      toast({ title: t("noPdfFiles"), description: t("onlyPdfSupported"), variant: "destructive" });
       return;
     }
     setFiles((prev) => {
@@ -132,10 +133,10 @@ export default function NewBillPage() {
     const matchedDirect = updated.filter((f) => f.status === "done" && f.matched).length;
     const errCount = updated.filter((f) => f.status === "error").length;
     toast({
-      title: `${doneCount} of ${updated.length} bills saved`,
+      title: `${doneCount}/${updated.length} ${t("bills")} ${t("save")}`,
       description: matchedDirect > 0
-        ? `${matchedDirect} merged with Excel records${errCount ? ` · ${errCount} failed` : ""}`
-        : errCount ? `${errCount} failed` : "Saved — import your Excel file to merge data",
+        ? `${matchedDirect} ${t("importExcel")}${errCount ? ` · ${errCount} ${t("failed")}` : ""}`
+        : errCount ? `${errCount} ${t("failed")}` : t("importFromExcelInstead"),
     });
   };
 
@@ -145,7 +146,7 @@ export default function NewBillPage() {
   const errorCount = files.filter((f) => f.status === "error").length;
 
   return (
-    <div className="min-h-screen bg-background pb-12">
+    <div className={`min-h-screen bg-background ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
       <div className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border px-4 py-3 flex items-center gap-3">
         <button
           onClick={() => navigate("/bills")}
@@ -183,13 +184,13 @@ export default function NewBillPage() {
             onClick={() => setMetalType("gold")}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all ${metalType === "gold" ? "bg-yellow-500 text-white shadow-sm" : "text-muted-foreground hover:text-yellow-500"}`}
           >
-            🥇 Gold
+            🥇 {t("gold")}
           </button>
           <button
             onClick={() => setMetalType("silver")}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all ${metalType === "silver" ? "bg-slate-400 text-white shadow-sm" : "text-muted-foreground hover:text-slate-400"}`}
           >
-            ⚪ Silver
+            ⚪ {t("silver")}
           </button>
         </div>
 
@@ -235,14 +236,14 @@ export default function NewBillPage() {
                 <p className="text-sm font-semibold text-foreground">{files.length} PDF{files.length !== 1 ? "s" : ""}</p>
                 {matchedCount > 0 && (
                   <span className="text-xs bg-green-500/15 text-green-500 px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
-                    <Link size={9} />{matchedCount} linked
+                    <Link size={9} />{matchedCount} {t("importExcel")}
                   </span>
                 )}
                 {doneCount - matchedCount > 0 && (
-                  <span className="text-xs bg-blue-500/15 text-blue-400 px-2 py-0.5 rounded-full font-medium">{doneCount - matchedCount} new</span>
+                  <span className="text-xs bg-blue-500/15 text-blue-400 px-2 py-0.5 rounded-full font-medium">{doneCount - matchedCount} {t("add")}</span>
                 )}
                 {errorCount > 0 && (
-                  <span className="text-xs bg-destructive/15 text-destructive px-2 py-0.5 rounded-full font-medium">{errorCount} failed</span>
+                  <span className="text-xs bg-destructive/15 text-destructive px-2 py-0.5 rounded-full font-medium">{errorCount} {t("failed")}</span>
                 )}
               </div>
               {!uploading && (
@@ -260,8 +261,8 @@ export default function NewBillPage() {
                       {fp.file.size > 1024 * 1024
                         ? `${(fp.file.size / 1024 / 1024).toFixed(1)} MB`
                         : `${(fp.file.size / 1024).toFixed(0)} KB`}
-                      {fp.status === "done" && fp.matched && <span className="text-green-500 ml-1">— Linked to {fp.matchedName}</span>}
-                      {fp.status === "done" && !fp.matched && <span className="text-blue-400 ml-1">— New record created</span>}
+                      {fp.status === "done" && fp.matched && <span className="text-green-500 ml-1">— {fp.matchedName}</span>}
+                      {fp.status === "done" && !fp.matched && <span className="text-blue-400 ml-1">— {t("add")}</span>}
                       {fp.error && <span className="text-destructive ml-1">— {fp.error}</span>}
                     </p>
                   </div>
@@ -284,9 +285,9 @@ export default function NewBillPage() {
               <div className={`px-4 py-2.5 border-t flex items-center gap-2 ${errorCount === 0 ? "bg-green-500/5 border-green-500/20" : "bg-amber-500/5 border-amber-500/20"}`}>
                 <CheckCircle size={14} className={errorCount === 0 ? "text-green-500 shrink-0" : "text-amber-500 shrink-0"} />
                 <p className={`text-xs font-medium ${errorCount === 0 ? "text-green-500" : "text-amber-500"}`}>
-                  {matchedCount > 0 && `${matchedCount} linked to Excel records · `}
-                  {doneCount - matchedCount > 0 && `${doneCount - matchedCount} new · `}
-                  {errorCount > 0 ? `${errorCount} failed` : t("allFilesUploaded")}
+                  {matchedCount > 0 && `${matchedCount} ${t("importExcel")} · `}
+                  {doneCount - matchedCount > 0 && `${doneCount - matchedCount} ${t("add")} · `}
+                  {errorCount > 0 ? `${errorCount} ${t("failed")}` : t("allFilesUploaded")}
                 </p>
               </div>
             )}
@@ -319,14 +320,14 @@ export default function NewBillPage() {
 
         {files.length === 0 && (
           <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 space-y-2">
-            <p className="font-semibold text-foreground text-sm">How smart matching works</p>
+            <p className="font-semibold text-foreground text-sm">{t("smartMatchingTitle")}</p>
             <p className="text-sm text-muted-foreground">① {t("uploadBills")}</p>
-            <p className="text-sm text-muted-foreground">② Each PDF is automatically matched to your Excel data</p>
-            <p className="text-sm text-muted-foreground">③ Search "Chetan" — you'll see his bill details <strong>and</strong> his PDF together</p>
+            <p className="text-sm text-muted-foreground">② {t("importDesc")}</p>
+            <p className="text-sm text-muted-foreground">③ {t("searchBillsPlaceholder")}</p>
             <div className="mt-2 pt-2 border-t border-primary/10 space-y-1">
-              <p className="text-xs text-muted-foreground font-medium">Matching is done by:</p>
-              <p className="text-xs text-muted-foreground">• Bill number in filename — e.g. <code className="bg-muted px-1 rounded">101.pdf</code> → Bill No. 101</p>
-              <p className="text-xs text-muted-foreground">• Customer name in filename — e.g. <code className="bg-muted px-1 rounded">chetan.pdf</code> → Chetan's record</p>
+              <p className="text-xs text-muted-foreground font-medium">{t("matchingByLabel")}</p>
+              <p className="text-xs text-muted-foreground">• {t("billNumber")} — <code className="bg-muted px-1 rounded">101.pdf</code></p>
+              <p className="text-xs text-muted-foreground">• {t("customerName")} — <code className="bg-muted px-1 rounded">chetan.pdf</code></p>
             </div>
           </div>
         )}

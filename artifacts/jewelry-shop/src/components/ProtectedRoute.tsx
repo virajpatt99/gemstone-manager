@@ -17,7 +17,7 @@ export function ProtectedRoute({ children, roles }: ProtectedRouteProps) {
       navigate("/login");
     }
     if (!isLoading && user && roles && !roles.includes(user.role)) {
-      navigate(user.role === "customer" ? "/my-purchases" : user.role === "manager" ? "/" : "/");
+      navigate(user.role === "customer" ? "/my-purchases" : "/");
     }
   }, [user, isLoading, roles, navigate]);
 

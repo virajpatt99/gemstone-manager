@@ -6,6 +6,7 @@ import { useListBills } from "@workspace/api-client-react";
 import { BottomNav } from "@/components/BottomNav";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
+import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
 
 function BillStatusIcon({ bill }: { bill: any }) {
   const hasFile = !!bill.fileUrl;
@@ -91,14 +92,14 @@ export default function BillsPage() {
       if (!res.ok) throw new Error("Failed");
       const { linked, skipped } = await res.json();
       toast({
-        title: linked > 0 ? `${linked} bill${linked !== 1 ? "s" : ""} automatically linked!` : "No new matches found",
+        title: linked > 0 ? `${linked} ${t("bills")} ${t("importSuccess")}` : t("noResults"),
         description: linked > 0
-          ? `${linked} PDF${linked !== 1 ? "s" : ""} merged with Excel records${skipped > 0 ? ` · ${skipped} could not be matched` : ""}`
-          : "All PDFs and Excel records already matched",
+          ? `${linked} PDF ${t("importExcel")}${skipped > 0 ? ` · ${skipped} ${t("noResults")}` : ""}`
+          : t("allFilesUploaded"),
       });
       refetch();
     } catch {
-      toast({ title: "Re-link failed", variant: "destructive" });
+      toast({ title: t("relinkFailed"), variant: "destructive" });
     } finally {
       setRelinking(false);
     }
@@ -114,7 +115,7 @@ export default function BillsPage() {
   const TabIcon = tabIcon;
 
   return (
-    <div className="min-h-screen bg-background pb-24">
+    <div className={`min-h-screen bg-background ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
       <div className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border">
         <div className="px-4 pt-4 pb-3">
           <div className="flex items-center justify-between mb-3">
@@ -122,7 +123,7 @@ export default function BillsPage() {
               <h1 className="text-xl font-bold text-foreground">{t("bills")}</h1>
               <p className="text-xs text-muted-foreground">
                 {(isSales ? bills.length : purchaseBills.length) > 0
-                  ? `${isSales ? bills.length : purchaseBills.length} records`
+                  ? `${isSales ? bills.length : purchaseBills.length} ${t("billsCount")}`
                   : t("searchBillsPlaceholder")}
               </p>
             </div>
@@ -132,7 +133,7 @@ export default function BillsPage() {
                 className="flex items-center gap-1.5 bg-card border border-border rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-primary hover:border-primary/40 transition-all"
               >
                 <FileSpreadsheet size={15} className="text-green-500" />
-                Excel
+                {t("importExcel")}
               </button>
               {isSales ? (
                 <button
@@ -148,7 +149,7 @@ export default function BillsPage() {
                   className="flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold active:scale-95 transition-all bg-violet-500 text-white"
                 >
                   <Package size={15} />
-                  Record
+                  {t("recordPurchase")}
                 </button>
               )}
             </div>
@@ -223,7 +224,7 @@ export default function BillsPage() {
                   metalFilter === m ? "bg-primary text-primary-foreground border-primary" : "bg-card border-border text-muted-foreground"
                 }`}
               >
-                {m === "" ? "All" : m === "gold" ? "🥇 Gold" : "⚪ Silver"}
+                {m === "" ? t("allMetals") : m === "gold" ? `🥇 ${t("gold")}` : `⚪ ${t("silver")}`}
               </button>
             ))}
           </div>
@@ -231,12 +232,12 @@ export default function BillsPage() {
           {showDateFilter && (
             <div className="flex gap-2 mt-2">
               <div className="flex-1">
-                <label className="text-xs text-muted-foreground mb-1 block">From</label>
+                <label className="text-xs text-muted-foreground mb-1 block">{t("fromDate")}</label>
                 <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
                   className="w-full bg-background border border-border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-primary" />
               </div>
               <div className="flex-1">
-                <label className="text-xs text-muted-foreground mb-1 block">To</label>
+                <label className="text-xs text-muted-foreground mb-1 block">{t("toDate")}</label>
                 <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
                   className="w-full bg-background border border-border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-primary" />
               </div>
@@ -254,19 +255,19 @@ export default function BillsPage() {
             {mergedCount > 0 && (
               <div className="flex items-center gap-1.5 text-xs text-green-500">
                 <div className="w-2 h-2 rounded-full bg-green-500" />
-                {mergedCount} matched
+                {mergedCount} {t("importSuccess")}
               </div>
             )}
             {pdfOnlyCount > 0 && (
               <div className="flex items-center gap-1.5 text-xs text-red-400">
                 <div className="w-2 h-2 rounded-full bg-red-400" />
-                {pdfOnlyCount} PDF only
+                {pdfOnlyCount} PDF
               </div>
             )}
             {excelOnlyCount > 0 && (
               <div className="flex items-center gap-1.5 text-xs text-blue-400">
                 <div className="w-2 h-2 rounded-full bg-blue-400" />
-                {excelOnlyCount} Excel only
+                {excelOnlyCount} {t("importExcel")}
               </div>
             )}
           </div>
@@ -286,8 +287,8 @@ export default function BillsPage() {
                 <Link size={16} className="text-amber-500" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-foreground">Unlinked records found</p>
-                <p className="text-xs text-muted-foreground">{pdfOnlyCount} PDF{pdfOnlyCount !== 1 ? "s" : ""} and {excelOnlyCount} Excel record{excelOnlyCount !== 1 ? "s" : ""} not yet merged</p>
+                <p className="text-sm font-semibold text-foreground">{t("noResults")}</p>
+                <p className="text-xs text-muted-foreground">{pdfOnlyCount} PDF · {excelOnlyCount} {t("importExcel")}</p>
               </div>
               <button
                 onClick={handleRematch}
@@ -295,8 +296,8 @@ export default function BillsPage() {
                 className="shrink-0 flex items-center gap-1.5 bg-amber-500 text-white rounded-xl px-3 py-2 text-xs font-bold hover:bg-amber-600 active:scale-95 transition-all disabled:opacity-60"
               >
                 {relinking
-                  ? <><RefreshCw size={12} className="animate-spin" />Linking…</>
-                  : <><RefreshCw size={12} />Auto-link</>
+                  ? <><RefreshCw size={12} className="animate-spin" />{t("importing")}</>
+                  : <><RefreshCw size={12} />{t("importExcel")}</>
                 }
               </button>
             </motion.div>
@@ -317,10 +318,10 @@ export default function BillsPage() {
               <Package size={32} className="text-violet-500" />
             </div>
             <h3 className="text-lg font-semibold text-foreground mb-1">
-              {search || yearFilter || dateFrom || dateTo ? t("noBillsFound") : "No purchase records yet"}
+              {search || yearFilter || dateFrom || dateTo ? t("noBillsFound") : t("noBillsYet")}
             </h3>
             <p className="text-sm text-muted-foreground max-w-xs mb-6">
-              {search || yearFilter || dateFrom || dateTo ? t("noResults") : "Record gold/silver purchases from sellers."}
+              {search || yearFilter || dateFrom || dateTo ? t("noResults") : t("recordPurchase")}
             </p>
             {!search && !yearFilter && !dateFrom && !dateTo && (
               <button
@@ -328,7 +329,7 @@ export default function BillsPage() {
                 className="bg-violet-500 text-white rounded-xl px-6 py-3 text-sm font-semibold flex items-center justify-center gap-2"
               >
                 <Package size={16} />
-                Record Purchase
+                {t("recordPurchase")}
               </button>
             )}
           </div>
@@ -412,9 +413,9 @@ export default function BillsPage() {
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 {pb.metal_type === "silver" ? (
-                  <span className="text-[10px] bg-slate-500/15 text-slate-400 px-1.5 py-0.5 rounded-full font-medium">Silver</span>
+                  <span className="text-[10px] bg-slate-500/15 text-slate-400 px-1.5 py-0.5 rounded-full font-medium">{t("silver")}</span>
                 ) : (
-                  <span className="text-[10px] bg-yellow-500/15 text-yellow-500 px-1.5 py-0.5 rounded-full font-medium">Gold</span>
+                  <span className="text-[10px] bg-yellow-500/15 text-yellow-500 px-1.5 py-0.5 rounded-full font-medium">{t("gold")}</span>
                 )}
                 <ChevronRight size={14} className="text-muted-foreground" />
               </div>
@@ -473,9 +474,9 @@ export default function BillsPage() {
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {(bill as any).metal_type === "silver" ? (
-                    <span className="text-[10px] bg-slate-500/15 text-slate-400 px-1.5 py-0.5 rounded-full font-medium">Silver</span>
+                    <span className="text-[10px] bg-slate-500/15 text-slate-400 px-1.5 py-0.5 rounded-full font-medium">{t("silver")}</span>
                   ) : (
-                    <span className="text-[10px] bg-yellow-500/15 text-yellow-500 px-1.5 py-0.5 rounded-full font-medium">Gold</span>
+                    <span className="text-[10px] bg-yellow-500/15 text-yellow-500 px-1.5 py-0.5 rounded-full font-medium">{t("gold")}</span>
                   )}
                   {bill.year && (
                     <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">{bill.year}</span>

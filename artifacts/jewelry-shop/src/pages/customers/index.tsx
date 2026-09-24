@@ -32,11 +32,11 @@ export default function CustomersPage() {
       const { created, skipped } = await res.json();
       queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
       toast({
-        title: created > 0 ? `${created} customer${created !== 1 ? "s" : ""} imported from bills` : "All customers already up to date",
-        description: created > 0 && skipped > 0 ? `${skipped} already existed` : undefined,
+        title: created > 0 ? `${created} ${t("customers")} — ${t("importSuccess")}` : t("usingExistingCustomer"),
+        description: created > 0 && skipped > 0 ? `${skipped} ${t("existingCustomerFound")}` : undefined,
       });
     } catch {
-      toast({ title: "Sync failed", variant: "destructive" });
+      toast({ title: t("failed"), variant: "destructive" });
     } finally {
       setSyncing(false);
     }
@@ -51,14 +51,14 @@ export default function CustomersPage() {
             <button
               onClick={handleSync}
               disabled={syncing}
-              title="Sync customers from bill records"
+              title={t("syncCustomersFromBills")}
               className="w-11 h-11 bg-card border border-border rounded-xl flex items-center justify-center active:scale-90 transition-all hover:border-primary/40 disabled:opacity-50"
             >
               <RefreshCw size={18} className={`text-muted-foreground ${syncing ? "animate-spin" : ""}`} />
             </button>
             <button
               onClick={() => navigate("/customers/broadcast")}
-              title="WhatsApp Broadcast"
+              title={t("whatsappBroadcast")}
               className="w-11 h-11 bg-[#25D366]/15 border border-[#25D366]/30 rounded-xl flex items-center justify-center active:scale-90 transition-all hover:bg-[#25D366]/25"
             >
               <Radio size={18} className="text-[#25D366]" />
@@ -110,7 +110,7 @@ export default function CustomersPage() {
                 className="px-5 py-3 bg-card border border-border text-foreground rounded-xl font-semibold active:scale-95 transition-all flex items-center gap-2"
               >
                 <RefreshCw size={16} className={syncing ? "animate-spin" : ""} />
-                Sync from Bills
+                {t("syncCustomersFromBills")}
               </button>
               <button
                 onClick={() => navigate("/customers/new")}

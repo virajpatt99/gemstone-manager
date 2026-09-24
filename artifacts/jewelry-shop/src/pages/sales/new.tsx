@@ -1,193 +1,78 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, Search, ScanBarcode, User, ChevronDown, X, Calculator, Printer, CheckCircle2, Plus, Camera, Users2 } from "lucide-react";
 import { BarcodeCameraScanner } from "@/components/BarcodeCameraScanner";
-import { useListCustomers, useListUsers, getListSalesQueryKey, getListCustomersQueryKey, getListProductsQueryKey, getListUsersQueryKey } from "@workspace/api-client-react";
+import { useListCustomers, useListUsers, useListProducts, getListSalesQueryKey, getListCustomersQueryKey, getListProductsQueryKey, getListUsersQueryKey } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
+import {
+  buildInvoiceHtml,
+  invoiceNoFromSaleId,
+  printGSTInvoice,
+  type InvoiceSnapshot,
+} from "@/lib/gst-invoice";
+import { derivePaymentStatus } from "@/lib/invoice-template-layout";
+import { lineItemDisplayName, productDisplayName } from "@/lib/itemDisplay";
+import { categoryLabel } from "@/lib/categoryLabels";
+import { getPaymentMethodLabel } from "@/lib/invoice-i18n";
+import { STICKY_ABOVE_BOTTOM_NAV_CLASS } from "@/lib/layoutConstants";
+import { productNeedsStockBeforeSale } from "@/lib/saleStockIntake";
+import { SaleAddProductSheet } from "@/components/SaleAddProductSheet";
+import {
+  filterSaleNameSearchProducts,
+  findExactSaleProduct,
+} from "@/lib/saleProductSelection";
+import { normalizeScannedProductCode } from "@/lib/scannedProductCode";
 
 const fmt = (v: number) => "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtPlain = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const CATEGORY_LABELS: Record<string, string> = {
-  chains: "Chain", earrings: "Earring", pendants: "Pendant", rings: "Ring", bangles: "Bangle", necklaces: "Necklace",
-};
-
-const PAYMENT_METHOD_LABELS: Record<string, string> = {
-  cash: "Cash",
-  upi: "UPI",
-  bank_transfer: "Bank Transfer",
-  card: "Card",
-  mixed: "Mixed Payment",
-};
-
-function printGSTInvoice(sale: {
-  invoiceNo: string; date: string;
-  customer: any; product: any;
-  metalRate: number; metalValue: number;
-  makingChargeType: string; makingChargeValue: string; makingAmount: number;
-  subtotal: number; gst: number; total: number; advancePaid: number; remaining: number;
-  paymentMethod: string;
-}) {
-  const win = window.open("", "_blank");
-  if (!win) return;
-  const barcode = sale.product.barcode || `MLJ${String(sale.product.id).padStart(8, "0")}`;
-  const mcLabel = sale.makingChargeType === "percentage"
-    ? `Making Charge (${sale.makingChargeValue}%)`
-    : "Making Charge (Fixed)";
-  const now = new Date();
-  const dateStr = now.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-  const timeStr = now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
-  const pmLabel = PAYMENT_METHOD_LABELS[sale.paymentMethod] || sale.paymentMethod;
-
-  win.document.write(`<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>GST Invoice - ${sale.invoiceNo}</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, sans-serif; font-size: 12px; color: #111; background: #fff; }
-  .page { width: 80mm; padding: 8mm; margin: 0 auto; }
-  .center { text-align: center; }
-  .bold { font-weight: bold; }
-  .shop-name { font-size: 18px; font-weight: bold; letter-spacing: 0.5px; }
-  .shop-sub { font-size: 10px; color: #555; margin-top: 2px; }
-  .shop-addr { font-size: 9px; color: #777; margin-top: 2px; line-height: 1.4; }
-  .divider { border-top: 1px dashed #999; margin: 6px 0; }
-  .divider-solid { border-top: 2px solid #111; margin: 6px 0; }
-  .row { display: flex; justify-content: space-between; align-items: flex-start; margin: 3px 0; }
-  .row .label { color: #555; flex: 1; }
-  .row .value { font-weight: 500; text-align: right; }
-  .row.total-row { font-size: 14px; font-weight: bold; margin-top: 4px; }
-  .section-title { font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; color: #777; margin: 6px 0 3px; }
-  .product-name { font-size: 13px; font-weight: bold; margin: 3px 0; }
-  .tag { display: inline-block; background: #f0f0f0; border-radius: 3px; padding: 1px 5px; font-size: 10px; margin: 2px 2px 2px 0; }
-  .gst-note { font-size: 9px; color: #777; margin-top: 2px; }
-  .footer { text-align: center; font-size: 10px; color: #777; margin-top: 8px; }
-  .invoice-no { font-size: 10px; color: #555; }
-  .payment-badge { display:inline-block; background:#f0f0f0; border-radius:4px; padding:2px 8px; font-size:11px; font-weight:bold; }
-  @media print {
-    body { -webkit-print-color-adjust: exact; }
-    .no-print { display: none; }
-  }
-</style>
-</head>
-<body>
-<div class="page">
-  <div class="center">
-    <div class="shop-name">MAVJIBHAI LAXMANBHAI JEWELLERS</div>
-    <div class="shop-sub">(Meghpur Vada) &nbsp;|&nbsp; GST Invoice</div>
-    <div class="shop-addr">
-      Opp. Minarva Colddrinks, MG Road, Veraval<br>
-      Gir Somnath, Gujarat — 362265<br>
-      Tel: +91 99259 64441 &nbsp;|&nbsp; GSTIN: 24AUPPP9571N1ZL
-    </div>
-  </div>
-  <div class="divider-solid"></div>
-
-  <div class="row">
-    <span class="label invoice-no">Invoice #${sale.invoiceNo}</span>
-    <span class="value invoice-no">${dateStr}, ${timeStr}</span>
-  </div>
-
-  <div class="divider"></div>
-  <div class="section-title">Bill To</div>
-  <div class="bold">${sale.customer.name}</div>
-  <div style="color:#555">${sale.customer.mobile}</div>
-
-  <div class="divider"></div>
-  <div class="section-title">Product Details</div>
-  <div class="product-name">${sale.product.name}</div>
-  <div style="margin-bottom:4px">
-    <span class="tag">${CATEGORY_LABELS[sale.product.category] || sale.product.category}</span>
-    <span class="tag">${sale.product.purity}</span>
-    <span class="tag">${sale.product.metal_type === "silver" ? "Silver" : "Gold"}</span>
-    <span class="tag">Net ${sale.product.weight}g</span>
-    ${sale.product.gross_weight ? `<span class="tag">Gross ${sale.product.gross_weight}g</span>` : ""}
-  </div>
-  <div class="row"><span class="label">Barcode</span><span class="value" style="font-family:monospace;font-size:10px">${barcode}</span></div>
-
-  <div class="divider"></div>
-  <div class="section-title">Price Breakdown</div>
-
-  <div class="row">
-    <span class="label">${sale.product.metal_type === "silver" ? "Silver" : "Gold"} Rate</span>
-    <span class="value">₹${fmtPlain(sale.metalRate)}/g</span>
-  </div>
-  <div class="row">
-    <span class="label">Metal Value (${sale.product.weight}g × ₹${fmtPlain(sale.metalRate)})</span>
-    <span class="value">₹${fmtPlain(sale.metalValue)}</span>
-  </div>
-  <div class="row">
-    <span class="label">${mcLabel}</span>
-    <span class="value">₹${fmtPlain(sale.makingAmount)}</span>
-  </div>
-  <div class="divider"></div>
-  <div class="row">
-    <span class="label">Subtotal</span>
-    <span class="value">₹${fmtPlain(sale.subtotal)}</span>
-  </div>
-  <div class="row">
-    <span class="label">GST @ 3% (1.5% CGST + 1.5% SGST)</span>
-    <span class="value">₹${fmtPlain(sale.gst)}</span>
-  </div>
-
-  <div class="divider-solid"></div>
-  <div class="row total-row">
-    <span>TOTAL</span>
-    <span>₹${fmtPlain(sale.total)}</span>
-  </div>
-
-  ${sale.advancePaid > 0 ? `
-  <div class="divider"></div>
-  <div class="row"><span class="label">Advance Paid</span><span class="value">₹${fmtPlain(sale.advancePaid)}</span></div>
-  <div class="row bold"><span class="label">Balance Due</span><span class="value">₹${fmtPlain(Math.max(0, sale.remaining))}</span></div>
-  ` : ""}
-
-  <div class="divider"></div>
-  <div class="row">
-    <span class="label">Payment Method</span>
-    <span class="value"><span class="payment-badge">${pmLabel}</span></span>
-  </div>
-
-  <div class="divider"></div>
-  <div class="footer">
-    <div>Thank you for your purchase!</div>
-    <div style="margin-top:3px">Exchange / Repair accepted with this invoice</div>
-  </div>
-</div>
-<div class="no-print" style="text-align:center;padding:16px">
-  <button onclick="window.print()" style="padding:10px 28px;background:#b8860b;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer">🖨️ Print Invoice</button>
-</div>
-<script>window.onload = function() { window.print(); }</script>
-</body></html>`);
-  win.document.close();
+/** Round to 2 decimal places for currency fields. */
+function roundMoney(v: number): number {
+  return Math.round(v * 100) / 100;
 }
+
+function parseNonNegWeight(raw: string | undefined, fallback = 0): number {
+  if (raw == null || raw.trim() === "") return Math.max(0, fallback);
+  const n = parseFloat(raw);
+  if (Number.isNaN(n) || n < 0) return 0;
+  return n;
+}
+
+type LineItem = {
+  key: string;
+  product: any;
+  pcs: string;
+  netWeight: string;
+  grossWeight: string;
+  makingChargeType: "fixed" | "percentage";
+  makingChargeValue: string;
+  /** Bill-only name override; does not change master product. */
+  displayNameOverride: string;
+};
 
 export default function NewSalePage() {
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { t, lang } = useLang();
+  const roleLabel = (r: string) =>
+    r === "owner" ? t("roleOwner") : r === "manager" ? t("roleManager") : r === "worker" ? t("roleWorker") : t("roleCustomer");
   const { user: authUser } = useAuth();
   const scanRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
 
-  const [scanQuery, setScanQuery] = useState("");
-  const [searchMode, setSearchMode] = useState<"barcode" | "name" | "id">("barcode");
-  const [selectedProduct, setSelectedProduct] = useState<any>(null);
+  const [nameSearchQuery, setNameSearchQuery] = useState("");
+  const [barcodeScanInput, setBarcodeScanInput] = useState("");
+  const [lineItems, setLineItems] = useState<LineItem[]>([]);
+  const itemKeyRef = useRef(0);
   const [scanning, setScanning] = useState(false);
-  const [nameResults, setNameResults] = useState<any[]>([]);
-  const [showNameResults, setShowNameResults] = useState(false);
   const [showCameraScanner, setShowCameraScanner] = useState(false);
   const [scannerReady, setScannerReady] = useState(false);
-  const [editNetWeight, setEditNetWeight] = useState("");
-  const [editGrossWeight, setEditGrossWeight] = useState("");
 
   const [metalRate, setMetalRate] = useState("");
-  const [makingChargeType, setMakingChargeType] = useState<"fixed" | "percentage">("fixed");
-  const [makingChargeValue, setMakingChargeValue] = useState("");
 
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
@@ -219,88 +104,271 @@ export default function NewSalePage() {
 
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "upi" | "bank_transfer" | "card" | "mixed">("cash");
   const [advancePaid, setAdvancePaid] = useState("");
+  /** Ref mirrors advancePaid so submit always reads the latest committed value. */
+  const advancePaidRef = useRef("");
+  const setAdvancePaidValue = (value: string) => {
+    advancePaidRef.current = value;
+    setAdvancePaid(value);
+  };
+  const resolveAdvancePaid = () => {
+    const raw = advancePaidRef.current.trim() !== "" ? advancePaidRef.current : advancePaid;
+    const n = parseFloat(raw);
+    return Number.isFinite(n) && n >= 0 ? roundMoney(n) : 0;
+  };
+  const payFullAmount = () => {
+    if (total <= 0) return;
+    setAdvancePaidValue(roundMoney(total).toFixed(2));
+  };
   const [saleDate, setSaleDate] = useState(new Date().toISOString().split("T")[0]);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  const saleIdempotencyRef = useRef<string | null>(null);
+  const canUploadBillPhoto = authUser?.role === "owner" || authUser?.role === "manager";
   const [completedSale, setCompletedSale] = useState<any>(null);
+  const [invoiceSnapshot, setInvoiceSnapshot] = useState<InvoiceSnapshot | null>(null);
+  const [showInvoicePreview, setShowInvoicePreview] = useState(false);
+  const [addProductSheetOpen, setAddProductSheetOpen] = useState(false);
+  const [addProductSheetMode, setAddProductSheetMode] = useState<"create" | "addStock">("create");
+  const [addProductSheetProduct, setAddProductSheetProduct] = useState<any>(undefined);
+
+  const canManageStock = authUser?.role === "owner" || authUser?.role === "manager";
+  const scanSectionRef = useRef<HTMLDivElement>(null);
 
   const { data: customers } = useListCustomers(
     { search: customerSearch || undefined },
     { query: { queryKey: getListCustomersQueryKey({ search: customerSearch || undefined }) } }
   );
+  const { data: allProducts = [] } = useListProducts(
+    undefined,
+    { query: { queryKey: getListProductsQueryKey() } },
+  );
 
-  const netWeight = parseFloat(editNetWeight) || parseFloat(selectedProduct?.weight || "0");
-  const grossWeightNum = parseFloat(editGrossWeight) > 0 ? parseFloat(editGrossWeight) : netWeight;
-  const stoneWeight = Math.max(0, grossWeightNum - netWeight);
-  const metalValue = (parseFloat(metalRate) || 0) * netWeight;
-  const grossMetalValue = (parseFloat(metalRate) || 0) * grossWeightNum;
-  const makingAmount = makingChargeType === "fixed"
-    ? (parseFloat(makingChargeValue) || 0)
-    : metalValue * (parseFloat(makingChargeValue) || 0) / 100;
-  const subtotal = metalValue + makingAmount;
-  const gst = subtotal * 0.03;
-  const total = subtotal + gst;
-  const remaining = total - (parseFloat(advancePaid) || 0);
+  // One shared metal rate applies to every line item on the bill.
+  const rate = parseFloat(metalRate) || 0;
+  const computeItem = (it: LineItem) => {
+    const pcs = Math.max(1, parseInt(it.pcs) || 1);
+    const productNet = parseNonNegWeight(it.product?.weight ? String(it.product.weight) : undefined);
+    let net = it.netWeight.trim() === ""
+      ? productNet
+      : parseNonNegWeight(it.netWeight, productNet);
+    let gross = parseNonNegWeight(it.grossWeight);
+    if (gross <= 0) gross = net;
+    if (net > gross && gross > 0) gross = net;
 
-  const applyProduct = (product: any) => {
-    setSelectedProduct(product);
-    setMakingChargeType(product.making_charge_type === "percentage" ? "percentage" : "fixed");
-    setMakingChargeValue(product.making_charge ? String(product.making_charge) : "");
-    setEditNetWeight(product.weight ? String(product.weight) : "");
-    setEditGrossWeight(product.gross_weight ? String(product.gross_weight) : "");
-    setScanQuery("");
-    setShowNameResults(false);
-    setNameResults([]);
+    if (net <= 0 || rate <= 0) {
+      return { net, gross, stone: Math.max(0, gross - net), pcs, metalValue: 0, making: 0, taxable: 0, gst: 0, lineTotal: 0, valid: false };
+    }
+
+    const rawMetalValue = rate * net * pcs;
+    const mcVal = Math.max(0, parseFloat(it.makingChargeValue) || 0);
+    const rawMaking = it.makingChargeType === "fixed"
+      ? mcVal * pcs
+      : (rawMetalValue * mcVal) / 100;
+    const rawTaxable = rawMetalValue + rawMaking;
+    const rawGst = rawTaxable * 0.03;
+    const rawLineTotal = rawTaxable + rawGst;
+    const metalValue = roundMoney(rawMetalValue);
+    const making = roundMoney(rawMaking);
+    const taxable = roundMoney(rawTaxable);
+    const itemGst = roundMoney(rawGst);
+    const lineTotal = roundMoney(rawLineTotal);
+    return { net, gross, stone: Math.max(0, gross - net), pcs, metalValue, making, taxable, gst: itemGst, lineTotal, valid: true };
+  };
+  const computedItems = lineItems.map(computeItem);
+  const subtotal = roundMoney(computedItems.reduce((a, c) => a + c.taxable, 0));
+  const gst = roundMoney(computedItems.reduce((a, c) => a + c.gst, 0));
+  const total = roundMoney(computedItems.reduce((a, c) => a + c.lineTotal, 0));
+  const remaining = total - resolveAdvancePaid();
+  const hasItems = lineItems.length > 0;
+
+  const cartQtyForProduct = (productId: number, excludeKey?: string) =>
+    lineItems
+      .filter((it) => it.product.id === productId && it.key !== excludeKey)
+      .reduce((a, it) => a + (Math.max(1, parseInt(it.pcs) || 1)), 0);
+
+  const availableQty = useCallback((product: any, excludeKey?: string) =>
+    Math.max(0, (parseInt(String(product.quantity)) || 0) - cartQtyForProduct(product.id, excludeKey)), [lineItems]);
+
+  const namePickerProducts = useMemo(
+    () => filterSaleNameSearchProducts(
+      allProducts as any[],
+      nameSearchQuery,
+      (product) => availableQty(product),
+    ),
+    [allProducts, nameSearchQuery, availableQty],
+  );
+
+  const openCreateProductSheet = () => {
+    setAddProductSheetMode("create");
+    setAddProductSheetProduct(undefined);
+    setAddProductSheetOpen(true);
   };
 
-  const handleScan = async () => {
-    const q = scanQuery.trim();
-    if (!q) return;
-    setScanning(true);
-    try {
-      if (searchMode === "name") {
-        const res = await fetch(`/api/products?search=${encodeURIComponent(q)}`, { credentials: "include" });
-        const list = await res.json();
-        setNameResults(Array.isArray(list) ? list : []);
-        setShowNameResults(true);
-        setScanning(false);
+  const openAddStockSheet = (product: any) => {
+    setAddProductSheetMode("addStock");
+    setAddProductSheetProduct(product);
+    setAddProductSheetOpen(true);
+  };
+
+  const handleProductReadyFromSheet = (product: any) => {
+    queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+    applyProduct(product);
+    toast({ title: t("saleProductAddedToBill") });
+  };
+
+  const trySelectProductForSale = (product: any) => {
+    if (productNeedsStockBeforeSale(product) || availableQty(product) <= 0) {
+      if (canManageStock) {
+        openAddStockSheet(product);
         return;
       }
-      const url = searchMode === "barcode"
-        ? `/api/products/barcode/${encodeURIComponent(q)}`
-        : `/api/products/${encodeURIComponent(q)}`;
-      const res = await fetch(url, { credentials: "include" });
-      if (!res.ok) { toast({ title: "Product not found", variant: "destructive" }); return; }
-      applyProduct(await res.json());
+      toast({
+        title: t("outOfStock"),
+        description: `${productDisplayName(product, lang)} — ${t("saleStockManagerRequired")}`,
+        variant: "destructive",
+      });
+      return;
+    }
+    applyProduct(product);
+  };
+
+  const applyProduct = (product: any) => {
+    const available = availableQty(product);
+    if (available <= 0 || product.status === "sold") {
+      toast({
+        title: t("outOfStock"),
+        description: `${productDisplayName(product, lang)} — ${t("noProductsFound")}`,
+        variant: "destructive",
+      });
+      return;
+    }
+    setLineItems((prev) => [...prev, {
+      key: String(++itemKeyRef.current),
+      product,
+      pcs: "1",
+      netWeight: product.weight ? String(product.weight) : "",
+      grossWeight: product.gross_weight ? String(product.gross_weight) : "",
+      makingChargeType: product.making_charge_type === "percentage" ? "percentage" : "fixed",
+      makingChargeValue: product.making_charge ? String(product.making_charge) : "",
+      displayNameOverride: "",
+    }]);
+    setNameSearchQuery("");
+  };
+
+  const renderPickerProduct = (p: any) => {
+    const qtyAvailable = availableQty(p);
+    const pieceWeight = p.weight ?? p.gross_weight ?? p.grossWeight;
+    return (
+      <button
+        key={p.id}
+        type="button"
+        onClick={() => applyProduct(p)}
+        className="flex w-full items-center gap-3 p-3 bg-background rounded-xl border border-border text-left min-w-0 active:scale-[0.99] transition-transform"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-foreground text-sm truncate">{productDisplayName(p, lang)}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {p.purity} · {pieceWeight}g
+          </p>
+        </div>
+        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 bg-emerald-500/15 text-emerald-400">
+          {qtyAvailable} {t("salePcsAvailable")}
+        </span>
+      </button>
+    );
+  };
+  const updateItem = (key: string, patch: Partial<LineItem>) => {
+    setLineItems((prev) => prev.map((it) => {
+      if (it.key !== key) return it;
+      const next = { ...it, ...patch };
+      if (patch.pcs != null) {
+        const requested = Math.max(1, parseInt(patch.pcs) || 1);
+        const maxAllowed = availableQty(it.product, key) + (Math.max(1, parseInt(it.pcs) || 1));
+        if (requested > maxAllowed) {
+          toast({
+            title: t("insufficientStock"),
+            description: `${maxAllowed} ${t("left")} — ${productDisplayName(it.product, lang)}`,
+            variant: "destructive",
+          });
+          next.pcs = String(maxAllowed);
+        }
+      }
+      return next;
+    }));
+  };
+  const removeItem = (key: string) =>
+    setLineItems((prev) => prev.filter((it) => it.key !== key));
+
+  const handleNameSearch = () => {
+    const q = nameSearchQuery.trim();
+    if (!q) return;
+    const matches = namePickerProducts;
+    if (matches.length === 1) {
+      applyProduct(matches[0]);
+      return;
+    }
+    if (matches.length === 0) {
+      toast({ title: t("noProductsFound"), variant: "destructive" });
+    }
+  };
+
+  const handleNameSearchKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") handleNameSearch();
+  };
+
+  const lookupBarcodeProduct = async (raw: string) => {
+    const code = normalizeScannedProductCode(raw) ?? raw.trim();
+    if (!code) {
+      toast({ title: t("scanCodeInvalid"), variant: "destructive" });
+      return;
+    }
+    const localMatch = findExactSaleProduct(allProducts as any[], code, "barcode");
+    if (localMatch) {
+      trySelectProductForSale(localMatch);
+      return;
+    }
+    setScanning(true);
+    try {
+      const res = await fetch(`/api/products/barcode/${encodeURIComponent(code)}`, { credentials: "include" });
+      if (!res.ok) {
+        toast({ title: `${t("noProductForBarcode")} ${code}`, variant: "destructive" });
+        return;
+      }
+      trySelectProductForSale(await res.json());
     } catch {
-      toast({ title: "Search failed", variant: "destructive" });
+      toast({ title: t("searchFailed"), variant: "destructive" });
     } finally {
       setScanning(false);
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => { if (e.key === "Enter") handleScan(); };
+  const handleBarcodeScanKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const value = barcodeScanInput.trim();
+      setBarcodeScanInput("");
+      if (value) lookupBarcodeProduct(value);
+    }
+  };
 
-  const handleCameraScan = (code: string) => {
-    setScanQuery(code);
-    setSearchMode("barcode");
+  const handleCameraScan = (raw: string) => {
+    const code = normalizeScannedProductCode(raw);
+    if (!code) {
+      toast({ title: t("scanCodeInvalid"), variant: "destructive" });
+      return;
+    }
     setShowCameraScanner(false);
-    setTimeout(() => {
-      fetch(`/api/products/barcode/${encodeURIComponent(code)}`, { credentials: "include" })
-        .then((r) => r.ok ? r.json() : null)
-        .then((p) => { if (p) applyProduct(p); else toast({ title: `No product found for: ${code}`, variant: "destructive" }); })
-        .catch(() => toast({ title: "Barcode lookup failed", variant: "destructive" }));
-    }, 100);
+    lookupBarcodeProduct(code);
   };
 
   useEffect(() => {
-    if (!scannerReady || searchMode !== "barcode") return;
+    if (!scannerReady) return;
     scanRef.current?.focus();
     const handleBlur = () => setTimeout(() => { if (scannerReady) scanRef.current?.focus(); }, 150);
     const input = scanRef.current;
     input?.addEventListener("blur", handleBlur);
     return () => input?.removeEventListener("blur", handleBlur);
-  }, [scannerReady, searchMode]);
+  }, [scannerReady]);
 
   const handlePhotoCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -314,9 +382,9 @@ export default function NewSalePage() {
       if (!uploadRes.ok) throw new Error();
       const { storagePath } = await uploadRes.json();
       setBillPhotoUrl(storagePath);
-      toast({ title: "Bill photo saved" });
+      toast({ title: t("documentUploaded") });
     } catch {
-      toast({ title: "Photo upload failed", variant: "destructive" });
+      toast({ title: t("uploadFailed"), variant: "destructive" });
       setBillPhotoPreview(null);
     } finally {
       setUploadingPhoto(false);
@@ -324,16 +392,98 @@ export default function NewSalePage() {
     }
   };
 
+  // Build the line-item payload sent to the API and used by the invoice.
+  const itemLabel = (it: LineItem) => lineItemDisplayName({
+    transactionName: it.displayNameOverride,
+    productName: it.product.name,
+    itemTypeKey: it.product.item_type_key ?? it.product.itemTypeKey,
+  }, lang);
+
+  const buildItems = () => lineItems.map((it, i) => {
+    const c = computedItems[i];
+    const label = itemLabel(it);
+    return {
+      productId: it.product.id,
+      name: label,
+      category: it.product.category,
+      purity: it.product.purity,
+      metalType: it.product.metal_type === "silver" ? "silver" : "gold",
+      barcode: it.product.barcode || `MLJ${String(it.product.id).padStart(8, "0")}`,
+      pcs: c.pcs,
+      netWeight: String(c.net),
+      grossWeight: String(c.gross),
+      metalValue: c.metalValue,
+      makingChargeType: it.makingChargeType,
+      makingChargeValue: it.makingChargeValue,
+      makingChargeAmount: c.making,
+      taxableValue: c.taxable,
+      gstAmount: c.gst,
+      lineTotal: c.lineTotal,
+      description: it.displayNameOverride.trim() || undefined,
+    };
+  });
+
+  const buildInvoiceSnapshot = (): InvoiceSnapshot => {
+    const advancePaid = resolveAdvancePaid();
+    const balanceDue = Math.max(0, remaining);
+    const snapshot: InvoiceSnapshot = {
+      invoiceNo: invoiceNoFromSaleId(completedSale?.id ?? 0),
+      date: saleDate,
+      customer: {
+        name: selectedCustomer?.name ?? "",
+        mobile: selectedCustomer?.mobile,
+        address: selectedCustomer?.address,
+        city: selectedCustomer?.city,
+        customerId: selectedCustomer?.id ?? null,
+      },
+      items: buildItems().map((it) => ({
+        name: it.name,
+        purity: it.purity,
+        metalType: it.metalType,
+        pcs: it.pcs,
+        grossWeight: it.grossWeight,
+        netWeight: it.netWeight,
+        metalValue: it.metalValue,
+        makingChargeAmount: it.makingChargeAmount,
+        taxableValue: it.taxableValue,
+        gstAmount: it.gstAmount,
+        lineTotal: it.lineTotal,
+        barcode: it.barcode,
+        productId: it.productId,
+      })),
+      metalRate: rate,
+      subtotal,
+      gst,
+      total,
+      advancePaid,
+      remaining: balanceDue,
+      paymentMethod,
+      salesPerson: soldByName || undefined,
+    };
+    snapshot.paymentStatus = derivePaymentStatus(snapshot);
+    return snapshot;
+  };
+
   const handleSubmit = async () => {
     const errors: string[] = [];
-    if (!selectedProduct) errors.push("product");
-    if (!selectedCustomer) errors.push("customer");
-    if (!metalRate || parseFloat(metalRate) <= 0) errors.push(`${selectedProduct?.metal_type === "silver" ? "silver" : "gold"} rate`);
-    if (total <= 0) errors.push("pricing");
-    if (!soldBy) errors.push("billed by (select a staff member)");
+    if (!hasItems) errors.push(t("selectProduct"));
+    if (!selectedCustomer) errors.push(t("customer"));
+    if (!metalRate || parseFloat(metalRate) <= 0) errors.push(t("metalRateLabel"));
+    if (!soldBy) errors.push(t("billedByRequired"));
+    lineItems.forEach((it, i) => {
+      const c = computedItems[i];
+      if (!c.valid) errors.push(`${t("validNetWeightRequired")} (${it.product.name})`);
+    });
+    if (total <= 0) errors.push(t("totalLabel"));
+    const advance = resolveAdvancePaid();
+    if (advance < 0) errors.push(t("advancePaidLabel"));
+    if (advance > roundMoney(total)) errors.push(`${t("advancePaidLabel")} > ${t("totalLabel")}`);
     if (errors.length > 0) {
-      toast({ title: `Please fill in: ${errors.join(", ")}`, variant: "destructive" });
+      toast({ title: `${t("pleaseFillIn")} ${errors.join(", ")}`, variant: "destructive" });
       return;
+    }
+    if (!saleIdempotencyRef.current) {
+      saleIdempotencyRef.current = crypto.randomUUID();
     }
     setSaving(true);
     try {
@@ -342,109 +492,143 @@ export default function NewSalePage() {
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          idempotencyKey: saleIdempotencyRef.current,
           customerId: selectedCustomer.id,
-          productId: selectedProduct.id,
           saleDate,
           totalAmount: total,
-          advancePaid: parseFloat(advancePaid) || 0,
+          advancePaid: advance,
           notes: notes || undefined,
           paymentMethod,
-          metalRate: parseFloat(metalRate) || 0,
-          makingChargeType,
-          makingChargeValue,
-          makingChargeAmount: makingAmount,
+          metalRate: rate,
           gstAmount: gst,
-          metalValue,
           soldBy: soldBy || undefined,
-          billPhotoUrl: billPhotoUrl || undefined,
+          billPhotoUrl: canUploadBillPhoto ? (billPhotoUrl || undefined) : undefined,
+          items: buildItems(),
         }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.error ?? t("failedRecordSale"));
+      }
       const sale = await res.json();
       queryClient.invalidateQueries({ queryKey: getListSalesQueryKey() });
       queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+      const savedAdvance = parseFloat(sale.advancePaid) || resolveAdvancePaid();
+      const savedRemaining = parseFloat(sale.remainingAmount);
+      const snapshot: InvoiceSnapshot = {
+        ...buildInvoiceSnapshot(),
+        invoiceNo: invoiceNoFromSaleId(sale.id),
+        advancePaid: savedAdvance,
+        remaining: Number.isFinite(savedRemaining) ? savedRemaining : Math.max(0, total - savedAdvance),
+      };
+      setInvoiceSnapshot(snapshot);
       setCompletedSale(sale);
-    } catch {
-      toast({ title: "Failed to record sale", variant: "destructive" });
+      setShowInvoicePreview(true);
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : t("failedRecordSale"), variant: "destructive" });
     } finally {
       setSaving(false);
     }
   };
 
   const handlePrintInvoice = () => {
-    printGSTInvoice({
-      invoiceNo: `MLJ-${String(completedSale?.id ?? "").padStart(6, "0")}`,
-      date: saleDate,
-      customer: selectedCustomer,
-      product: selectedProduct,
-      metalRate: parseFloat(metalRate) || 0,
-      metalValue,
-      makingChargeType,
-      makingChargeValue,
-      makingAmount,
-      subtotal,
-      gst,
-      total,
-      advancePaid: parseFloat(advancePaid) || 0,
-      remaining,
-      paymentMethod,
-    });
+    const snapshot = invoiceSnapshot ?? buildInvoiceSnapshot();
+    if (!printGSTInvoice(snapshot, lang)) {
+      setShowInvoicePreview(true);
+      toast({ title: t("allowPopupsPrint"), variant: "destructive" });
+    }
+  };
+
+  const scrollToAddProduct = () => {
+    scanSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setTimeout(() => scanRef.current?.focus(), 200);
   };
 
   // ── Sale completed screen ──
   if (completedSale) {
+    const snap = invoiceSnapshot;
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6 pb-28">
-        <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex flex-col items-center gap-6 w-full max-w-sm">
+      <div className="min-h-screen bg-background flex flex-col items-center px-4 py-8 pb-28">
+        <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex flex-col items-center gap-5 w-full max-w-3xl">
           <div className="w-20 h-20 bg-emerald-500/20 rounded-full flex items-center justify-center">
             <CheckCircle2 size={48} className="text-emerald-400" />
           </div>
           <div className="text-center">
-            <h2 className="text-2xl font-bold text-foreground mb-1">Sale Recorded!</h2>
-            <p className="text-muted-foreground text-sm">Invoice #{String(completedSale.id).padStart(6, "0")}</p>
+            <h2 className="text-2xl font-bold text-foreground mb-1">{t("saleRecorded")}</h2>
+            <p className="text-muted-foreground text-sm">{snap?.invoiceNo ?? invoiceNoFromSaleId(completedSale.id)}</p>
           </div>
 
           <div className="w-full bg-card border border-border rounded-2xl p-5">
             <div className="flex justify-between text-sm mb-2">
-              <span className="text-muted-foreground">Customer</span>
-              <span className="font-semibold text-foreground">{selectedCustomer?.name}</span>
+              <span className="text-muted-foreground">{t("customer")}</span>
+              <span className="font-semibold text-foreground">{snap?.customer.name ?? selectedCustomer?.name}</span>
             </div>
             <div className="flex justify-between text-sm mb-2">
-              <span className="text-muted-foreground">Product</span>
-              <span className="font-semibold text-foreground truncate ml-4">{selectedProduct?.name}</span>
+              <span className="text-muted-foreground">{t("itemsLabel")}</span>
+              <span className="font-semibold text-foreground">{snap?.items.length ?? lineItems.length} {t("itemsCountSuffix")}</span>
+            </div>
+            {(snap?.items ?? []).map((it, idx) => (
+              <div key={idx} className="flex justify-between text-xs text-muted-foreground mb-1 pl-2 gap-2">
+                <span className="truncate">• {it.name} ({it.netWeight}g)</span>
+                <span className="shrink-0">{fmt(it.lineTotal ?? it.taxableValue + (it.gstAmount ?? 0))}</span>
+              </div>
+            ))}
+            <div className="flex justify-between text-sm mb-2 mt-1">
+              <span className="text-muted-foreground">{t("subtotalLabel")}</span>
+              <span className="font-semibold text-foreground">{fmt(snap?.subtotal ?? subtotal)}</span>
             </div>
             <div className="flex justify-between text-sm mb-2">
-              <span className="text-muted-foreground">Metal Value</span>
-              <span className="font-semibold text-foreground">{fmt(metalValue)}</span>
-            </div>
-            <div className="flex justify-between text-sm mb-2">
-              <span className="text-muted-foreground">Making Charge</span>
-              <span className="font-semibold text-foreground">{fmt(makingAmount)}</span>
-            </div>
-            <div className="flex justify-between text-sm mb-2">
-              <span className="text-muted-foreground">GST (3%)</span>
-              <span className="font-semibold text-foreground">{fmt(gst)}</span>
+              <span className="text-muted-foreground">{t("gstPercentLabel")}</span>
+              <span className="font-semibold text-foreground">{fmt(snap?.gst ?? gst)}</span>
             </div>
             <div className="border-t border-border pt-3 mt-2 flex justify-between">
-              <span className="font-bold text-foreground">Total</span>
-              <span className="font-bold text-primary text-lg">{fmt(total)}</span>
+              <span className="font-bold text-foreground">{t("totalLabel")}</span>
+              <span className="font-bold text-primary text-lg">{fmt(snap?.total ?? total)}</span>
             </div>
-            {(parseFloat(advancePaid) || 0) > 0 && (
-              <div className="flex justify-between text-sm mt-2">
-                <span className="text-muted-foreground">Balance Due</span>
-                <span className="font-bold text-amber-400">{fmt(Math.max(0, remaining))}</span>
-              </div>
+            {((snap?.advancePaid ?? parseFloat(advancePaid)) || 0) > 0 && (
+              <>
+                <div className="flex justify-between text-sm mt-2">
+                  <span className="text-muted-foreground">{t("advancePaid")}</span>
+                  <span className="font-semibold text-emerald-400">{fmt((snap?.advancePaid ?? parseFloat(advancePaid)) || 0)}</span>
+                </div>
+                <div className="flex justify-between text-sm mt-1">
+                  <span className="text-muted-foreground">{t("balanceDue")}</span>
+                  <span className="font-bold text-amber-400">{fmt(snap?.remaining ?? Math.max(0, remaining))}</span>
+                </div>
+              </>
             )}
           </div>
 
-          <button onClick={handlePrintInvoice}
-            className="w-full h-14 bg-primary text-primary-foreground rounded-2xl text-base font-bold flex items-center justify-center gap-2 active:scale-95 transition-all">
-            <Printer size={20} /> Print GST Invoice
+          <div className="w-full flex flex-col sm:flex-row gap-3">
+            <button onClick={handlePrintInvoice}
+              className="flex-1 h-14 bg-primary text-primary-foreground rounded-2xl text-base font-bold flex items-center justify-center gap-2 active:scale-95 transition-all">
+              <Printer size={20} /> {t("printGstInvoice")}
+            </button>
+            <button onClick={() => setShowInvoicePreview((v) => !v)}
+              className="flex-1 h-14 bg-secondary text-foreground rounded-2xl text-base font-semibold active:scale-95 transition-all">
+              {showInvoicePreview ? t("hidePreview") : t("showPreview")}
+            </button>
+          </div>
+
+          {showInvoicePreview && snap && (
+            <div className="w-full bg-white rounded-2xl border border-border overflow-hidden shadow-lg">
+              <iframe
+                title={t("showPreview")}
+                srcDoc={buildInvoiceHtml(snap, lang)}
+                className="w-full bg-white"
+                style={{ height: "min(1200px, 85vh)", border: "none" }}
+              />
+            </div>
+          )}
+
+          <button onClick={() => navigate(`/sales/${completedSale.id}`)}
+            className="w-full h-12 bg-card border border-border text-foreground rounded-2xl font-semibold active:scale-95 transition-all">
+            {t("viewSaleDetails")}
           </button>
 
           <button onClick={() => navigate("/sales")}
             className="w-full h-12 bg-secondary text-foreground rounded-2xl font-semibold active:scale-95 transition-all">
-            Back to Sales
+            {t("backToSales")}
           </button>
         </motion.div>
       </div>
@@ -464,197 +648,224 @@ export default function NewSalePage() {
 
       <div className="px-5 flex flex-col gap-5">
         {/* Search / Scan */}
-        <div className="bg-card border border-border rounded-2xl p-4">
-          <p className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-            <ScanBarcode size={16} className="text-primary" /> Find Product
-          </p>
-          <div className="flex gap-1.5 mb-3">
-            {(["barcode", "name", "id"] as const).map((m) => (
-              <button key={m} onClick={() => { setSearchMode(m); setScanQuery(""); setShowNameResults(false); }}
-                className={`flex-1 h-9 rounded-xl text-xs font-semibold transition-all active:scale-95 border ${searchMode === m ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border text-muted-foreground"}`}>
-                {m === "barcode" ? "📷 Barcode" : m === "name" ? "🔤 Name" : "#️⃣ ID"}
-              </button>
-            ))}
+        <div ref={scanSectionRef} className="bg-card border border-border rounded-2xl p-4">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <p className="text-sm font-semibold text-foreground flex items-center gap-2">
+              <ScanBarcode size={16} className="text-primary" /> {t("findProduct")}
+            </p>
+            <button
+              type="button"
+              onClick={openCreateProductSheet}
+              className="flex items-center gap-1 h-9 px-3 rounded-xl bg-primary/10 border border-primary/30 text-primary text-xs font-semibold active:scale-95 transition-all shrink-0"
+            >
+              <Plus size={14} /> {t("saleAddProductFromBill")}
+            </button>
           </div>
-          {searchMode === "barcode" && (
-            <div className="flex gap-2 mb-2">
-              <button
-                onClick={() => setShowCameraScanner(true)}
-                className="flex-1 h-10 bg-primary/10 border border-primary/30 text-primary rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-primary/20 active:scale-95 transition-all"
-              >
-                <Camera size={15} /> Camera Scan
-              </button>
-              <button
-                onClick={() => { setScannerReady((v) => !v); if (!scannerReady) setTimeout(() => scanRef.current?.focus(), 50); }}
-                className={`flex-1 h-10 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-all ${
-                  scannerReady
-                    ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-400"
-                    : "bg-secondary border-border text-muted-foreground hover:border-primary/30"
-                }`}
-              >
-                {scannerReady ? (
-                  <><motion.span className="w-2 h-2 rounded-full bg-emerald-400" animate={{ scale: [1, 1.4, 1] }} transition={{ repeat: Infinity, duration: 1 }} /> Scanner Ready</>
-                ) : (
-                  <><ScanBarcode size={13} /> USB/BT Scanner</>
-                )}
-              </button>
-            </div>
+          <div className="flex gap-2 mb-3">
+            <button
+              type="button"
+              onClick={() => setShowCameraScanner(true)}
+              className="flex-1 h-10 bg-primary/10 border border-primary/30 text-primary rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-primary/20 active:scale-95 transition-all"
+            >
+              <Camera size={15} /> {t("cameraScan")}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setScannerReady((v) => !v); if (!scannerReady) setTimeout(() => scanRef.current?.focus(), 50); }}
+              className={`flex-1 h-10 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-all ${
+                scannerReady
+                  ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-400"
+                  : "bg-secondary border-border text-muted-foreground hover:border-primary/30"
+              }`}
+            >
+              {scannerReady ? (
+                <><motion.span className="w-2 h-2 rounded-full bg-emerald-400" animate={{ scale: [1, 1.4, 1] }} transition={{ repeat: Infinity, duration: 1 }} /> {t("scannerReadyLabel")}</>
+              ) : (
+                <><ScanBarcode size={13} /> {t("usbBtScanner")}</>
+              )}
+            </button>
+          </div>
+          {scannerReady && (
+            <input
+              ref={scanRef}
+              value={barcodeScanInput}
+              onChange={(e) => setBarcodeScanInput(e.target.value)}
+              onKeyDown={handleBarcodeScanKeyDown}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              autoComplete="off"
+            />
           )}
           <div className="flex gap-2">
-            <div className="relative flex-1">
-              <input ref={scanRef} value={scanQuery} onChange={(e) => setScanQuery(e.target.value)} onKeyDown={handleKeyDown}
-                placeholder={
-                  scannerReady && searchMode === "barcode"
-                    ? "⚡ Ready — scan now…"
-                    : searchMode === "barcode" ? "Scan or type barcode…"
-                    : searchMode === "name" ? "Search product name…"
-                    : "Enter product ID…"
-                }
-                className={`w-full h-12 bg-background border rounded-xl px-4 pr-10 text-foreground placeholder:text-muted-foreground focus:outline-none text-sm transition-colors ${
-                  scannerReady && searchMode === "barcode"
-                    ? "border-emerald-500/60 focus:border-emerald-400 placeholder:text-emerald-500/70"
-                    : "border-border focus:border-primary"
-                }`}
+            <div className="relative flex-1 min-w-0">
+              <input
+                value={nameSearchQuery}
+                onChange={(e) => setNameSearchQuery(e.target.value)}
+                onKeyDown={handleNameSearchKeyDown}
+                placeholder={t("saleSearchByNamePh")}
+                className="w-full h-12 bg-background border border-border rounded-xl px-4 pr-10 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary text-sm"
               />
-              {scanQuery && (
-                <button onClick={() => { setScanQuery(""); setShowNameResults(false); }} className="absolute right-3 top-1/2 -translate-y-1/2">
+              {nameSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setNameSearchQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2"
+                  aria-label={t("cancelEdit")}
+                >
                   <X size={14} className="text-muted-foreground" />
                 </button>
               )}
             </div>
-            <button onClick={handleScan} disabled={scanning || !scanQuery.trim()}
-              className="h-12 px-4 bg-primary text-primary-foreground rounded-xl font-semibold text-sm disabled:opacity-50 active:scale-95 transition-all">
-              {scanning ? "…" : <Search size={18} />}
+            <button
+              type="button"
+              onClick={handleNameSearch}
+              disabled={!nameSearchQuery.trim()}
+              className="h-12 px-4 bg-primary text-primary-foreground rounded-xl font-semibold text-sm disabled:opacity-50 active:scale-95 transition-all shrink-0"
+            >
+              <Search size={18} />
             </button>
           </div>
 
-          <AnimatePresence>
-            {showNameResults && nameResults.length > 0 && (
-              <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-2 flex flex-col gap-1.5">
-                {nameResults.slice(0, 5).map((p: any) => (
-                  <button key={p.id} onClick={() => applyProduct(p)}
-                    className="flex items-center gap-3 p-3 bg-background rounded-xl border border-border text-left hover:border-primary/40 transition-all">
-                    <div>
-                      <p className="font-semibold text-foreground text-sm">{p.name}</p>
-                      <p className="text-xs text-muted-foreground">{CATEGORY_LABELS[p.category] || p.category} · {p.purity} · {p.weight}g</p>
-                    </div>
-                    <span className={`ml-auto text-[10px] font-semibold px-2 py-0.5 rounded-full ${p.status === "sold" ? "bg-rose-500/15 text-rose-400" : "bg-emerald-500/15 text-emerald-400"}`}>
-                      {p.status === "sold" ? "Sold" : "In Stock"}
-                    </span>
-                  </button>
-                ))}
-              </motion.div>
+          <div className="mt-3">
+            {!nameSearchQuery.trim() ? (
+              <p className="text-sm text-muted-foreground text-center py-3">{t("saleSearchByNameHint")}</p>
+            ) : (
+              <>
+                <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide">
+                  {t("saleAvailableProducts")}
+                </p>
+                {namePickerProducts.length > 0 ? (
+                  <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto">
+                    {namePickerProducts.map(renderPickerProduct)}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground text-center py-3">{t("noProductsFound")}</p>
+                )}
+              </>
             )}
-            {showNameResults && nameResults.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center mt-3">No products found</p>
-            )}
-          </AnimatePresence>
+          </div>
         </div>
 
-        {/* Product Card */}
+        {/* Metal rate — shared across all items on the bill */}
+        <div className="bg-card border border-border rounded-2xl p-4">
+          <label className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
+            <Calculator size={16} className="text-primary" /> {t("metalRateLabel")}
+            <span className="text-xs text-muted-foreground font-normal ml-1">{t("applyToAllItems")}</span>
+          </label>
+          <input type="number" value={metalRate} onChange={(e) => setMetalRate(e.target.value)} placeholder={t("metalRateExample")}
+            className="w-full h-11 bg-background border border-primary/40 rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm font-semibold" />
+        </div>
+
+        {/* Line items */}
         <AnimatePresence>
-          {selectedProduct && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-              className="bg-card border border-primary/30 rounded-2xl p-4">
-              <div className="flex items-start justify-between mb-3">
-                <div>
-                  <p className="font-bold text-foreground text-base">{selectedProduct.name}</p>
-                  <p className="text-sm text-muted-foreground capitalize">{CATEGORY_LABELS[selectedProduct.category] || selectedProduct.category}</p>
-                </div>
-                <button onClick={() => setSelectedProduct(null)} className="w-7 h-7 bg-secondary rounded-full flex items-center justify-center">
-                  <X size={13} className="text-muted-foreground" />
-                </button>
-              </div>
-              <div className="grid grid-cols-3 gap-2 text-center">
-                {[
-                  { label: "Barcode", value: selectedProduct.barcode || `MLJ${String(selectedProduct.id).padStart(8, "0")}` },
-                  { label: "Purity", value: selectedProduct.purity },
-                  { label: "Metal", value: selectedProduct.metal_type === "silver" ? "⚪ Silver" : "🥇 Gold" },
-                  { label: "Net Wt", value: `${selectedProduct.weight}g` },
-                  { label: "Gross Wt", value: selectedProduct.gross_weight ? `${selectedProduct.gross_weight}g` : "—" },
-                  { label: "Status", value: selectedProduct.status === "sold" ? "❌ Sold" : "✅ In Stock" },
-                ].map(({ label, value }) => (
-                  <div key={label} className="bg-background rounded-xl p-2.5">
-                    <p className="text-[10px] text-muted-foreground mb-0.5">{label}</p>
-                    <p className="text-xs font-semibold text-foreground truncate">{value}</p>
+          {lineItems.map((it, i) => {
+            const c = computedItems[i];
+            return (
+              <motion.div key={it.key} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                className="bg-card border border-primary/30 rounded-2xl p-4">
+                <div className="flex items-start justify-between mb-3">
+                  <div>
+                    <p className="font-bold text-foreground text-base">{i + 1}. {itemLabel(it)}</p>
+                    <p className="text-xs text-muted-foreground capitalize">
+                      {categoryLabel(it.product.category, lang)} · {it.product.purity} · {it.product.metal_type === "silver" ? t("silver") : t("gold")}
+                    </p>
                   </div>
-                ))}
-              </div>
-              {selectedProduct.images?.[0]?.url && (
-                <img src={selectedProduct.images[0].url} alt={selectedProduct.name} className="w-full h-32 object-cover rounded-xl mt-3" />
-              )}
-            </motion.div>
-          )}
+                  <button onClick={() => removeItem(it.key)} className="w-7 h-7 bg-secondary rounded-full flex items-center justify-center shrink-0">
+                    <X size={13} className="text-muted-foreground" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 mb-3">
+                  <div>
+                    <label className="block text-[10px] text-muted-foreground mb-1 font-medium">{t("pcs")}</label>
+                    <input type="number" min="1" value={it.pcs} onChange={(e) => updateItem(it.key, { pcs: e.target.value })}
+                      className="w-full h-10 bg-background border border-border rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-muted-foreground mb-1 font-medium">{t("grossWtField")}</label>
+                    <input type="number" min="0" step="0.001" value={it.grossWeight} onChange={(e) => { const v = e.target.value; if (v === "" || parseFloat(v) >= 0) updateItem(it.key, { grossWeight: v }); }} placeholder="0.000"
+                      className="w-full h-10 bg-background border border-border rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-muted-foreground mb-1 font-medium">{t("netWtField")}</label>
+                    <input type="number" min="0" step="0.001" value={it.netWeight} onChange={(e) => { const v = e.target.value; if (v === "" || parseFloat(v) >= 0) updateItem(it.key, { netWeight: v }); }} placeholder={String(it.product.weight ?? "0.000")}
+                      className={`w-full h-10 bg-background border rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm font-semibold ${!c.valid ? "border-destructive/60" : "border-primary/40"}`} />
+                  </div>
+                </div>
+
+                <div className="mb-3">
+                  <label className="block text-[10px] text-muted-foreground mb-1 font-medium">{t("itemNameOverride")}</label>
+                  <input
+                    type="text"
+                    value={it.displayNameOverride}
+                    onChange={(e) => updateItem(it.key, { displayNameOverride: e.target.value })}
+                    placeholder={productDisplayName(it.product, lang)}
+                    className="w-full h-10 bg-background border border-border rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm"
+                  />
+                  <p className="text-[10px] text-muted-foreground mt-1">{t("itemNameOverrideHint")}</p>
+                </div>
+
+                <div className="mb-3">
+                  <label className="block text-[10px] text-muted-foreground mb-1 font-medium">{t("makingChargeField")}</label>
+                  <div className="flex gap-2">
+                    {(["fixed", "percentage"] as const).map((type) => (
+                      <button key={type} onClick={() => updateItem(it.key, { makingChargeType: type })}
+                        className={`flex-1 h-9 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${it.makingChargeType === type ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border text-muted-foreground"}`}>
+                        {type === "fixed" ? t("fixedLabel") : t("percentLabel")}
+                      </button>
+                    ))}
+                    <input type="number" min="0" value={it.makingChargeValue} onChange={(e) => { const v = e.target.value; if (v === "" || parseFloat(v) >= 0) updateItem(it.key, { makingChargeValue: v }); }}
+                      placeholder={it.makingChargeType === "fixed" ? "₹5000" : "10%"}
+                      className="flex-1 h-9 bg-background border border-border rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm" />
+                  </div>
+                </div>
+
+                {!c.valid && (
+                  <p className="text-xs text-destructive mb-2">{t("validNetWeightRequired")}</p>
+                )}
+                <div className="bg-background rounded-xl p-3 flex flex-col gap-1 text-xs">
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>{t("metalCalc")} ({c.net}g × {c.pcs} pc × ₹{metalRate || "0"})</span><span>{fmt(c.metalValue)}</span>
+                  </div>
+                  {c.stone > 0 && (
+                    <div className="flex justify-between text-muted-foreground opacity-70">
+                      <span>{t("stoneWastage")} ({c.stone.toFixed(3)}g)</span><span className="text-rose-400">{t("notCharged")}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>{t("makingLabel")}{it.makingChargeType === "percentage" ? ` (${it.makingChargeValue || 0}%)` : ""}</span><span>{fmt(c.making)}</span>
+                  </div>
+                  <div className="flex justify-between text-foreground font-bold border-t border-border pt-1 mt-0.5">
+                    <span>{t("itemTotalInclGst")}</span><span className="text-primary">{fmt(c.lineTotal)}</span>
+                  </div>
+                </div>
+              </motion.div>
+            );
+          })}
         </AnimatePresence>
 
-        {/* Price Calculator */}
-        {selectedProduct && (
+        {hasItems && (
+          <button onClick={scrollToAddProduct}
+            className="w-full h-12 bg-primary/10 border border-primary/30 text-primary rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-all">
+            <Plus size={18} /> {t("addAnotherProduct")}
+          </button>
+        )}
+
+        {/* Bill totals */}
+        {hasItems && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="bg-card border border-border rounded-2xl p-4">
-            <p className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
-              <Calculator size={16} className="text-primary" /> Price Calculator
-            </p>
-
-            <div className="grid grid-cols-2 gap-3 mb-3">
-              <div>
-                <label className="block text-xs text-muted-foreground mb-1.5 font-medium">
-                  {selectedProduct.metal_type === "silver" ? "Silver" : "Gold"} Rate (₹/g)
-                </label>
-                <input type="number" value={metalRate} onChange={(e) => setMetalRate(e.target.value)} placeholder="e.g. 6000"
-                  className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs text-muted-foreground mb-1.5 font-medium">Gross Weight (g)</label>
-                <input type="number" min="0" step="0.001" value={editGrossWeight} onChange={(e) => { const v = e.target.value; if (v === "" || parseFloat(v) >= 0) setEditGrossWeight(v); }} placeholder="0.000"
-                  className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs text-muted-foreground mb-1.5 font-medium">Net Weight (g)</label>
-                <input type="number" value={editNetWeight} onChange={(e) => setEditNetWeight(e.target.value)} placeholder={String(selectedProduct.weight)}
-                  className="w-full h-11 bg-background border border-primary/40 rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm font-semibold" />
-              </div>
-            </div>
-
-            <div className="mb-4">
-              <label className="block text-xs text-muted-foreground mb-1.5 font-medium">Making Charge</label>
-              <div className="flex gap-2 mb-2">
-                {(["fixed", "percentage"] as const).map((type) => (
-                  <button key={type} onClick={() => setMakingChargeType(type)}
-                    className={`flex-1 h-9 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${makingChargeType === type ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border text-muted-foreground"}`}>
-                    {type === "fixed" ? "₹ Fixed" : "% Percentage"}
-                  </button>
-                ))}
-              </div>
-              <input type="number" value={makingChargeValue} onChange={(e) => setMakingChargeValue(e.target.value)}
-                placeholder={makingChargeType === "fixed" ? "e.g. 5000" : "e.g. 10"}
-                className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
-            </div>
-
-            <div className="bg-background rounded-2xl p-4 flex flex-col gap-2 text-sm">
+            <div className="flex flex-col gap-2 text-sm">
               <div className="flex justify-between text-muted-foreground">
-                <span>Metal Value ({netWeight}g × ₹{metalRate || "0"}/g)</span>
-                <span>{fmt(metalValue)}</span>
-              </div>
-              {stoneWeight > 0 && (
-                <div className="flex justify-between text-muted-foreground text-xs opacity-70">
-                  <span>Stone/Wastage ({stoneWeight.toFixed(3)}g = {grossWeightNum}g − {netWeight}g)</span>
-                  <span className="text-rose-400">not charged</span>
-                </div>
-              )}
-              <div className="flex justify-between text-muted-foreground">
-                <span>Making Charge{makingChargeType === "percentage" ? ` (${makingChargeValue || 0}%)` : ""}</span>
-                <span>{fmt(makingAmount)}</span>
-              </div>
-              <div className="flex justify-between text-muted-foreground border-t border-border pt-2 mt-1">
-                <span>Subtotal</span>
+                <span>{t("subtotalLabel")} ({lineItems.length} {t("itemsCountSuffix")})</span>
                 <span>{fmt(subtotal)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>GST @ 3% <span className="text-[10px]">(1.5% CGST + 1.5% SGST)</span></span>
+                <span>{t("gstBreakdown")}</span>
                 <span>{fmt(gst)}</span>
               </div>
               <div className="flex justify-between text-foreground font-bold text-base border-t border-border pt-2 mt-1">
-                <span>Total</span>
-                <span className="text-primary">{fmt(total)}</span>
+                <span>{t("totalLabel")}</span><span className="text-primary">{fmt(total)}</span>
               </div>
             </div>
           </motion.div>
@@ -663,7 +874,7 @@ export default function NewSalePage() {
         {/* Customer */}
         <div className="bg-card border border-border rounded-2xl p-4">
           <p className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-            <User size={16} className="text-primary" /> Customer
+            <User size={16} className="text-primary" /> {t("customer")}
           </p>
           {selectedCustomer ? (
             <div className="flex items-center gap-3 p-3 bg-background rounded-xl border border-primary/30">
@@ -682,7 +893,7 @@ export default function NewSalePage() {
                 <input
                   value={customerSearch}
                   onChange={(e) => setCustomerSearch(e.target.value)}
-                  placeholder="Type name or mobile number…"
+                  placeholder={t("searchCustomerPlaceholder")}
                   className="w-full h-12 bg-background border border-border rounded-xl pl-9 pr-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary text-sm"
                 />
               </div>
@@ -703,18 +914,18 @@ export default function NewSalePage() {
                       </button>
                     ))
                   ) : (
-                    <p className="text-xs text-muted-foreground text-center py-2">No customers found for "{customerSearch}"</p>
+                    <p className="text-xs text-muted-foreground text-center py-2">{t("noCustomersFor").replace("{query}", customerSearch)}</p>
                   )}
                   <button onClick={() => setShowCustomerPicker(true)}
                     className="flex items-center gap-2 px-3 py-2 rounded-xl text-primary text-xs font-semibold hover:bg-primary/5 active:scale-95 transition-all">
-                    <Plus size={13} /> Add new customer
+                    <Plus size={13} /> {t("addNewCustomerShort")}
                   </button>
                 </div>
               )}
               {!customerSearch && (
                 <button onClick={() => setShowCustomerPicker(true)}
                   className="mt-2 w-full flex items-center justify-center gap-2 h-10 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary/40 hover:text-primary transition-all text-xs font-medium">
-                  <Plus size={13} /> Browse all / Add new customer
+                  <Plus size={13} /> {t("browseAddCustomer")}
                 </button>
               )}
             </div>
@@ -722,10 +933,10 @@ export default function NewSalePage() {
         </div>
 
         {/* Sold By */}
-        {selectedProduct && (
+        {hasItems && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="bg-card border border-border rounded-2xl p-4">
             <p className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-              <Users2 size={16} className="text-primary" /> Billed By <span className="text-red-500 text-xs font-medium">*</span>
+              <Users2 size={16} className="text-primary" /> {t("billedBy")} <span className="text-red-500 text-xs font-medium">*</span>
             </p>
             {currentUser?.role === "worker" ? (
               <div className="flex items-center gap-3 p-3 bg-background rounded-xl border border-primary/30">
@@ -733,7 +944,7 @@ export default function NewSalePage() {
                   <span className="text-primary font-bold text-sm">{(soldByName || "?")[0]}</span>
                 </div>
                 <p className="font-semibold text-foreground text-sm flex-1">{soldByName}</p>
-                <span className="text-xs bg-blue-500/15 text-blue-400 px-2 py-0.5 rounded-full">Worker</span>
+                <span className="text-xs bg-blue-500/15 text-blue-400 px-2 py-0.5 rounded-full">{t("worker")}</span>
               </div>
             ) : soldByName ? (
               <div className="flex items-center gap-3 p-3 bg-background rounded-xl border border-primary/30">
@@ -741,31 +952,31 @@ export default function NewSalePage() {
                   <span className="text-primary font-bold text-sm">{soldByName[0]}</span>
                 </div>
                 <p className="font-semibold text-foreground text-sm flex-1">{soldByName}</p>
-                <button onClick={() => setShowWorkerPicker(true)} className="text-xs text-primary font-semibold">Change</button>
+                <button onClick={() => setShowWorkerPicker(true)} className="text-xs text-primary font-semibold">{t("changeLabel")}</button>
               </div>
             ) : (
               <button onClick={() => setShowWorkerPicker(true)}
                 className="w-full h-11 flex items-center justify-between px-4 bg-background border border-red-500/40 rounded-xl text-sm text-muted-foreground active:scale-98 transition-all">
-                <span>Select staff member… <span className="text-red-500">*</span></span>
+                <span>{t("billedByRequired")} <span className="text-red-500">*</span></span>
                 <ChevronDown size={16} />
               </button>
             )}
           </motion.div>
         )}
 
-        {/* Bill Photo */}
-        {selectedProduct && selectedCustomer && (
+        {/* Bill Photo — owner/manager only (API requires management role) */}
+        {hasItems && selectedCustomer && canUploadBillPhoto && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="bg-card border border-border rounded-2xl p-4">
             <p className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-              <Camera size={16} className="text-primary" /> Bill Photo
-              <span className="text-xs text-muted-foreground font-normal ml-1">(optional)</span>
+              <Camera size={16} className="text-primary" /> {t("billPhoto")}
+              <span className="text-xs text-muted-foreground font-normal ml-1">{t("billPhotoOptional")}</span>
             </p>
             {billPhotoPreview ? (
               <div className="relative">
-                <img src={billPhotoPreview} alt="Bill" className="w-full h-36 object-cover rounded-xl" />
+                <img src={billPhotoPreview} alt={t("billPhoto")} className="w-full h-36 object-cover rounded-xl" />
                 {uploadingPhoto && (
                   <div className="absolute inset-0 bg-black/60 flex items-center justify-center rounded-xl">
-                    <span className="text-white text-xs font-medium">Uploading…</span>
+                    <span className="text-white text-xs font-medium">{t("uploading")}</span>
                   </div>
                 )}
                 {!uploadingPhoto && (
@@ -774,13 +985,13 @@ export default function NewSalePage() {
                     <X size={14} className="text-white" />
                   </button>
                 )}
-                {billPhotoUrl && <p className="mt-1.5 text-xs text-emerald-500 text-center font-medium">✓ Photo saved to bills</p>}
+                {billPhotoUrl && <p className="mt-1.5 text-xs text-emerald-500 text-center font-medium">✓ {t("photoSavedToBills")}</p>}
               </div>
             ) : (
               <button onClick={() => cameraRef.current?.click()} disabled={uploadingPhoto}
                 className="w-full h-24 border-2 border-dashed border-border rounded-xl flex flex-col items-center justify-center gap-2 text-muted-foreground hover:border-primary/50 hover:text-primary transition-all active:scale-95 disabled:opacity-50">
                 <Camera size={24} />
-                <span className="text-xs font-medium">Tap to take or upload photo</span>
+                <span className="text-xs font-medium">{t("tapUploadPhoto")}</span>
               </button>
             )}
             <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoCapture} />
@@ -788,21 +999,21 @@ export default function NewSalePage() {
         )}
 
         {/* Payment Details */}
-        {selectedProduct && (
+        {hasItems && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-3">
-            <p className="text-sm font-semibold text-foreground">Payment Details</p>
+            <p className="text-sm font-semibold text-foreground">{t("paymentDetails")}</p>
 
             {/* Payment Method */}
             <div>
-              <label className="block text-xs text-muted-foreground mb-2 font-medium">Payment Method</label>
+              <label className="block text-xs text-muted-foreground mb-2 font-medium">{t("paymentMethodLabel")}</label>
               <div className="grid grid-cols-3 gap-2 mb-1">
                 {([
-                  { key: "cash",          label: "💵 Cash" },
-                  { key: "upi",           label: "📱 UPI" },
-                  { key: "bank_transfer", label: "🏦 Bank" },
-                  { key: "card",          label: "💳 Card" },
-                  { key: "mixed",         label: "🔄 Mixed" },
-                ] as const).map(({ key, label }) => (
+                  { key: "cash" as const,          label: `💵 ${getPaymentMethodLabel(lang, "cash")}` },
+                  { key: "upi" as const,           label: `📱 ${getPaymentMethodLabel(lang, "upi")}` },
+                  { key: "bank_transfer" as const, label: `🏦 ${t("bankPayment")}` },
+                  { key: "card" as const,          label: `💳 ${t("cardPayment")}` },
+                  { key: "mixed" as const,         label: `🔄 ${t("mixedPayment")}` },
+                ]).map(({ key, label }) => (
                   <button key={key} onClick={() => setPaymentMethod(key)}
                     className={`h-10 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${paymentMethod === key ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border text-muted-foreground"}`}>
                     {label}
@@ -813,41 +1024,43 @@ export default function NewSalePage() {
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs text-muted-foreground font-medium">Advance Paid (₹)</label>
-                <button type="button" onClick={() => setAdvancePaid(total > 0 ? String(Math.round(total)) : "")}
-                  className="text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 rounded-lg active:scale-95 transition-all">
-                  ✅ Paid Full Amount
+                <label className="text-xs text-muted-foreground font-medium">{t("advancePaidLabel")}</label>
+                <button type="button" onClick={payFullAmount}
+                  className="text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 rounded-lg active:scale-95 transition-all relative z-[60]">
+                  ✅ {t("paidFullAmount")}
                 </button>
               </div>
-              <input type="number" min="0" value={advancePaid} onChange={(e) => setAdvancePaid(e.target.value)} placeholder="0"
+              <input type="number" min="0" step="0.01" value={advancePaid} onChange={(e) => setAdvancePaidValue(e.target.value)} placeholder="0"
                 className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
             </div>
             {advancePaid && (
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Remaining</span>
+                <span className="text-muted-foreground">{t("remainingLabel")}</span>
                 <span className={`font-bold ${remaining > 0 ? "text-amber-400" : "text-emerald-400"}`}>{fmt(Math.max(0, remaining))}</span>
               </div>
             )}
             <div>
-              <label className="block text-xs text-muted-foreground mb-1.5 font-medium">Sale Date</label>
+              <label className="block text-xs text-muted-foreground mb-1.5 font-medium">{t("saleDate")}</label>
               <input type="date" value={saleDate} onChange={(e) => setSaleDate(e.target.value)}
                 className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
             </div>
             <div>
-              <label className="block text-xs text-muted-foreground mb-1.5 font-medium">Notes</label>
-              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes…" rows={2}
+              <label className="block text-xs text-muted-foreground mb-1.5 font-medium">{t("saleNotes")}</label>
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("saleNotes")} rows={2}
                 className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-foreground focus:outline-none focus:border-primary text-sm resize-none" />
             </div>
           </motion.div>
         )}
 
-        {/* Submit */}
-        {selectedProduct && (
-          <motion.button initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-            onClick={handleSubmit} disabled={saving || !selectedCustomer || !selectedProduct || !metalRate || parseFloat(metalRate) <= 0 || total <= 0 || !soldBy}
-            className="w-full h-14 bg-primary text-primary-foreground rounded-2xl text-base font-bold disabled:opacity-40 active:scale-95 transition-all">
-            {saving ? "Recording Sale…" : `Record Sale · ${fmt(total)}`}
-          </motion.button>
+        {/* Submit — sticky above bottom nav so Record Sale / Paid Full Amount stay clickable */}
+        {hasItems && (
+          <div className={`sticky ${STICKY_ABOVE_BOTTOM_NAV_CLASS} z-[60] pt-2 pb-1 bg-gradient-to-t from-background via-background to-transparent`}>
+            <motion.button initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+              onClick={handleSubmit} disabled={saving || !selectedCustomer || !hasItems || !metalRate || parseFloat(metalRate) <= 0 || total <= 0 || !soldBy || computedItems.some((c) => !c.valid)}
+              className="w-full h-14 bg-primary text-primary-foreground rounded-2xl text-base font-bold disabled:opacity-40 active:scale-95 transition-all shadow-lg">
+              {saving ? t("recordingSale") : `${t("recordSale")} · ${fmt(total)}`}
+            </motion.button>
+          </div>
         )}
       </div>
 
@@ -858,7 +1071,7 @@ export default function NewSalePage() {
             <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 28, stiffness: 300 }}
               className="w-full bg-card rounded-t-3xl p-5 max-h-[70vh] flex flex-col">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-bold text-foreground">Select Staff Member</h3>
+                <h3 className="text-lg font-bold text-foreground">{t("selectWorkerTitle")}</h3>
                 <button onClick={() => setShowWorkerPicker(false)} className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center">
                   <X size={16} className="text-muted-foreground" />
                 </button>
@@ -872,7 +1085,7 @@ export default function NewSalePage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-foreground text-sm truncate">{u.name}</p>
-                      <p className="text-xs text-muted-foreground capitalize">{u.role}</p>
+                      <p className="text-xs text-muted-foreground">{roleLabel(u.role)}</p>
                     </div>
                     {soldBy === u.id && <div className="w-2 h-2 rounded-full bg-primary shrink-0" />}
                   </button>
@@ -923,7 +1136,7 @@ export default function NewSalePage() {
                         className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm text-foreground focus:outline-none focus:border-primary" />
                       <input
                         value={newCustCity} onChange={(e) => setNewCustCity(e.target.value)}
-                        placeholder={`${t("cityAddress")} (optional)`}
+                        placeholder={`${t("cityAddress")} ${t("billPhotoOptional")}`}
                         className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm text-foreground focus:outline-none focus:border-primary" />
                       <button
                         disabled={!newCustName.trim() || !newCustMobile.trim() || newCustSaving}
@@ -995,6 +1208,18 @@ export default function NewSalePage() {
           />
         )}
       </AnimatePresence>
+
+      <SaleAddProductSheet
+        open={addProductSheetOpen}
+        mode={addProductSheetMode}
+        existingProduct={addProductSheetProduct}
+        canManageStock={canManageStock}
+        lang={lang}
+        t={t}
+        onClose={() => setAddProductSheetOpen(false)}
+        onProductReady={handleProductReadyFromSheet}
+        onError={(message) => toast({ title: message, variant: "destructive" })}
+      />
     </div>
   );
 }

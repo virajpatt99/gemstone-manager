@@ -3,19 +3,15 @@ import bcrypt from "bcryptjs";
 import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { sql } from "drizzle-orm";
+import { requireStaff, requireManagement } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 
 const router = Router();
 
-function requireAuth(req: any, res: any, next: any) {
-  if (!req.session.user) { res.status(401).json({ error: "Not authenticated" }); return; }
-  next();
-}
-
-router.post("/attendance/clock-in", requireAuth, async (req, res) => {
+router.post("/attendance/clock-in", requireStaff, async (req, res) => {
   try {
     const { pin, time } = req.body;
-    const userId = req.session.user.id;
+    const userId = req.session.user!.id;
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
     if (!user) { res.status(401).json({ error: "User not found" }); return; }
     const valid = await bcrypt.compare(String(pin), user.pinHash);
@@ -34,10 +30,10 @@ router.post("/attendance/clock-in", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/attendance/clock-out", requireAuth, async (req, res) => {
+router.post("/attendance/clock-out", requireStaff, async (req, res) => {
   try {
     const { pin, time } = req.body;
-    const userId = req.session.user.id;
+    const userId = req.session.user!.id;
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
     if (!user) { res.status(401).json({ error: "User not found" }); return; }
     const valid = await bcrypt.compare(String(pin), user.pinHash);
@@ -56,9 +52,9 @@ router.post("/attendance/clock-out", requireAuth, async (req, res) => {
   }
 });
 
-router.get("/attendance/today", requireAuth, async (req, res) => {
+router.get("/attendance/today", requireStaff, async (req, res) => {
   try {
-    const userId = req.session.user.id;
+    const userId = req.session.user!.id;
     const today = new Date().toISOString().split("T")[0];
     const result = await db.execute(sql`
       SELECT * FROM attendance WHERE user_id = ${userId} AND date = ${today} LIMIT 1
@@ -70,9 +66,8 @@ router.get("/attendance/today", requireAuth, async (req, res) => {
   }
 });
 
-router.get("/attendance", requireAuth, async (req, res) => {
+router.get("/attendance", requireManagement, async (req, res) => {
   try {
-    if (req.session.user.role !== "owner") { res.status(403).json({ error: "Owner only" }); return; }
     const { date } = req.query as { date?: string };
     const result = date
       ? await db.execute(sql`SELECT * FROM attendance WHERE date = ${date} ORDER BY worker_name ASC`)

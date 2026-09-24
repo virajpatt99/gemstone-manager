@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --config vite.config.ts --host 0.0.0.0",
+    "dev": "node ./scripts/dev.mjs",
     "build": "vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit"
@@ -75,6 +75,9 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "@zxing/browser": "^0.1.5",
+    "@zxing/library": "^0.21.3",
+    "@workspace/jewellery-items": "workspace:*",
     "@supabase/supabase-js": "^2.106.1",
     "i18next": "^26.2.0",
     "react-barcode": "^1.6.1",

@@ -4,7 +4,7 @@ import { z } from "zod/v4";
 import { customersTable } from "./customers";
 import { productsTable } from "./products";
 
-export const saleStatusEnum = pgEnum("sale_status", ["pending", "partial", "completed"]);
+export const saleStatusEnum = pgEnum("sale_status", ["pending", "partial", "completed", "voided"]);
 
 export const salesTable = pgTable("sales", {
   id: serial("id").primaryKey(),
@@ -25,8 +25,34 @@ export const salesTable = pgTable("sales", {
   gstAmount: text("gst_amount"),
   soldBy: integer("sold_by"),
   billPhotoUrl: text("bill_photo_url"),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidedBy: integer("voided_by"),
+  voidReason: text("void_reason"),
+  idempotencyKey: text("idempotency_key"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+});
+
+// Line items for a sale. A sale (bill header) has one or more products.
+// The bill-level shared metal rate + aggregate totals stay on salesTable.
+export const saleItemsTable = pgTable("sale_items", {
+  id: serial("id").primaryKey(),
+  saleId: integer("sale_id").notNull().references(() => salesTable.id, { onDelete: "cascade" }),
+  productId: integer("product_id").notNull().references(() => productsTable.id),
+  pcs: integer("pcs").notNull().default(1),
+  grossWeight: text("gross_weight"),
+  netWeight: text("net_weight"),
+  purity: text("purity"),
+  metalType: text("metal_type").default("gold"),
+  metalValue: text("metal_value"),
+  makingChargeType: text("making_charge_type").default("fixed"),
+  makingChargeValue: text("making_charge_value"),
+  makingChargeAmount: text("making_charge_amount"),
+  taxableValue: text("taxable_value"),
+  gstAmount: text("gst_amount"),
+  lineTotal: text("line_total"),
+  description: text("description"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const paymentsTable = pgTable("payments", {
@@ -40,7 +66,10 @@ export const paymentsTable = pgTable("payments", {
 
 export const insertSaleSchema = createInsertSchema(salesTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertPaymentSchema = createInsertSchema(paymentsTable).omit({ id: true, createdAt: true });
+export const insertSaleItemSchema = createInsertSchema(saleItemsTable).omit({ id: true, createdAt: true });
 export type InsertSale = z.infer<typeof insertSaleSchema>;
 export type InsertPayment = z.infer<typeof insertPaymentSchema>;
+export type InsertSaleItem = z.infer<typeof insertSaleItemSchema>;
 export type Sale = typeof salesTable.$inferSelect;
 export type Payment = typeof paymentsTable.$inferSelect;
+export type SaleItem = typeof saleItemsTable.$inferSelect;

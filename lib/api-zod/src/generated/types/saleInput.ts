@@ -5,12 +5,14 @@
  * Jewelry Shop Management API
  * OpenAPI spec version: 0.1.0
  */
+import type { SaleItem } from './saleItem';
 
 export interface SaleInput {
   customerId: number;
-  productId: number;
+  productId?: number;
   saleDate: Date;
   totalAmount: number;
   advancePaid: number;
   notes?: string;
+  items?: SaleItem[];
 }

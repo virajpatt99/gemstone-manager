@@ -3,13 +3,25 @@ import { db, historicalBillsTable } from "@workspace/db";
 import { eq, ilike, and, gte, lte, sql, or, isNull } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { logger } from "../lib/logger";
+import { resolveUploadClientError } from "../lib/safeErrors";
 import multer from "multer";
 import * as XLSX from "xlsx";
 import { randomUUID } from "crypto";
 import { objectStorageClient } from "../lib/objectStorage";
-import { uploadBillFile, getSignedUrl, deleteBillFile, ensureBillsBucket } from "../lib/supabase";
-
-const SUPABASE_ENABLED = !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+import {
+  uploadBillFile,
+  ensureStorageBuckets,
+  assertStorageAvailableForUpload,
+  isProductionEnvironment,
+  isSupabaseStorageConfigured,
+  createSignedStorageUrl,
+  deleteFromStorage,
+} from "../lib/storageService";
+import {
+  isLegacyLocalUploadUrl,
+  isLegacyReplitObjectUrl,
+  resolveBillStorageLocation,
+} from "../lib/storageRefs";
 
 async function uploadToReplitStorage(buffer: Buffer, originalname: string, mimetype: string): Promise<string> {
   const privateDir = process.env.PRIVATE_OBJECT_DIR;
@@ -44,11 +56,27 @@ async function uploadToLocalDisk(buffer: Buffer, originalname: string): Promise<
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
-if (SUPABASE_ENABLED) {
-  ensureBillsBucket().catch((err) => logger.error({ err }, "Failed to ensure bills bucket"));
+if (isSupabaseStorageConfigured()) {
+  ensureStorageBuckets().catch((err) => logger.error({ err }, "Failed to ensure storage buckets"));
 }
 
-router.get("/bills", requireRole("owner", "worker", "manager"), async (req, res) => {
+async function uploadBillToPersistentStorage(buffer: Buffer, originalname: string, mimetype: string): Promise<string> {
+  assertStorageAvailableForUpload();
+  return uploadBillFile(buffer, originalname, mimetype);
+}
+
+async function uploadBillWithEnvironmentFallback(buffer: Buffer, originalname: string, mimetype: string): Promise<string> {
+  if (isProductionEnvironment() || isSupabaseStorageConfigured()) {
+    return uploadBillToPersistentStorage(buffer, originalname, mimetype);
+  }
+  const privateDir = process.env.PRIVATE_OBJECT_DIR;
+  if (privateDir) {
+    return uploadToReplitStorage(buffer, originalname, mimetype);
+  }
+  return uploadToLocalDisk(buffer, originalname);
+}
+
+router.get("/bills", requireRole("owner", "manager"), async (req, res) => {
   try {
     const { customerName, customerMobile, orderId, billNumber, recordId, year, dateFrom, dateTo, q, billType, metalType } = req.query as Record<string, string>;
     let query = db.select().from(historicalBillsTable).$dynamic();
@@ -103,7 +131,7 @@ router.get("/bills", requireRole("owner", "worker", "manager"), async (req, res)
   }
 });
 
-router.post("/bills", requireRole("owner", "worker", "manager"), async (req, res) => {
+router.post("/bills", requireRole("owner", "manager"), async (req, res) => {
   try {
     const { billNumber, recordId, orderId, customerName, customerMobile, city, billDate, year, item, quantity, weight, gstAmount, finalAmount, fileUrl, fileType, notes, billType, metalType } = req.body;
     const uploadedBy = req.session.user?.id;
@@ -137,7 +165,7 @@ router.post("/bills", requireRole("owner", "worker", "manager"), async (req, res
   }
 });
 
-router.get("/bills/:id", requireRole("owner", "worker", "manager"), async (req, res) => {
+router.get("/bills/:id", requireRole("owner", "manager"), async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
     const [bill] = await db.select().from(historicalBillsTable).where(eq(historicalBillsTable.id, id));
@@ -149,7 +177,7 @@ router.get("/bills/:id", requireRole("owner", "worker", "manager"), async (req, 
   }
 });
 
-router.patch("/bills/:id", requireRole("owner", "worker", "manager"), async (req, res) => {
+router.patch("/bills/:id", requireRole("owner", "manager"), async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
     const { billNumber, recordId, orderId, customerName, customerMobile, city, billDate, year, item, quantity, weight, gstAmount, finalAmount, fileUrl, fileType, notes } = req.body;
@@ -179,12 +207,15 @@ router.patch("/bills/:id", requireRole("owner", "worker", "manager"), async (req
   }
 });
 
-router.delete("/bills/:id", requireRole("owner", "worker", "manager"), async (req, res) => {
+router.delete("/bills/:id", requireRole("owner", "manager"), async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
     const [bill] = await db.select().from(historicalBillsTable).where(eq(historicalBillsTable.id, id));
-    if (bill?.fileUrl && !bill.fileUrl.startsWith("/objects/")) {
-      await deleteBillFile(bill.fileUrl).catch((e) => logger.warn({ e }, "Could not delete file from Supabase"));
+    if (bill?.fileUrl) {
+      const loc = resolveBillStorageLocation(bill.fileUrl);
+      if (loc) {
+        await deleteFromStorage(loc.bucket, loc.objectPath).catch((e) => logger.warn({ e }, "Could not delete storage object"));
+      }
     }
     await db.delete(historicalBillsTable).where(eq(historicalBillsTable.id, id));
     res.json({ success: true });
@@ -194,17 +225,26 @@ router.delete("/bills/:id", requireRole("owner", "worker", "manager"), async (re
   }
 });
 
-router.post("/bills/:id/signed-url", requireRole("owner", "worker", "manager"), async (req, res) => {
+router.post("/bills/:id/signed-url", requireRole("owner", "manager"), async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
     const [bill] = await db.select().from(historicalBillsTable).where(eq(historicalBillsTable.id, id));
     if (!bill) { res.status(404).json({ error: "Not found" }); return; }
     if (!bill.fileUrl) { res.status(400).json({ error: "No file attached to this bill" }); return; }
-    if (bill.fileUrl.startsWith("/objects/")) {
+    if (isLegacyLocalUploadUrl(bill.fileUrl)) {
+      res.json({ signedUrl: bill.fileUrl, expiresIn: 3600, accessMode: "app" });
+      return;
+    }
+    if (isLegacyReplitObjectUrl(bill.fileUrl)) {
       res.status(400).json({ error: "This file is stored in legacy storage" });
       return;
     }
-    const signedUrl = await getSignedUrl(bill.fileUrl, 3600);
+    const loc = resolveBillStorageLocation(bill.fileUrl);
+    if (!loc) {
+      res.status(400).json({ error: "Unsupported file reference" });
+      return;
+    }
+    const signedUrl = await createSignedStorageUrl(loc.bucket, loc.objectPath, 3600);
     res.json({ signedUrl, expiresIn: 3600 });
   } catch (err) {
     logger.error({ err }, "Signed URL error");
@@ -212,15 +252,16 @@ router.post("/bills/:id/signed-url", requireRole("owner", "worker", "manager"), 
   }
 });
 
-router.post("/bills/:id/share", requireRole("owner", "worker", "manager"), async (req, res) => {
+router.post("/bills/:id/share", requireRole("owner", "manager"), async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
     const [bill] = await db.select().from(historicalBillsTable).where(eq(historicalBillsTable.id, id));
     if (!bill) { res.status(404).json({ error: "Not found" }); return; }
 
     let signedUrl: string | null = null;
-    if (bill.fileUrl && !bill.fileUrl.startsWith("/objects/")) {
-      signedUrl = await getSignedUrl(bill.fileUrl, 7 * 24 * 3600);
+    const loc = bill.fileUrl ? resolveBillStorageLocation(bill.fileUrl) : null;
+    if (loc) {
+      signedUrl = await createSignedStorageUrl(loc.bucket, loc.objectPath, 7 * 24 * 3600);
     }
 
     const mobile = req.body.mobile ?? bill.customerMobile ?? "";
@@ -255,27 +296,26 @@ router.post("/bills/:id/share", requireRole("owner", "worker", "manager"), async
   }
 });
 
-router.post("/bills/upload", requireRole("owner", "worker", "manager"), upload.single("file"), async (req, res) => {
+router.post("/bills/upload", requireRole("owner", "manager"), upload.single("file"), async (req, res) => {
   try {
     if (!req.file) { res.status(400).json({ error: "No file uploaded" }); return; }
     const { originalname, buffer, mimetype } = req.file;
     const fileType = mimetype.includes("pdf") ? "pdf" : "image";
 
-    if (SUPABASE_ENABLED) {
-      const storagePath = await uploadBillFile(buffer, originalname, mimetype);
-      const signedUrl = await getSignedUrl(storagePath, 3600);
-      res.json({ storagePath, signedUrl, fileType });
-    } else {
-      const storagePath = await uploadToReplitStorage(buffer, originalname, mimetype);
-      res.json({ storagePath, fileType });
-    }
+    const storagePath = await uploadBillWithEnvironmentFallback(buffer, originalname, mimetype);
+    const loc = resolveBillStorageLocation(storagePath);
+    const signedUrl = loc ? await createSignedStorageUrl(loc.bucket, loc.objectPath, 3600) : null;
+    res.json({ storagePath, signedUrl, fileType });
   } catch (err) {
     logger.error({ err }, "Upload bill file error");
-    res.status(500).json({ error: (err as Error).message ?? "Upload failed" });
+    const { status, error } = resolveUploadClientError(err, {
+      storageUnconfiguredStatus: isProductionEnvironment() && !isSupabaseStorageConfigured() ? 503 : 500,
+    });
+    res.status(status).json({ error });
   }
 });
 
-router.post("/bills/upload-and-match", requireRole("owner", "worker", "manager"), upload.single("file"), async (req, res) => {
+router.post("/bills/upload-and-match", requireRole("owner", "manager"), upload.single("file"), async (req, res) => {
   try {
     if (!req.file) { res.status(400).json({ error: "No file uploaded" }); return; }
     const { originalname, buffer, mimetype } = req.file;
@@ -283,12 +323,7 @@ router.post("/bills/upload-and-match", requireRole("owner", "worker", "manager")
     const uploadedBy = req.session.user?.id;
     const billType = req.body.billType === "purchase" ? "purchase" : "sales";
 
-    let storagePath: string;
-    if (SUPABASE_ENABLED) {
-      storagePath = await uploadBillFile(buffer, originalname, mimetype);
-    } else {
-      storagePath = await uploadToReplitStorage(buffer, originalname, mimetype);
-    }
+    const storagePath = await uploadBillWithEnvironmentFallback(buffer, originalname, mimetype);
 
     const nameWithoutExt = originalname.replace(/\.[^.]+$/, "");
     const numbers = nameWithoutExt.match(/\d+/g) ?? [];
@@ -351,11 +386,14 @@ router.post("/bills/upload-and-match", requireRole("owner", "worker", "manager")
     }
   } catch (err) {
     logger.error({ err }, "Upload and match error");
-    res.status(500).json({ error: (err as Error).message ?? "Upload failed" });
+    const { status, error } = resolveUploadClientError(err, {
+      storageUnconfiguredStatus: isProductionEnvironment() && !isSupabaseStorageConfigured() ? 503 : 500,
+    });
+    res.status(status).json({ error });
   }
 });
 
-router.post("/bills/rematch", requireRole("owner", "worker", "manager"), async (req, res) => {
+router.post("/bills/rematch", requireRole("owner", "manager"), async (req, res) => {
   try {
     const pdfOnly = await db.select().from(historicalBillsTable).where(
       and(
@@ -521,7 +559,7 @@ function parseSheet(rows: any[], sheetName: string, yearHint?: number): any[] {
   return records;
 }
 
-router.post("/bills/import", requireRole("owner", "worker", "manager"), upload.single("file"), async (req, res) => {
+router.post("/bills/import", requireRole("owner", "manager"), upload.single("file"), async (req, res) => {
   try {
     if (!req.file) { res.status(400).json({ error: "No file uploaded" }); return; }
 

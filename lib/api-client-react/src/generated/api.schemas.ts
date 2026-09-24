@@ -203,6 +203,41 @@ export const SaleStatus = {
   completed: 'completed',
 } as const;
 
+export interface SaleItem {
+  id?: number;
+  saleId?: number;
+  productId: number;
+  /** @nullable */
+  productName?: string | null;
+  /** @nullable */
+  productCategory?: string | null;
+  pcs?: number;
+  /** @nullable */
+  grossWeight?: string | null;
+  /** @nullable */
+  netWeight?: string | null;
+  /** @nullable */
+  purity?: string | null;
+  /** @nullable */
+  metalType?: string | null;
+  /** @nullable */
+  metalValue?: string | null;
+  /** @nullable */
+  makingChargeType?: string | null;
+  /** @nullable */
+  makingChargeValue?: string | null;
+  /** @nullable */
+  makingChargeAmount?: string | null;
+  /** @nullable */
+  taxableValue?: string | null;
+  /** @nullable */
+  gstAmount?: string | null;
+  /** @nullable */
+  lineTotal?: string | null;
+  /** @nullable */
+  description?: string | null;
+}
+
 export interface Sale {
   id: number;
   customerId: number;
@@ -222,16 +257,18 @@ export interface Sale {
   /** @nullable */
   notes?: string | null;
   status?: SaleStatus;
+  items?: SaleItem[];
   createdAt: string;
 }
 
 export interface SaleInput {
   customerId: number;
-  productId: number;
+  productId?: number;
   saleDate: string;
   totalAmount: number;
   advancePaid: number;
   notes?: string;
+  items?: SaleItem[];
 }
 
 export type SaleUpdateStatus = typeof SaleUpdateStatus[keyof typeof SaleUpdateStatus];

@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { ArrowLeft, FileSpreadsheet, Loader2, CheckCircle, AlertCircle, Info, ShoppingBag, Package } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
+import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
 
 type ImportState = "idle" | "uploading" | "done" | "error";
 
@@ -56,21 +57,21 @@ export default function ImportBillsPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error ?? "Import failed");
+        setErrorMsg(data.error ?? t("failed"));
         setState("error");
         return;
       }
       setImportResult({ imported: data.imported, sheets: data.sheets });
       setState("done");
-      toast({ title: `Imported ${data.imported} records from ${data.sheets} sheet(s)` });
+      toast({ title: `${t("importSuccess")}: ${data.imported} · ${data.sheets}` });
     } catch {
-      setErrorMsg("Network error. Please try again.");
+      setErrorMsg(t("loadFailed"));
       setState("error");
     }
   };
 
   return (
-    <div className="min-h-screen bg-background pb-10">
+    <div className={`min-h-screen bg-background ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
       <div className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border px-4 py-3 flex items-center gap-3">
         <button
           onClick={() => navigate("/bills")}
@@ -105,9 +106,9 @@ export default function ImportBillsPage() {
           <Info size={18} className="text-primary shrink-0 mt-0.5" />
           <div className="text-sm text-muted-foreground space-y-1">
             <p className="font-medium text-foreground">{t("importDesc")}</p>
-            <p>• Single-year or multi-sheet Excel (.xlsx, .xls)</p>
-            <p>• Columns: {t("customerName")}, {t("billNumber")}, {t("date")}, {t("mobile")}, {t("city")}, {t("item")}, {t("amount")}</p>
-            <p>• Max file size: 50 MB</p>
+            <p>• {t("selectFile")} (.xlsx, .xls)</p>
+            <p>• {t("customerName")}, {t("billNumber")}, {t("date")}, {t("mobile")}, {t("city")}, {t("item")}, {t("amount")}</p>
+            <p>• 50 MB</p>
           </div>
         </div>
 
@@ -161,7 +162,7 @@ export default function ImportBillsPage() {
             <div>
               <p className="font-semibold text-green-500">{t("importSuccess")}</p>
               <p className="text-sm text-muted-foreground">
-                {importResult.imported} records from {importResult.sheets} sheet(s) → {isSales ? t("salesBills") : t("purchaseBills")}
+                {importResult.imported} · {importResult.sheets} → {isSales ? t("salesBills") : t("purchaseBills")}
               </p>
             </div>
           </div>

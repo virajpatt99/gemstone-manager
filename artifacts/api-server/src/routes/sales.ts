@@ -1,16 +1,47 @@
 import { Router } from "express";
-import { db, salesTable, paymentsTable, customersTable, productsTable, historicalBillsTable } from "@workspace/db";
-import { eq, desc, sql, and } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth";
+import { db, salesTable, saleItemsTable, paymentsTable, customersTable, productsTable, historicalBillsTable } from "@workspace/db";
+import { eq, desc, sql, and, inArray } from "drizzle-orm";
+import { requireAuth, requireStaff, requireManagement } from "../middlewares/auth";
 import { logger } from "../lib/logger";
+import {
+  DomainError,
+  resolveSaleCreateError,
+  resolveSalePaymentError,
+  resolveSaleVoidError,
+} from "../lib/safeErrors";
+import { aggregateSaleItemQuantities, getSaleItems } from "../lib/saleItems";
+import { statusFromQuantity } from "../lib/productHelpers";
+import { insertAuditLog } from "../lib/auditLog";
+import { insertStockMovement } from "../lib/stockLedger";
+import { resolveCustomerIdForUser, customerOwnsRecord } from "../lib/customerAccess";
+import {
+  roundMoney,
+  computeSaleLineItem,
+  assertSubmittedMoney,
+  derivePaymentState,
+  type ComputedSaleLine,
+} from "../lib/saleCalculation";
 
 const router = Router();
+
+const FINANCIAL_PATCH_FIELDS = [
+  "advancePaid",
+  "remainingAmount",
+  "status",
+  "totalAmount",
+  "paymentMethod",
+  "metalRate",
+  "metalValue",
+  "makingChargeAmount",
+  "makingChargeType",
+  "makingChargeValue",
+  "gstAmount",
+] as const;
 
 async function enrichSale(s: any) {
   const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, s.customerId));
   const [product] = await db.select().from(productsTable).where(eq(productsTable.id, s.productId));
 
-  // Fetch raw-SQL-only columns not in Drizzle schema
   const extras = await db.execute(sql`
     SELECT payment_method, metal_rate, metal_value, making_charge_amount,
            making_charge_type, making_charge_value, gst_amount,
@@ -25,19 +56,43 @@ async function enrichSale(s: any) {
     soldByName = (workerRes.rows[0] as any)?.name ?? null;
   }
 
+  let voidedByName: string | null = null;
+  const voidedBy = s.voidedBy ?? (extra as any).voided_by ?? null;
+  if (voidedBy) {
+    const voidRes = await db.execute(sql`SELECT name FROM users WHERE id = ${voidedBy}`);
+    voidedByName = (voidRes.rows[0] as any)?.name ?? null;
+  }
+
+  const items = await getSaleItems(s, product, extra);
+
   return {
     ...s,
     customerName: customer?.name ?? null,
     customerMobile: customer?.mobile ?? null,
-    productName: product?.name ?? null,
-    productCategory: product?.category ?? null,
+    productName: product?.name ?? items[0]?.productName ?? null,
+    productCategory: product?.category ?? items[0]?.productCategory ?? null,
     ...extra,
     soldByName,
+    voidedByName,
+    items,
   };
 }
 
-// Worker sales stats — must be before /:id routes
-router.get("/sales/stats/by-worker", requireAuth, async (req, res) => {
+function isSaleVoided(row: { status?: string | null; voided_at?: unknown; voidedAt?: unknown }): boolean {
+  return row.status === "voided" || row.voided_at != null || row.voidedAt != null;
+}
+
+async function findSaleByIdempotencyKey(idempotencyKey: string) {
+  const [sale] = await db.select().from(salesTable).where(eq(salesTable.idempotencyKey, idempotencyKey)).limit(1);
+  return sale ?? null;
+}
+
+function isIdempotencyUniqueViolation(err: unknown): boolean {
+  const code = (err as { code?: string })?.code;
+  return code === "23505";
+}
+
+router.get("/sales/stats/by-worker", requireManagement, async (req, res) => {
   try {
     const stats = await db.execute(sql`
       SELECT s.sold_by as user_id, u.name as user_name,
@@ -63,7 +118,11 @@ router.get("/sales", requireAuth, async (req, res) => {
 
     const conditions: any[] = [];
     if (status) conditions.push(eq(salesTable.status, status as any));
-    if (sessionUser.role === "customer") conditions.push(eq(salesTable.customerId, sessionUser.id));
+    if (sessionUser.role === "customer") {
+      const customerId = await resolveCustomerIdForUser(sessionUser);
+      if (!customerId) { res.json([]); return; }
+      conditions.push(eq(salesTable.customerId, customerId));
+    }
     if (soldBy) conditions.push(sql`sold_by = ${parseInt(soldBy)}`);
 
     let query = db.select().from(salesTable).$dynamic();
@@ -77,81 +136,329 @@ router.get("/sales", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/sales", requireAuth, async (req, res) => {
+router.post("/sales", requireStaff, async (req, res) => {
   try {
     const { customerId, productId, saleDate, totalAmount, advancePaid, notes,
-      paymentMethod, metalRate, metalValue, makingChargeAmount, makingChargeType, makingChargeValue, gstAmount,
-      soldBy, billPhotoUrl } = req.body;
-    const advance = parseFloat(advancePaid) || 0;
-    const total = parseFloat(totalAmount);
-    const remaining = total - advance;
-    const status = remaining <= 0 ? "completed" : advance > 0 ? "partial" : "pending";
-    const [sale] = await db.insert(salesTable).values({
-      customerId,
-      productId,
-      saleDate,
-      totalAmount: String(total),
-      advancePaid: String(advance),
-      remainingAmount: String(Math.max(0, remaining)),
-      notes,
-      status: status as any,
-    }).returning();
+      paymentMethod, metalRate, makingChargeType, makingChargeValue, gstAmount,
+      soldBy, billPhotoUrl, items, idempotencyKey } = req.body;
 
-    const resolvedSoldBy = soldBy ? parseInt(soldBy) : (req.session.user?.id ?? null);
-
-    await db.execute(sql`
-      UPDATE sales SET
-        payment_method = ${paymentMethod || "cash"},
-        metal_rate = ${metalRate ? String(metalRate) : null},
-        metal_value = ${metalValue ? String(metalValue) : null},
-        making_charge_amount = ${makingChargeAmount ? String(makingChargeAmount) : null},
-        making_charge_type = ${makingChargeType || "fixed"},
-        making_charge_value = ${makingChargeValue ? String(makingChargeValue) : null},
-        gst_amount = ${gstAmount ? String(gstAmount) : null},
-        sold_by = ${resolvedSoldBy},
-        bill_photo_url = ${billPhotoUrl || null}
-      WHERE id = ${sale.id}
-    `);
-
-    // Decrement product quantity; mark as sold when quantity reaches 0
-    const [prod] = await db.select().from(productsTable).where(eq(productsTable.id, productId));
-    if (prod) {
-      const newQty = Math.max(0, prod.quantity - 1);
-      await db.update(productsTable).set({ quantity: newQty }).where(eq(productsTable.id, productId));
-      if (newQty === 0) {
-        await db.execute(sql`UPDATE products SET status = 'sold' WHERE id = ${productId}`);
-      }
+    const idemKey = String(idempotencyKey ?? "").trim();
+    if (!idemKey) {
+      res.status(400).json({ error: "Idempotency key is required" });
+      return;
     }
 
-    // Always create a historical_bills record for every sale
-    {
-      const [cust] = await db.select().from(customersTable).where(eq(customersTable.id, customerId));
-      const metalType = (prod as any)?.metal_type === "silver" ? "silver" : "gold";
-      const billNum = `SALE-${String(sale.id).padStart(6, "0")}`;
-      const itemDesc = prod ? `${prod.name} · ${(prod as any).purity ?? ""} · ${prod.weight}g` : "Jewelry Item";
-      const [histBill] = await db.insert(historicalBillsTable).values({
+    if (!customerId || !saleDate) {
+      res.status(400).json({ error: "Customer and sale date are required" });
+      return;
+    }
+
+    const existingSale = await findSaleByIdempotencyKey(idemKey);
+    if (existingSale) {
+      res.status(200).json(await enrichSale(existingSale));
+      return;
+    }
+
+    const lineItems: any[] = (Array.isArray(items) && items.length > 0)
+      ? items
+      : [{ productId, pcs: 1 }];
+
+    if (lineItems.length === 0 || lineItems.some((it) => !it.productId)) {
+      res.status(400).json({ error: "At least one valid product item is required" });
+      return;
+    }
+
+    const rate = parseFloat(String(metalRate));
+    if (!Number.isFinite(rate) || rate <= 0) {
+      res.status(400).json({ error: "Metal rate must be greater than zero" });
+      return;
+    }
+
+    const productIds = [...new Set(lineItems.map((it) => it.productId as number))];
+    const products = await db.select().from(productsTable).where(inArray(productsTable.id, productIds));
+    const productMap = new Map(products.map((p) => [p.id, p]));
+
+    const computedLines: ComputedSaleLine[] = [];
+    const pricingErrors: string[] = [];
+
+    for (const it of lineItems) {
+      const prod = productMap.get(it.productId);
+      if (!prod) {
+        res.status(400).json({ error: `Product ${it.productId} not found` });
+        return;
+      }
+
+      const computed = computeSaleLineItem(
+        {
+          pcs: it.pcs,
+          netWeight: it.netWeight,
+          grossWeight: it.grossWeight,
+          makingChargeType: it.makingChargeType,
+          makingChargeValue: it.makingChargeValue,
+          productWeight: prod.weight,
+        },
+        rate,
+      );
+
+      if (!computed.valid) {
+        pricingErrors.push(`Invalid net weight or pricing for product ${prod.name}`);
+      }
+
+      for (const [label, submitted, value] of [
+        ["metalValue", it.metalValue, computed.metalValue],
+        ["makingChargeAmount", it.makingChargeAmount, computed.makingChargeAmount],
+        ["taxableValue", it.taxableValue, computed.taxableValue],
+        ["gstAmount", it.gstAmount, computed.gstAmount],
+        ["lineTotal", it.lineTotal, computed.lineTotal],
+      ] as const) {
+        const err = assertSubmittedMoney(label, submitted, value);
+        if (err) pricingErrors.push(err);
+      }
+
+      computedLines.push(computed);
+    }
+
+    if (pricingErrors.length > 0) {
+      res.status(400).json({ error: pricingErrors[0] });
+      return;
+    }
+
+    const serverTotal = roundMoney(computedLines.reduce((a, c) => a + c.lineTotal, 0));
+    if (serverTotal <= 0) {
+      res.status(400).json({ error: "Total amount must be greater than zero" });
+      return;
+    }
+
+    const totalErr = assertSubmittedMoney("totalAmount", totalAmount, serverTotal);
+    if (totalErr) {
+      res.status(400).json({ error: totalErr });
+      return;
+    }
+
+    const serverGst = roundMoney(computedLines.reduce((a, c) => a + c.gstAmount, 0));
+    const gstErr = assertSubmittedMoney("gstAmount", gstAmount, serverGst);
+    if (gstErr) {
+      res.status(400).json({ error: gstErr });
+      return;
+    }
+
+    const rawAdvance = parseFloat(advancePaid);
+    if (advancePaid != null && advancePaid !== "" && !Number.isFinite(rawAdvance)) {
+      res.status(400).json({ error: "Invalid advance payment amount" });
+      return;
+    }
+    if (Number.isFinite(rawAdvance) && rawAdvance < 0) {
+      res.status(400).json({ error: "Advance payment cannot be negative" });
+      return;
+    }
+
+    let paymentState;
+    try {
+      paymentState = derivePaymentState(serverTotal, Number.isFinite(rawAdvance) ? rawAdvance : 0);
+    } catch (payErr) {
+      res.status(400).json({ error: payErr instanceof Error ? payErr.message : "Invalid payment amount" });
+      return;
+    }
+
+    const resolvedSoldBy = soldBy ? parseInt(soldBy) : (req.session.user?.id ?? null);
+    const aggMetalValue = roundMoney(computedLines.reduce((a, c) => a + c.metalValue, 0));
+    const aggMaking = roundMoney(computedLines.reduce((a, c) => a + c.makingChargeAmount, 0));
+
+    const sale = await db.transaction(async (tx) => {
+      const dup = await tx.execute(sql`
+        SELECT id FROM sales WHERE idempotency_key = ${idemKey} LIMIT 1
+      `);
+      if (dup.rows.length > 0) {
+        const saleId = (dup.rows[0] as { id: number }).id;
+        const [existing] = await tx.select().from(salesTable).where(eq(salesTable.id, saleId));
+        if (existing) return existing;
+      }
+
+      const [created] = await tx.insert(salesTable).values({
+        customerId,
+        productId: lineItems[0].productId,
+        saleDate,
+        totalAmount: String(serverTotal),
+        advancePaid: String(paymentState.advancePaid),
+        remainingAmount: String(paymentState.remainingAmount),
+        notes,
+        status: paymentState.status,
+        paymentMethod: paymentMethod || "cash",
+        metalRate: String(rate),
+        metalValue: String(aggMetalValue),
+        makingChargeAmount: String(aggMaking),
+        makingChargeType: makingChargeType || lineItems[0].makingChargeType || "fixed",
+        makingChargeValue: makingChargeValue != null
+          ? String(makingChargeValue)
+          : lineItems[0].makingChargeValue != null
+            ? String(lineItems[0].makingChargeValue)
+            : null,
+        gstAmount: String(serverGst),
+        soldBy: resolvedSoldBy,
+        billPhotoUrl: billPhotoUrl || null,
+        idempotencyKey: idemKey,
+      }).returning();
+
+      const itemDescParts: string[] = [];
+      let headerMetalType = "gold";
+      const stockLedgerByProduct = new Map<number, { before: number; after: number; delta: number }>();
+
+      const pcsNeeded = new Map<number, number>();
+      for (const it of lineItems) {
+        const pid = it.productId as number;
+        const pcs = Math.max(1, parseInt(it.pcs) || 1);
+        pcsNeeded.set(pid, (pcsNeeded.get(pid) ?? 0) + pcs);
+      }
+
+      for (const [pid, needed] of pcsNeeded) {
+        const locked = await tx.execute(
+          sql`SELECT id, name, quantity FROM products WHERE id = ${pid} FOR UPDATE`,
+        );
+        const row = locked.rows[0] as { id: number; name: string; quantity: number } | undefined;
+        if (!row) throw new DomainError("PRODUCT_NOT_FOUND", `Product ${pid} not found`);
+        if (row.quantity < needed) {
+          throw new DomainError(
+            "INSUFFICIENT_STOCK",
+            `Insufficient stock for ${row.name} (need ${needed}, have ${row.quantity})`,
+          );
+        }
+      }
+
+      for (const [idx, it] of lineItems.entries()) {
+        const locked = await tx.execute(
+          sql`SELECT id, name, quantity, weight, gross_weight, purity, metal_type FROM products WHERE id = ${it.productId} FOR UPDATE`,
+        );
+        const prodRow = locked.rows[0] as Record<string, unknown> | undefined;
+        if (!prodRow) {
+          throw new DomainError("PRODUCT_NOT_FOUND", `Product ${it.productId} not found`);
+        }
+        const prod = {
+          id: prodRow.id as number,
+          name: prodRow.name as string,
+          quantity: prodRow.quantity as number,
+          weight: prodRow.weight as string,
+          grossWeight: prodRow.gross_weight as string | null,
+          purity: prodRow.purity as string,
+          metalType: prodRow.metal_type as string,
+        };
+        const computed = computedLines[idx];
+        const metalType = it.metalType || (prod.metalType === "silver" ? "silver" : "gold");
+        if (idx === 0) headerMetalType = metalType === "silver" ? "silver" : "gold";
+
+        await tx.insert(saleItemsTable).values({
+          saleId: created.id,
+          productId: it.productId,
+          pcs: computed.pcs,
+          grossWeight: it.grossWeight != null ? String(it.grossWeight) : String(computed.grossWeight),
+          netWeight: it.netWeight != null ? String(it.netWeight) : String(computed.netWeight),
+          purity: it.purity ?? prod.purity ?? null,
+          metalType,
+          metalValue: String(computed.metalValue),
+          makingChargeType: it.makingChargeType || "fixed",
+          makingChargeValue: it.makingChargeValue != null ? String(it.makingChargeValue) : null,
+          makingChargeAmount: String(computed.makingChargeAmount),
+          taxableValue: String(computed.taxableValue),
+          gstAmount: String(computed.gstAmount),
+          lineTotal: String(computed.lineTotal),
+          description: it.description ?? prod.name ?? null,
+        });
+
+        const newQty = Math.max(0, prod.quantity - computed.pcs);
+        await tx.update(productsTable).set({
+          quantity: newQty,
+          status: newQty > 0 ? "in_stock" : "sold",
+        }).where(eq(productsTable.id, it.productId));
+        const pid = it.productId as number;
+        const ledgerEntry = stockLedgerByProduct.get(pid);
+        if (!ledgerEntry) {
+          stockLedgerByProduct.set(pid, { before: prod.quantity, after: newQty, delta: -computed.pcs });
+        } else {
+          ledgerEntry.after = newQty;
+          ledgerEntry.delta -= computed.pcs;
+        }
+        itemDescParts.push(`${prod.name} · ${prod.purity ?? ""} · ${prod.weight}g`);
+      }
+
+      const [cust] = await tx.select().from(customersTable).where(eq(customersTable.id, customerId));
+      const billNum = `SALE-${String(created.id).padStart(6, "0")}`;
+      const itemDesc = itemDescParts.length ? itemDescParts.join("  |  ") : "Jewelry Item";
+      const [histBill] = await tx.insert(historicalBillsTable).values({
         billNumber: billNum,
         customerName: cust?.name ?? "Unknown",
         customerMobile: cust?.mobile ?? null,
         billDate: saleDate || null,
         year: saleDate ? parseInt(saleDate.split("-")[0]) : new Date().getFullYear(),
         item: itemDesc,
-        weight: prod?.weight ? String(prod.weight) : null,
-        gstAmount: gstAmount ? String(gstAmount) : null,
-        finalAmount: String(total),
+        weight: (() => {
+          const w = computedLines.reduce((a, c) => a + c.netWeight * c.pcs, 0);
+          return w ? String(w) : null;
+        })(),
+        gstAmount: String(serverGst),
+        finalAmount: String(serverTotal),
         notes: notes || null,
         fileUrl: billPhotoUrl || null,
         fileType: billPhotoUrl ? "image" : null,
-        importSource: `sale:${sale.id}`,
+        importSource: `sale:${created.id}`,
         uploadedBy: resolvedSoldBy ?? undefined,
       }).returning();
       if (histBill) {
-        await db.execute(sql`UPDATE historical_bills SET bill_type = 'sales', metal_type = ${metalType} WHERE id = ${histBill.id}`);
+        await tx.execute(sql`UPDATE historical_bills SET bill_type = 'sales', metal_type = ${headerMetalType} WHERE id = ${histBill.id}`);
       }
-    }
+
+      if (paymentState.advancePaid > 0) {
+        await tx.insert(paymentsTable).values({
+          saleId: created.id,
+          amount: String(paymentState.advancePaid),
+          paymentDate: saleDate,
+          notes: "Payment at sale",
+        });
+      }
+
+      const sessionUser = req.session.user;
+      for (const [productId, mov] of stockLedgerByProduct) {
+        await insertStockMovement(tx, {
+          movementType: "sale",
+          entityType: "sale",
+          entityId: created.id,
+          productId,
+          quantityDelta: mov.delta,
+          quantityBefore: mov.before,
+          quantityAfter: mov.after,
+          reference: billNum,
+          userId: sessionUser?.id ?? resolvedSoldBy,
+          userName: sessionUser?.name ?? null,
+        });
+      }
+      await insertAuditLog(
+        tx,
+        sessionUser?.id ?? resolvedSoldBy,
+        sessionUser?.name ?? null,
+        "sale_created",
+        "sale",
+        created.id,
+        { billNumber: billNum, totalAmount: String(serverTotal), itemCount: lineItems.length },
+      );
+
+      return created;
+    });
 
     res.status(201).json(await enrichSale(sale));
   } catch (err) {
+    if (isIdempotencyUniqueViolation(err)) {
+      const idemKey = String(req.body?.idempotencyKey ?? "").trim();
+      if (idemKey) {
+        const existingSale = await findSaleByIdempotencyKey(idemKey);
+        if (existingSale) {
+          res.status(200).json(await enrichSale(existingSale));
+          return;
+        }
+      }
+    }
+    const resolved = resolveSaleCreateError(err);
+    if (resolved) {
+      res.status(resolved.status).json({ error: resolved.error });
+      return;
+    }
     logger.error({ err }, "Create sale error");
     res.status(500).json({ error: "Internal server error" });
   }
@@ -162,6 +469,14 @@ router.get("/sales/:id", requireAuth, async (req, res) => {
     const id = parseInt(req.params.id as string);
     const [sale] = await db.select().from(salesTable).where(eq(salesTable.id, id));
     if (!sale) { res.status(404).json({ error: "Not found" }); return; }
+    const sessionUser = req.session.user!;
+    if (sessionUser.role === "customer") {
+      const owns = await customerOwnsRecord(sessionUser, sale.customerId);
+      if (!owns) { res.status(403).json({ error: "Forbidden" }); return; }
+    } else if (sessionUser.role !== "owner" && sessionUser.role !== "manager" && sessionUser.role !== "worker") {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
     res.json(await enrichSale(sale));
   } catch (err) {
     logger.error({ err }, "Get sale error");
@@ -169,23 +484,24 @@ router.get("/sales/:id", requireAuth, async (req, res) => {
   }
 });
 
-router.patch("/sales/:id", requireAuth, async (req, res) => {
+router.patch("/sales/:id", requireStaff, async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
-    const { advancePaid, notes, status } = req.body;
-    const updateData: Record<string, any> = {};
-    if (notes !== undefined) updateData.notes = notes;
-    if (status !== undefined) updateData.status = status;
-    if (advancePaid !== undefined) {
-      updateData.advancePaid = String(advancePaid);
-      const [existing] = await db.select().from(salesTable).where(eq(salesTable.id, id));
-      if (existing) {
-        const remaining = parseFloat(existing.totalAmount) - parseFloat(String(advancePaid));
-        updateData.remainingAmount = String(Math.max(0, remaining));
-        updateData.status = remaining <= 0 ? "completed" : advancePaid > 0 ? "partial" : "pending";
-      }
+    const blocked = FINANCIAL_PATCH_FIELDS.filter((field) => req.body[field] !== undefined);
+    if (blocked.length > 0) {
+      res.status(400).json({
+        error: `Cannot update financial fields via PATCH (${blocked.join(", ")}). Use the payment endpoint for payments.`,
+      });
+      return;
     }
-    const [sale] = await db.update(salesTable).set(updateData).where(eq(salesTable.id, id)).returning();
+
+    const { notes } = req.body;
+    if (notes === undefined) {
+      res.status(400).json({ error: "No updatable fields provided" });
+      return;
+    }
+
+    const [sale] = await db.update(salesTable).set({ notes }).where(eq(salesTable.id, id)).returning();
     if (!sale) { res.status(404).json({ error: "Not found" }); return; }
     res.json(await enrichSale(sale));
   } catch (err) {
@@ -197,6 +513,16 @@ router.patch("/sales/:id", requireAuth, async (req, res) => {
 router.get("/sales/:id/payments", requireAuth, async (req, res) => {
   try {
     const saleId = parseInt(req.params.id as string);
+    const [sale] = await db.select().from(salesTable).where(eq(salesTable.id, saleId));
+    if (!sale) { res.status(404).json({ error: "Not found" }); return; }
+    const sessionUser = req.session.user!;
+    if (sessionUser.role === "customer") {
+      const owns = await customerOwnsRecord(sessionUser, sale.customerId);
+      if (!owns) { res.status(403).json({ error: "Forbidden" }); return; }
+    } else if (!["owner", "manager", "worker"].includes(sessionUser.role)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
     const payments = await db.select().from(paymentsTable).where(eq(paymentsTable.saleId, saleId)).orderBy(desc(paymentsTable.createdAt));
     res.json(payments);
   } catch (err) {
@@ -205,25 +531,200 @@ router.get("/sales/:id/payments", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/sales/:id/payments", requireAuth, async (req, res) => {
+router.post("/sales/:id/payments", requireStaff, async (req, res) => {
   try {
     const saleId = parseInt(req.params.id as string);
     const { amount, paymentDate, notes } = req.body;
-    const [payment] = await db.insert(paymentsTable).values({ saleId, amount: String(amount), paymentDate, notes }).returning();
 
-    const [sale] = await db.select().from(salesTable).where(eq(salesTable.id, saleId));
-    if (sale) {
-      const newAdvance = parseFloat(sale.advancePaid) + parseFloat(String(amount));
-      const remaining = parseFloat(sale.totalAmount) - newAdvance;
-      await db.update(salesTable).set({
-        advancePaid: String(newAdvance),
-        remainingAmount: String(Math.max(0, remaining)),
-        status: remaining <= 0 ? "completed" : "partial",
-      }).where(eq(salesTable.id, saleId));
+    const payAmount = parseFloat(String(amount));
+    if (!Number.isFinite(payAmount) || payAmount <= 0) {
+      res.status(400).json({ error: "Payment amount must be greater than zero" });
+      return;
     }
+    if (!paymentDate) {
+      res.status(400).json({ error: "Payment date is required" });
+      return;
+    }
+
+    const roundedAmount = roundMoney(payAmount);
+
+    const payment = await db.transaction(async (tx) => {
+      const locked = await tx.execute(
+        sql`SELECT id, total_amount, advance_paid, status, voided_at FROM sales WHERE id = ${saleId} FOR UPDATE`,
+      );
+      const saleRow = locked.rows[0] as {
+        id: number;
+        total_amount: string;
+        advance_paid: string;
+        status: string;
+        voided_at: string | null;
+      } | undefined;
+      if (!saleRow) {
+        throw new DomainError("NOT_FOUND");
+      }
+      if (isSaleVoided(saleRow)) {
+        throw new DomainError("VOIDED");
+      }
+
+      const total = parseFloat(String(saleRow.total_amount));
+      const currentAdvance = parseFloat(String(saleRow.advance_paid));
+      const remaining = roundMoney(Math.max(0, total - currentAdvance));
+
+      if (roundedAmount > remaining) {
+        throw new DomainError("OVERPAYMENT");
+      }
+
+      const [createdPayment] = await tx.insert(paymentsTable).values({
+        saleId,
+        amount: String(roundedAmount),
+        paymentDate,
+        notes: notes || null,
+      }).returning();
+
+      const paymentState = derivePaymentState(total, currentAdvance + roundedAmount);
+      await tx.update(salesTable).set({
+        advancePaid: String(paymentState.advancePaid),
+        remainingAmount: String(paymentState.remainingAmount),
+        status: paymentState.status,
+      }).where(eq(salesTable.id, saleId));
+
+      return createdPayment;
+    });
+
     res.status(201).json(payment);
   } catch (err) {
+    const resolved = resolveSalePaymentError(err);
+    if (resolved) {
+      res.status(resolved.status).json({ error: resolved.error });
+      return;
+    }
     logger.error({ err }, "Add payment error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/sales/:id/void", requireManagement, async (req, res) => {
+  try {
+    const saleId = parseInt(req.params.id as string, 10);
+    if (!Number.isFinite(saleId) || saleId <= 0) {
+      res.status(400).json({ error: "Invalid sale ID" });
+      return;
+    }
+
+    const reason = String(req.body?.reason ?? "").trim();
+    if (!reason) {
+      res.status(400).json({ error: "Void reason is required" });
+      return;
+    }
+
+    const sessionUser = req.session.user!;
+
+    await db.transaction(async (tx) => {
+      const locked = await tx.execute(
+        sql`SELECT id, product_id, status, voided_at, total_amount, advance_paid, remaining_amount FROM sales WHERE id = ${saleId} FOR UPDATE`,
+      );
+      const saleRow = locked.rows[0] as {
+        id: number;
+        product_id: number;
+        status: string;
+        voided_at: string | null;
+        total_amount: string;
+        advance_paid: string;
+        remaining_amount: string;
+      } | undefined;
+      if (!saleRow) {
+        throw new DomainError("NOT_FOUND");
+      }
+      if (isSaleVoided(saleRow)) {
+        throw new DomainError("ALREADY_VOIDED");
+      }
+
+      const associatedExchange = await tx.execute(sql`
+        SELECT id, status FROM exchanges
+        WHERE original_sale_id = ${saleId}
+        LIMIT 1
+      `);
+      if (associatedExchange.rows[0]) {
+        throw new DomainError("EXCHANGE_EXISTS");
+      }
+
+      const itemRows = await tx.select().from(saleItemsTable).where(eq(saleItemsTable.saleId, saleId));
+      const restoreMap = aggregateSaleItemQuantities(itemRows, saleRow.product_id);
+      const restoredProducts: Array<{ productId: number; productName: string; restoredQty: number; newQty: number }> = [];
+
+      for (const [productId, restoreQty] of restoreMap) {
+        const prodLocked = await tx.execute(
+          sql`SELECT id, name, quantity FROM products WHERE id = ${productId} FOR UPDATE`,
+        );
+        const prod = prodLocked.rows[0] as { id: number; name: string; quantity: number } | undefined;
+        if (!prod) {
+          throw new DomainError("PRODUCT_NOT_FOUND", `Product ${productId} not found`);
+        }
+        const newQty = prod.quantity + restoreQty;
+        await tx.update(productsTable).set({
+          quantity: newQty,
+          status: statusFromQuantity(newQty),
+        }).where(eq(productsTable.id, productId));
+        await insertStockMovement(tx, {
+          movementType: "sale_void",
+          entityType: "sale",
+          entityId: saleId,
+          productId,
+          quantityDelta: restoreQty,
+          quantityBefore: prod.quantity,
+          quantityAfter: newQty,
+          reference: `SALE-${String(saleId).padStart(6, "0")}`,
+          userId: sessionUser.id,
+          userName: sessionUser.name ?? null,
+          reason,
+        });
+        restoredProducts.push({
+          productId,
+          productName: prod.name,
+          restoredQty: restoreQty,
+          newQty,
+        });
+      }
+
+      await tx.update(salesTable).set({
+        status: "voided",
+        voidedAt: new Date(),
+        voidedBy: sessionUser.id,
+        voidReason: reason,
+      }).where(eq(salesTable.id, saleId));
+
+      const billNumber = `SALE-${String(saleId).padStart(6, "0")}`;
+      await insertAuditLog(
+        tx,
+        sessionUser.id,
+        sessionUser.name ?? null,
+        "sale_voided",
+        "sale",
+        saleId,
+        {
+          billNumber,
+          reason,
+          restoredProducts,
+          totalAmount: saleRow.total_amount,
+          advancePaid: saleRow.advance_paid,
+          remainingAmount: saleRow.remaining_amount,
+        },
+      );
+    });
+
+    const [updated] = await db.select().from(salesTable).where(eq(salesTable.id, saleId));
+    if (!updated) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.json(await enrichSale(updated));
+  } catch (err) {
+    const resolved = resolveSaleVoidError(err);
+    if (resolved) {
+      res.status(resolved.status).json({ error: resolved.error });
+      return;
+    }
+    logger.error({ err }, "Void sale error");
     res.status(500).json({ error: "Internal server error" });
   }
 });

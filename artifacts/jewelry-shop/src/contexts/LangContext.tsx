@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from "react";
-import { type Language, type translations, t as translate } from "@/lib/i18n";
+import { type Language, type translations, resolveLanguage, t as translate } from "@/lib/i18n";
 
 interface LangContextValue {
   lang: Language;
@@ -14,9 +14,7 @@ const LangContext = createContext<LangContextValue>({
 });
 
 export function LangProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Language>(() => {
-    return (localStorage.getItem("lang") as Language) ?? "en";
-  });
+  const [lang, setLangState] = useState<Language>(() => resolveLanguage(localStorage.getItem("lang")));
 
   const setLang = (l: Language) => {
     setLangState(l);

@@ -10,9 +10,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LangContext";
 
 function WelcomeSplash({ onDone }: { onDone: () => void }) {
+  const { t } = useLang();
+
   useEffect(() => {
-    const t = setTimeout(onDone, 2000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(onDone, 2000);
+    return () => clearTimeout(timer);
   }, [onDone]);
 
   return (
@@ -37,7 +39,7 @@ function WelcomeSplash({ onDone }: { onDone: () => void }) {
         transition={{ delay: 0.4, duration: 0.5 }}
         className="flex flex-col items-center gap-1"
       >
-        <h1 className="text-2xl font-bold text-foreground text-center">Welcome</h1>
+        <h1 className="text-2xl font-bold text-foreground text-center">{t("welcomeTitle")}</h1>
         <h2 className="text-xl font-bold text-primary text-center">MAVJIBHAI LAXMANBHAI JEWELLERS</h2>
       </motion.div>
       <motion.div

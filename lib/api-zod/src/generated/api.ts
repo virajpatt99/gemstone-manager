@@ -305,6 +305,26 @@ export const GetCustomerSalesResponseItem = zod.object({
   "remainingAmount": zod.number(),
   "notes": zod.string().nullish(),
   "status": zod.enum(['pending', 'partial', 'completed']).optional(),
+  "items": zod.array(zod.object({
+  "id": zod.number().optional(),
+  "saleId": zod.number().optional(),
+  "productId": zod.number(),
+  "productName": zod.string().nullish(),
+  "productCategory": zod.string().nullish(),
+  "pcs": zod.number().optional(),
+  "grossWeight": zod.string().nullish(),
+  "netWeight": zod.string().nullish(),
+  "purity": zod.string().nullish(),
+  "metalType": zod.string().nullish(),
+  "metalValue": zod.string().nullish(),
+  "makingChargeType": zod.string().nullish(),
+  "makingChargeValue": zod.string().nullish(),
+  "makingChargeAmount": zod.string().nullish(),
+  "taxableValue": zod.string().nullish(),
+  "gstAmount": zod.string().nullish(),
+  "lineTotal": zod.string().nullish(),
+  "description": zod.string().nullish()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
 export const GetCustomerSalesResponse = zod.array(GetCustomerSalesResponseItem)
@@ -331,6 +351,26 @@ export const ListSalesResponseItem = zod.object({
   "remainingAmount": zod.number(),
   "notes": zod.string().nullish(),
   "status": zod.enum(['pending', 'partial', 'completed']).optional(),
+  "items": zod.array(zod.object({
+  "id": zod.number().optional(),
+  "saleId": zod.number().optional(),
+  "productId": zod.number(),
+  "productName": zod.string().nullish(),
+  "productCategory": zod.string().nullish(),
+  "pcs": zod.number().optional(),
+  "grossWeight": zod.string().nullish(),
+  "netWeight": zod.string().nullish(),
+  "purity": zod.string().nullish(),
+  "metalType": zod.string().nullish(),
+  "metalValue": zod.string().nullish(),
+  "makingChargeType": zod.string().nullish(),
+  "makingChargeValue": zod.string().nullish(),
+  "makingChargeAmount": zod.string().nullish(),
+  "taxableValue": zod.string().nullish(),
+  "gstAmount": zod.string().nullish(),
+  "lineTotal": zod.string().nullish(),
+  "description": zod.string().nullish()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
 export const ListSalesResponse = zod.array(ListSalesResponseItem)
@@ -341,11 +381,31 @@ export const ListSalesResponse = zod.array(ListSalesResponseItem)
  */
 export const CreateSaleBody = zod.object({
   "customerId": zod.number(),
-  "productId": zod.number(),
+  "productId": zod.number().optional(),
   "saleDate": zod.coerce.date(),
   "totalAmount": zod.number(),
   "advancePaid": zod.number(),
-  "notes": zod.string().optional()
+  "notes": zod.string().optional(),
+  "items": zod.array(zod.object({
+  "id": zod.number().optional(),
+  "saleId": zod.number().optional(),
+  "productId": zod.number(),
+  "productName": zod.string().nullish(),
+  "productCategory": zod.string().nullish(),
+  "pcs": zod.number().optional(),
+  "grossWeight": zod.string().nullish(),
+  "netWeight": zod.string().nullish(),
+  "purity": zod.string().nullish(),
+  "metalType": zod.string().nullish(),
+  "metalValue": zod.string().nullish(),
+  "makingChargeType": zod.string().nullish(),
+  "makingChargeValue": zod.string().nullish(),
+  "makingChargeAmount": zod.string().nullish(),
+  "taxableValue": zod.string().nullish(),
+  "gstAmount": zod.string().nullish(),
+  "lineTotal": zod.string().nullish(),
+  "description": zod.string().nullish()
+})).optional()
 })
 
 
@@ -370,6 +430,26 @@ export const GetSaleResponse = zod.object({
   "remainingAmount": zod.number(),
   "notes": zod.string().nullish(),
   "status": zod.enum(['pending', 'partial', 'completed']).optional(),
+  "items": zod.array(zod.object({
+  "id": zod.number().optional(),
+  "saleId": zod.number().optional(),
+  "productId": zod.number(),
+  "productName": zod.string().nullish(),
+  "productCategory": zod.string().nullish(),
+  "pcs": zod.number().optional(),
+  "grossWeight": zod.string().nullish(),
+  "netWeight": zod.string().nullish(),
+  "purity": zod.string().nullish(),
+  "metalType": zod.string().nullish(),
+  "metalValue": zod.string().nullish(),
+  "makingChargeType": zod.string().nullish(),
+  "makingChargeValue": zod.string().nullish(),
+  "makingChargeAmount": zod.string().nullish(),
+  "taxableValue": zod.string().nullish(),
+  "gstAmount": zod.string().nullish(),
+  "lineTotal": zod.string().nullish(),
+  "description": zod.string().nullish()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
 
@@ -401,6 +481,26 @@ export const UpdateSaleResponse = zod.object({
   "remainingAmount": zod.number(),
   "notes": zod.string().nullish(),
   "status": zod.enum(['pending', 'partial', 'completed']).optional(),
+  "items": zod.array(zod.object({
+  "id": zod.number().optional(),
+  "saleId": zod.number().optional(),
+  "productId": zod.number(),
+  "productName": zod.string().nullish(),
+  "productCategory": zod.string().nullish(),
+  "pcs": zod.number().optional(),
+  "grossWeight": zod.string().nullish(),
+  "netWeight": zod.string().nullish(),
+  "purity": zod.string().nullish(),
+  "metalType": zod.string().nullish(),
+  "metalValue": zod.string().nullish(),
+  "makingChargeType": zod.string().nullish(),
+  "makingChargeValue": zod.string().nullish(),
+  "makingChargeAmount": zod.string().nullish(),
+  "taxableValue": zod.string().nullish(),
+  "gstAmount": zod.string().nullish(),
+  "lineTotal": zod.string().nullish(),
+  "description": zod.string().nullish()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
 
@@ -532,6 +632,26 @@ export const GetRecentSalesResponseItem = zod.object({
   "remainingAmount": zod.number(),
   "notes": zod.string().nullish(),
   "status": zod.enum(['pending', 'partial', 'completed']).optional(),
+  "items": zod.array(zod.object({
+  "id": zod.number().optional(),
+  "saleId": zod.number().optional(),
+  "productId": zod.number(),
+  "productName": zod.string().nullish(),
+  "productCategory": zod.string().nullish(),
+  "pcs": zod.number().optional(),
+  "grossWeight": zod.string().nullish(),
+  "netWeight": zod.string().nullish(),
+  "purity": zod.string().nullish(),
+  "metalType": zod.string().nullish(),
+  "metalValue": zod.string().nullish(),
+  "makingChargeType": zod.string().nullish(),
+  "makingChargeValue": zod.string().nullish(),
+  "makingChargeAmount": zod.string().nullish(),
+  "taxableValue": zod.string().nullish(),
+  "gstAmount": zod.string().nullish(),
+  "lineTotal": zod.string().nullish(),
+  "description": zod.string().nullish()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
 export const GetRecentSalesResponse = zod.array(GetRecentSalesResponseItem)
@@ -554,6 +674,26 @@ export const GetPendingPaymentsResponseItem = zod.object({
   "remainingAmount": zod.number(),
   "notes": zod.string().nullish(),
   "status": zod.enum(['pending', 'partial', 'completed']).optional(),
+  "items": zod.array(zod.object({
+  "id": zod.number().optional(),
+  "saleId": zod.number().optional(),
+  "productId": zod.number(),
+  "productName": zod.string().nullish(),
+  "productCategory": zod.string().nullish(),
+  "pcs": zod.number().optional(),
+  "grossWeight": zod.string().nullish(),
+  "netWeight": zod.string().nullish(),
+  "purity": zod.string().nullish(),
+  "metalType": zod.string().nullish(),
+  "metalValue": zod.string().nullish(),
+  "makingChargeType": zod.string().nullish(),
+  "makingChargeValue": zod.string().nullish(),
+  "makingChargeAmount": zod.string().nullish(),
+  "taxableValue": zod.string().nullish(),
+  "gstAmount": zod.string().nullish(),
+  "lineTotal": zod.string().nullish(),
+  "description": zod.string().nullish()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
 export const GetPendingPaymentsResponse = zod.array(GetPendingPaymentsResponseItem)

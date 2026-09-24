@@ -1,39 +1,83 @@
 import { Router } from "express";
 import multer from "multer";
-import path from "path";
-import fs from "fs";
-import { requireAuth } from "../middlewares/auth";
+import { requireStaff } from "../middlewares/auth";
+import { logger } from "../lib/logger";
+import { resolveUploadClientError } from "../lib/safeErrors";
+import {
+  assertStorageAvailableForUpload,
+  getBucketSpec,
+  isProductionEnvironment,
+  isSupabaseStorageConfigured,
+  uploadToStorage,
+} from "../lib/storageService";
 
 const router = Router();
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    const dir = path.join(process.cwd(), "uploads", "products");
-    fs.mkdirSync(dir, { recursive: true });
-    cb(null, dir);
-  },
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname) || ".jpg";
-    cb(null, `${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
-  },
+const memoryUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 },
 });
 
-const upload = multer({
-  storage,
-  limits: { fileSize: 15 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    if (file.mimetype.startsWith("image/")) cb(null, true);
-    else cb(new Error("Only image files allowed"));
-  },
-});
+router.post("/upload/image", requireStaff, memoryUpload.single("file"), async (req, res) => {
+  try {
+    if (!req.file) {
+      res.status(400).json({ error: "No file uploaded" });
+      return;
+    }
 
-router.post("/upload/image", requireAuth, upload.single("file"), (req: any, res: any) => {
-  if (!req.file) {
-    res.status(400).json({ error: "No file uploaded" });
-    return;
+    assertStorageAvailableForUpload();
+    const spec = getBucketSpec("products");
+    if (req.file.size > spec.maxBytes) {
+      res.status(400).json({ error: `File exceeds maximum size of ${Math.round(spec.maxBytes / 1024 / 1024)} MB` });
+      return;
+    }
+
+    const result = await uploadToStorage(
+      "products",
+      req.file.buffer,
+      req.file.originalname,
+      req.file.mimetype,
+      "products",
+    );
+    res.json({ url: result.accessUrl });
+  } catch (err) {
+    logger.error({ err }, "Product image upload error");
+    const { status, error } = resolveUploadClientError(err, {
+      storageUnconfiguredStatus: isProductionEnvironment() && !isSupabaseStorageConfigured() ? 503 : 400,
+    });
+    res.status(status).json({ error });
   }
-  const url = `/api/uploads/products/${req.file.filename}`;
-  res.json({ url });
+});
+
+router.post("/upload/purchase-document", requireStaff, memoryUpload.single("file"), async (req, res) => {
+  try {
+    if (!req.file) {
+      res.status(400).json({ error: "No file uploaded" });
+      return;
+    }
+
+    assertStorageAvailableForUpload();
+    const spec = getBucketSpec("purchases");
+    if (req.file.size > spec.maxBytes) {
+      res.status(400).json({ error: `File exceeds maximum size of ${Math.round(spec.maxBytes / 1024 / 1024)} MB` });
+      return;
+    }
+
+    const result = await uploadToStorage(
+      "purchases",
+      req.file.buffer,
+      req.file.originalname,
+      req.file.mimetype,
+      "purchases",
+    );
+    res.json({ url: result.accessUrl });
+  } catch (err) {
+    logger.error({ err }, "Purchase document upload error");
+    const { status, error } = resolveUploadClientError(err, {
+      storageUnconfiguredStatus: isProductionEnvironment() && !isSupabaseStorageConfigured() ? 503 : 400,
+    });
+    res.status(status).json({ error });
+  }
 });
 
 export default router;

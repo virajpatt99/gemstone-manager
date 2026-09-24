@@ -3,11 +3,25 @@ import bcrypt from "bcryptjs";
 import path from "path";
 import fs from "fs";
 import multer from "multer";
-import { db, usersTable } from "@workspace/db";
+import { db, usersTable, customersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { requireRole } from "../middlewares/auth";
 import { logger } from "../lib/logger";
+import { invalidateUserSessions, shouldInvalidateSessionsForUserUpdate } from "../lib/sessionAuth";
+import { linkCustomerToUser } from "../lib/customerAccess";
+import { resolveUploadClientError } from "../lib/safeErrors";
+import { checkOwnerPinResetAllowed, recordOwnerPinResetAttempt } from "../lib/loginRateLimit";
+import {
+  assertStorageAvailableForUpload,
+  deleteFromStorage,
+  downloadFromStorage,
+  getBucketSpec,
+  isProductionEnvironment,
+  isSupabaseStorageConfigured,
+  uploadToStorage,
+} from "../lib/storageService";
+import { formatSupabaseStorageRef, isLegacyLocalUploadUrl, parseSupabaseStorageRef, STORAGE_BUCKETS } from "../lib/storageRefs";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
@@ -27,14 +41,51 @@ router.get("/users", requireRole("owner"), async (_req, res) => {
 
 router.post("/users", requireRole("owner"), async (req, res) => {
   try {
-    const { name, mobile, pin, role, email, address, notes, joining_date } = req.body;
+    const { name, mobile, pin, role, email, address, notes, joining_date, customerId } = req.body;
+    const assignedRole = role ?? "worker";
+    if (!["worker", "manager", "customer"].includes(assignedRole)) {
+      res.status(400).json({ error: "Only worker, manager, or customer accounts can be created here" });
+      return;
+    }
+
+    const parsedCustomerId = customerId != null ? parseInt(String(customerId), 10) : null;
+    if (assignedRole === "customer") {
+      if (!parsedCustomerId || Number.isNaN(parsedCustomerId)) {
+        res.status(400).json({ error: "customerId is required when creating a customer login account" });
+        return;
+      }
+      const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, parsedCustomerId));
+      if (!customer) {
+        res.status(404).json({ error: "Customer record not found" });
+        return;
+      }
+      if (customer.userId != null) {
+        res.status(409).json({ error: "Customer record already has a linked login account" });
+        return;
+      }
+    } else if (parsedCustomerId != null) {
+      res.status(400).json({ error: "customerId can only be used when role is customer" });
+      return;
+    }
+
     const pinHash = await bcrypt.hash(pin, 10);
     const result = await db.execute(sql`
       INSERT INTO users (name, mobile, pin_hash, role, email, address, notes, joining_date)
-      VALUES (${name}, ${mobile}, ${pinHash}, ${role ?? "worker"}, ${email ?? null}, ${address ?? null}, ${notes ?? null}, ${joining_date ?? null})
+      VALUES (${name}, ${mobile}, ${pinHash}, ${assignedRole}, ${email ?? null}, ${address ?? null}, ${notes ?? null}, ${joining_date ?? null})
       RETURNING id, name, mobile, role, email, status
     `);
-    res.status(201).json(result.rows[0]);
+    const created = result.rows[0] as { id: number; name: string; mobile: string; role: string; email: string | null; status: string };
+
+    if (assignedRole === "customer" && parsedCustomerId) {
+      const linked = await linkCustomerToUser(parsedCustomerId, created.id);
+      if (!linked) {
+        await db.delete(usersTable).where(eq(usersTable.id, created.id));
+        res.status(409).json({ error: "Failed to link customer record (may already be linked)" });
+        return;
+      }
+    }
+
+    res.status(201).json({ ...created, customerId: assignedRole === "customer" ? parsedCustomerId : undefined });
   } catch (err) {
     logger.error({ err }, "Create user error");
     res.status(500).json({ error: "Internal server error" });
@@ -45,25 +96,82 @@ router.patch("/users/:id", requireRole("owner"), async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
     const { name, mobile, pin, role, email, address, notes, joining_date, status } = req.body;
-    const setParts: string[] = [];
-    const vals: any[] = [];
-    let idx = 1;
-    if (name !== undefined)         { setParts.push(`name = $${idx++}`); vals.push(name); }
-    if (mobile !== undefined)       { setParts.push(`mobile = $${idx++}`); vals.push(mobile); }
-    if (email !== undefined)        { setParts.push(`email = $${idx++}`); vals.push(email || null); }
-    if (address !== undefined)      { setParts.push(`address = $${idx++}`); vals.push(address || null); }
-    if (notes !== undefined)        { setParts.push(`notes = $${idx++}`); vals.push(notes || null); }
-    if (joining_date !== undefined) { setParts.push(`joining_date = $${idx++}`); vals.push(joining_date || null); }
-    if (status !== undefined)       { setParts.push(`status = $${idx++}`); vals.push(status); }
-    if (role !== undefined)         { setParts.push(`role = $${idx++}`); vals.push(role); }
-    if (pin)                        { setParts.push(`pin_hash = $${idx++}`); vals.push(await bcrypt.hash(pin, 10)); }
-    if (!setParts.length) { res.status(400).json({ error: "Nothing to update" }); return; }
-    vals.push(id);
-    const result = await db.execute(
-      sql.raw(`UPDATE users SET ${setParts.join(", ")}, updated_at = NOW() WHERE id = $${idx} RETURNING id, name, mobile, role, email, address, notes, joining_date, status`, vals)
-    );
-    if (!result.rows[0]) { res.status(404).json({ error: "Not found" }); return; }
-    res.json(result.rows[0]);
+    const updates: Partial<typeof usersTable.$inferInsert> = {};
+    if (name !== undefined) updates.name = name;
+    if (mobile !== undefined) updates.mobile = mobile;
+    if (email !== undefined) updates.email = email || null;
+    if (address !== undefined) updates.address = address || null;
+    if (notes !== undefined) updates.notes = notes || null;
+    if (joining_date !== undefined) updates.joiningDate = joining_date || null;
+    if (status !== undefined) updates.status = status;
+    const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
+    if (!target) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (target.role === "owner" && role !== undefined && role !== "owner") {
+      res.status(400).json({ error: "Cannot change the owner role" });
+      return;
+    }
+    if (role !== undefined) {
+      if (role === "owner") {
+        res.status(400).json({ error: "Cannot assign owner role" });
+        return;
+      }
+      if (!["worker", "manager", "customer"].includes(role)) {
+        res.status(400).json({ error: "Invalid role" });
+        return;
+      }
+      updates.role = role;
+    }
+    if (pin) {
+      const ownerId = req.session.user!.id;
+      const resetRate = checkOwnerPinResetAllowed(ownerId);
+      if (!resetRate.allowed) {
+        res.status(429).json({
+          error: "Too many attempts. Try again later.",
+          retryAfterSec: resetRate.retryAfterSec,
+        });
+        return;
+      }
+      recordOwnerPinResetAttempt(ownerId);
+      updates.pinHash = await bcrypt.hash(pin, 10);
+    }
+    if (Object.keys(updates).length === 0) {
+      res.status(400).json({ error: "Nothing to update" });
+      return;
+    }
+
+    const mustInvalidate = shouldInvalidateSessionsForUserUpdate(target, updates);
+
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(usersTable)
+        .set(updates)
+        .where(eq(usersTable.id, id))
+        .returning();
+      if (!row) return null;
+      if (mustInvalidate) {
+        await invalidateUserSessions(tx, id);
+      }
+      return row;
+    });
+
+    if (!updated) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.json({
+      id: updated.id,
+      name: updated.name,
+      mobile: updated.mobile,
+      role: updated.role,
+      email: updated.email,
+      address: updated.address,
+      notes: updated.notes,
+      joining_date: updated.joiningDate,
+      status: updated.status,
+    });
   } catch (err) {
     logger.error({ err }, "Update user error");
     res.status(500).json({ error: "Internal server error" });
@@ -73,7 +181,13 @@ router.patch("/users/:id", requireRole("owner"), async (req, res) => {
 router.delete("/users/:id", requireRole("owner"), async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
-    await db.delete(usersTable).where(eq(usersTable.id, id));
+    const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
+    if (!target) { res.status(404).json({ error: "Not found" }); return; }
+    if (target.role === "owner") { res.status(400).json({ error: "Cannot delete the owner account" }); return; }
+    await db.transaction(async (tx) => {
+      await invalidateUserSessions(tx, id);
+      await tx.delete(usersTable).where(eq(usersTable.id, id));
+    });
     res.json({ success: true });
   } catch (err) {
     logger.error({ err }, "Delete user error");
@@ -83,12 +197,17 @@ router.delete("/users/:id", requireRole("owner"), async (req, res) => {
 
 router.get("/users/:id/documents", requireRole("owner"), async (req, res) => {
   try {
-    const userId = parseInt(req.params.id);
+    const userId = parseInt(req.params.id as string);
     const result = await db.execute(sql`
       SELECT id, user_id, doc_type, doc_name, storage_path, uploaded_at
       FROM staff_documents WHERE user_id = ${userId} ORDER BY uploaded_at DESC
     `);
-    res.json(result.rows);
+    res.json(
+      (result.rows as Array<Record<string, unknown>>).map((row) => ({
+        ...row,
+        fileUrl: `/api/users/${userId}/documents/${row.id}/file`,
+      })),
+    );
   } catch (err) {
     logger.error({ err }, "List staff docs error");
     res.status(500).json({ error: "Internal server error" });
@@ -97,38 +216,95 @@ router.get("/users/:id/documents", requireRole("owner"), async (req, res) => {
 
 router.post("/users/:id/documents", requireRole("owner"), upload.single("file"), async (req, res) => {
   try {
-    const userId = parseInt(req.params.id);
+    const userId = parseInt(req.params.id as string);
     if (!req.file) { res.status(400).json({ error: "No file uploaded" }); return; }
+
+    assertStorageAvailableForUpload();
+    const spec = getBucketSpec("staffDocuments");
+    if (req.file.size > spec.maxBytes) {
+      res.status(400).json({ error: `File exceeds maximum size of ${Math.round(spec.maxBytes / 1024 / 1024)} MB` });
+      return;
+    }
+
+    const uploaded = await uploadToStorage(
+      "staffDocuments",
+      req.file.buffer,
+      req.file.originalname,
+      req.file.mimetype,
+      `staff/${userId}`,
+    );
     const docType = req.body.doc_type || "other";
-    const ext = path.extname(req.file.originalname) || ".bin";
-    const filename = `staff_${userId}_${Date.now()}${ext}`;
-    const uploadsDir = path.join(process.cwd(), "uploads", "staff-docs");
-    fs.mkdirSync(uploadsDir, { recursive: true });
-    fs.writeFileSync(path.join(uploadsDir, filename), req.file.buffer);
-    const storagePath = `/api/uploads/staff-docs/${filename}`;
+    const storagePath = formatSupabaseStorageRef(uploaded.bucket, uploaded.objectPath);
     const result = await db.execute(sql`
       INSERT INTO staff_documents (user_id, doc_type, doc_name, storage_path)
       VALUES (${userId}, ${docType}, ${req.file.originalname}, ${storagePath})
       RETURNING id, doc_type, doc_name, storage_path, uploaded_at
     `);
-    res.json(result.rows[0]);
+    const row = result.rows[0] as Record<string, unknown>;
+    res.json({ ...row, fileUrl: `/api/users/${userId}/documents/${row.id}/file` });
   } catch (err) {
     logger.error({ err }, "Upload staff doc error");
-    res.status(500).json({ error: "Internal server error" });
+    const { status, error } = resolveUploadClientError(err, {
+      storageUnconfiguredStatus: isProductionEnvironment() && !isSupabaseStorageConfigured() ? 503 : 400,
+    });
+    res.status(status).json({ error });
+  }
+});
+
+router.get("/users/:id/documents/:docId/file", requireRole("owner"), async (req, res) => {
+  try {
+    const userId = parseInt(req.params.id as string, 10);
+    const docId = parseInt(req.params.docId as string, 10);
+    const result = await db.execute(sql`
+      SELECT storage_path FROM staff_documents WHERE id = ${docId} AND user_id = ${userId} LIMIT 1
+    `);
+    const row = result.rows[0] as { storage_path?: string } | undefined;
+    if (!row?.storage_path) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    if (isLegacyLocalUploadUrl(row.storage_path)) {
+      const filename = row.storage_path.split("/").pop();
+      const filePath = path.join(process.cwd(), "uploads", "staff-docs", filename ?? "");
+      if (!fs.existsSync(filePath)) {
+        res.status(404).json({ error: "Not found" });
+        return;
+      }
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      res.sendFile(filePath);
+      return;
+    }
+
+    const ref = parseSupabaseStorageRef(row.storage_path);
+    if (!ref || ref.bucket !== STORAGE_BUCKETS.staffDocuments) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const file = await downloadFromStorage(ref.bucket, ref.objectPath);
+    res.setHeader("Content-Type", file.contentType);
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.send(file.buffer);
+  } catch (err) {
+    logger.error({ err }, "Download staff doc error");
+    res.status(404).json({ error: "Not found" });
   }
 });
 
 router.delete("/users/:id/documents/:docId", requireRole("owner"), async (req, res) => {
   try {
-    const userId = parseInt(req.params.id);
-    const docId = parseInt(req.params.docId);
+    const userId = parseInt(req.params.id as string);
+    const docId = parseInt(req.params.docId as string);
     const result = await db.execute(sql`
       DELETE FROM staff_documents WHERE id = ${docId} AND user_id = ${userId} RETURNING storage_path
     `);
-    const row = result.rows[0] as any;
-    if (row?.storage_path?.startsWith("/api/uploads/")) {
-      const filePath = path.join(process.cwd(), row.storage_path.replace("/api/uploads/", "uploads/"));
-      try { fs.unlinkSync(filePath); } catch { }
+    const row = result.rows[0] as { storage_path?: string } | undefined;
+    const storagePath = row?.storage_path;
+    if (storagePath) {
+      const ref = parseSupabaseStorageRef(storagePath);
+      if (ref) {
+        await deleteFromStorage(ref.bucket, ref.objectPath).catch(() => undefined);
+      }
     }
     res.json({ success: true });
   } catch (err) {

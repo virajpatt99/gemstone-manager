@@ -1,13 +1,21 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { ArrowLeft, Trash2, Link, Gem, Star, Circle, CircleDot, Layers, Package, ChevronLeft, ChevronRight, Printer } from "lucide-react";
-import { useGetProduct, useDeleteProduct, getListProductsQueryKey, getGetProductQueryKey } from "@workspace/api-client-react";
+import { ArrowLeft, Trash2, Link, Gem, Star, Circle, CircleDot, Layers, Package, ChevronLeft, ChevronRight, Printer, Pencil, ScanBarcode } from "lucide-react";
+import { useGetProduct, useDeleteProduct, useUpdateProduct, getListProductsQueryKey, getGetProductQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LangContext";
-import Barcode from "react-barcode";
+import { categoryLabel } from "@/lib/categoryLabels";
+import { productDisplayName } from "@/lib/itemDisplay";
+import { formatPurityValue, validateMetalPurity } from "@/lib/purity";
+import { ProductPurityPicker } from "@/components/ProductPurityPicker";
+import { defaultPurityForMetal } from "@workspace/jewellery-items";
+import StickerPrintPreview, { JewellerySticker } from "@/components/StickerPrintPreview";
+import { getApiErrorMessage } from "@/lib/apiErrorMessage";
+import { productStockBadgeKey } from "@/lib/productStockDisplay";
+import { parseProductQuantityInput } from "@/lib/productQuantityValidation";
 
 const CATEGORY_ICONS: Record<string, any> = {
   chains: Link, earrings: Gem, pendants: Star, rings: Circle, bangles: CircleDot, necklaces: Layers,
@@ -16,14 +24,56 @@ const CATEGORY_ICONS: Record<string, any> = {
 export default function ProductDetailPage({ id }: { id: number }) {
   const [, navigate] = useLocation();
   const { user } = useAuth();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const deleteProduct = useDeleteProduct();
+  const updateProduct = useUpdateProduct();
   const [imgIndex, setImgIndex] = useState(0);
   const [showDelete, setShowDelete] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [salesHistory, setSalesHistory] = useState<any[]>([]);
+  const [showStickerPrint, setShowStickerPrint] = useState(false);
+  const [assigningBarcode, setAssigningBarcode] = useState(false);
+  const [editForm, setEditForm] = useState({
+    name: "", quantity: "", weight: "", grossWeight: "", purity: "",
+    metalType: "gold" as "gold" | "silver", makingCharge: "", makingChargeType: "fixed" as "fixed" | "percentage",
+    notes: "", barcode: "",
+  });
 
-  const { data: product, isLoading } = useGetProduct(id, { query: { enabled: !!id, queryKey: getGetProductQueryKey(id) } });
+  const {
+    data: product,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useGetProduct(id, { query: { enabled: !!id, queryKey: getGetProductQueryKey(id) } });
+
+  useEffect(() => {
+    if (!id) return;
+    fetch(`/api/products/${id}/sales`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setSalesHistory)
+      .catch(() => setSalesHistory([]));
+  }, [id]);
+
+  useEffect(() => {
+    const p = product as any;
+    if (!p) return;
+    setEditForm({
+      name: p.name ?? "",
+      quantity: String(p.quantity ?? 0),
+      weight: String(p.weight ?? ""),
+      grossWeight: String(p.gross_weight ?? p.grossWeight ?? ""),
+      purity: p.purity ?? "",
+      metalType: p.metal_type === "silver" ? "silver" : "gold",
+      makingCharge: String(p.making_charge ?? p.makingCharge ?? "0"),
+      makingChargeType: p.making_charge_type === "percentage" ? "percentage" : "fixed",
+      notes: p.notes ?? "",
+      barcode: p.barcode ?? "",
+    });
+  }, [product]);
 
   const Icon = CATEGORY_ICONS[(product as any)?.category] || Package;
   const images = (product as any)?.images ?? [];
@@ -34,50 +84,109 @@ export default function ProductDetailPage({ id }: { id: number }) {
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
-          toast({ title: "Product deleted" });
+          toast({ title: t("productDeleted") });
           navigate("/products");
         },
-        onError: () => toast({ title: "Failed to delete", variant: "destructive" }),
+        onError: () => toast({ title: t("failedDeleteProduct"), variant: "destructive" }),
       }
     );
   };
 
-  const handlePrintTag = () => {
-    const p = product as any;
-    const barcode = p.barcode || `MLJ${String(p.id).padStart(8, "0")}`;
-    const win = window.open("", "_blank");
-    if (!win) return;
-    win.document.write(`
-      <html><head><title>Tag - ${p.name}</title>
-      <style>
-        body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #fff; }
-        .tag { border: 2px solid #000; border-radius: 8px; padding: 14px 18px; text-align: center; width: 180px; }
-        .shop { font-size: 9px; font-weight: bold; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 6px; }
-        .name { font-size: 13px; font-weight: bold; margin-bottom: 2px; }
-        .info { font-size: 10px; color: #555; margin-bottom: 6px; }
-        svg { display: block; margin: 0 auto; }
-        .code { font-size: 9px; color: #888; margin-top: 4px; letter-spacing: 1px; font-family: monospace; }
-        @media print { body { min-height: unset; } }
-      </style>
-      </head><body>
-      <div class="tag">
-        <div class="shop">Mavji Laxman Jewellers</div>
-        <div class="name">${p.name}</div>
-        <div class="info">${p.category} · ${p.purity} · ${p.weight}g${p.metal_type ? " · " + p.metal_type : ""}</div>
-        <svg xmlns="http://www.w3.org/2000/svg" width="160" height="60" id="bc"></svg>
-        <div class="code">${barcode}</div>
-      </div>
-      <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
-      <script>
-        JsBarcode("#bc", "${barcode}", { format: "CODE128", width: 1.5, height: 45, displayValue: false });
-        window.onload = function() { window.print(); };
-      </script>
-      </body></html>
-    `);
-    win.document.close();
+  const handleAssignBarcode = async () => {
+    if (assigningBarcode) return;
+    setAssigningBarcode(true);
+    try {
+      const res = await fetch(`/api/products/${id}/assign-barcode`, { method: "POST", credentials: "include" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || t("failedAssignBarcode"));
+      }
+      await refetch();
+      toast({ title: t("barcodeAssigned") });
+    } catch (err) {
+      toast({
+        title: getApiErrorMessage(err, t("failedAssignBarcode")),
+        variant: "destructive",
+      });
+    } finally {
+      setAssigningBarcode(false);
+    }
   };
 
-  if (isLoading) {
+  const handleMetalChange = (m: "gold" | "silver") => {
+    setEditForm((prev) => {
+      const next = { ...prev, metalType: m };
+      if (prev.purity) {
+        const check = validateMetalPurity(m, prev.purity);
+        if (!check.valid) next.purity = defaultPurityForMetal(m);
+      }
+      return next;
+    });
+  };
+
+  const handleSaveEdit = () => {
+    if (!editForm.name.trim()) {
+      toast({ title: t("fillRequiredFields"), variant: "destructive" });
+      return;
+    }
+    const net = parseFloat(editForm.weight);
+    if (Number.isNaN(net) || net <= 0) {
+      toast({ title: t("netWeightRequired"), variant: "destructive" });
+      return;
+    }
+    const purityCheck = validateMetalPurity(editForm.metalType, editForm.purity.trim());
+    if (!purityCheck.valid) {
+      toast({ title: purityCheck.error ?? t("correctMetalPurity"), variant: "destructive" });
+      return;
+    }
+    const parsedQty = parseProductQuantityInput(editForm.quantity);
+    if (parsedQty === null) {
+      toast({ title: t("productQuantityInvalid"), variant: "destructive" });
+      return;
+    }
+    const currentQty = (product as any)?.quantity ?? 0;
+    updateProduct.mutate(
+      {
+        id,
+        data: {
+          name: editForm.name.trim(),
+          quantity: parsedQty,
+          expectedQuantity: currentQty,
+          weight: net,
+          gross_weight: editForm.grossWeight ? parseFloat(editForm.grossWeight) : undefined,
+          purity: purityCheck.normalized ?? editForm.purity.trim(),
+          metal_type: editForm.metalType,
+          making_charge: editForm.makingCharge ? parseFloat(editForm.makingCharge) : 0,
+          making_charge_type: editForm.makingChargeType,
+          notes: editForm.notes.trim() || undefined,
+          barcode: editForm.barcode.trim(),
+        } as any,
+      },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getGetProductQueryKey(id) });
+          queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+          toast({ title: t("productUpdated") });
+          setIsEditing(false);
+        },
+        onError: (err: unknown) => {
+          toast({
+            title: getApiErrorMessage(err, t("failedUpdateProduct")),
+            variant: "destructive",
+          });
+        },
+        onSettled: () => {
+          // Ensures save button spinner always clears even if callbacks miss an edge case.
+        },
+      },
+    );
+  };
+
+  const handlePrintTag = () => {
+    setShowStickerPrint(true);
+  };
+
+  if (isLoading && !product) {
     return (
       <div className="min-h-screen bg-background">
         <div className="aspect-square bg-card animate-pulse" />
@@ -89,9 +198,40 @@ export default function ProductDetailPage({ id }: { id: number }) {
     );
   }
 
-  if (!product) return null;
+  if (isError || !product) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center px-5 pb-28">
+        <p className="text-lg font-semibold text-foreground mb-2">{t("productLoadFailed")}</p>
+        <p className="text-sm text-muted-foreground text-center mb-4">
+          {getApiErrorMessage(error, t("failed"))}
+        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => navigate("/products")}
+            className="h-11 px-4 rounded-xl border border-border bg-secondary text-sm font-semibold"
+          >
+            {t("back")}
+          </button>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="h-11 px-4 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50"
+          >
+            {isFetching ? t("preparing") : t("retryLoad")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const p = product as any;
-  const barcode = p.barcode || `MLJ${String(p.id).padStart(8, "0")}`;
+  const stockBadgeKey = productStockBadgeKey(Number(p.quantity) || 0, salesHistory.length);
+  const stockBadgeClass =
+    stockBadgeKey === "inStock"
+      ? "bg-emerald-500/15 text-emerald-400"
+      : "bg-rose-500/15 text-rose-400";
 
   return (
     <div className="min-h-screen bg-background pb-28">
@@ -99,7 +239,7 @@ export default function ProductDetailPage({ id }: { id: number }) {
         <div className="aspect-square bg-secondary overflow-hidden relative">
           {images.length > 0 ? (
             <>
-              <motion.img key={imgIndex} initial={{ opacity: 0 }} animate={{ opacity: 1 }} src={images[imgIndex].url} alt={p.name} className="w-full h-full object-cover" />
+              <motion.img key={imgIndex} initial={{ opacity: 0 }} animate={{ opacity: 1 }} src={images[imgIndex].url} alt={productDisplayName(p, lang)} className="w-full h-full object-cover" />
               {images.length > 1 && (
                 <>
                   <button onClick={() => setImgIndex((prev) => (prev - 1 + images.length) % images.length)}
@@ -133,25 +273,41 @@ export default function ProductDetailPage({ id }: { id: number }) {
         </div>
         <div className="absolute top-12 right-5 flex gap-2">
           {user?.role === "owner" && (
-            <button onClick={() => setShowDelete(true)} className="w-10 h-10 bg-black/40 backdrop-blur-sm rounded-xl flex items-center justify-center">
-              <Trash2 size={18} className="text-red-400" />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setIsEditing((v) => !v)}
+                disabled={updateProduct.isPending}
+                aria-label={t("editProduct")}
+                className="w-10 h-10 bg-black/40 backdrop-blur-sm rounded-xl flex items-center justify-center disabled:opacity-50"
+              >
+                <Pencil size={18} className="text-white" />
+              </button>
+              <button onClick={() => setShowDelete(true)} className="w-10 h-10 bg-black/40 backdrop-blur-sm rounded-xl flex items-center justify-center">
+                <Trash2 size={18} className="text-red-400" />
+              </button>
+            </>
           )}
-          
         </div>
       </div>
 
       <div className="px-5 pt-5">
         <div className="flex items-start justify-between mb-4">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">{p.name}</h1>
-            <p className="text-muted-foreground text-sm capitalize mt-0.5">{p.category}</p>
+            <h1 className="text-2xl font-bold text-foreground">{productDisplayName(p, lang)}</h1>
+            <p className="text-muted-foreground text-sm mt-0.5">{categoryLabel(p.category, lang)}</p>
           </div>
-          <div className="flex flex-col items-end gap-1">
-            <span className="text-primary font-bold text-lg">{p.purity}</span>
-            {p.metal_type && <span className="text-xs text-muted-foreground capitalize">{p.metal_type === "gold" ? "🥇 Gold" : "⚪ Silver"}</span>}
-            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${p.status === "sold" ? "bg-rose-500/15 text-rose-400" : "bg-emerald-500/15 text-emerald-400"}`}>
-              {p.status === "sold" ? "Sold" : "In Stock"}
+          <div className="flex flex-col items-end gap-1 text-right">
+            <div className="text-sm text-muted-foreground">
+              <span className="font-medium">{t("metalLabel")}: </span>
+              <span className="text-foreground font-semibold">{p.metal_type === "silver" ? t("silver") : t("gold")}</span>
+            </div>
+            <div className="text-sm text-muted-foreground">
+              <span className="font-medium">{t("purity")}: </span>
+              <span className="text-primary font-bold text-lg">{formatPurityValue(p.metal_type, p.purity)}</span>
+            </div>
+            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${stockBadgeClass}`}>
+              {t(stockBadgeKey)}
             </span>
           </div>
         </div>
@@ -159,44 +315,133 @@ export default function ProductDetailPage({ id }: { id: number }) {
         <div className="grid grid-cols-3 gap-3 mb-5">
           <div className="bg-card border border-border rounded-2xl p-4 text-center">
             <p className="text-xl font-bold text-foreground">{p.quantity}</p>
-            <p className="text-xs text-muted-foreground mt-1">{t("inStock")}</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("currentQuantity")}</p>
           </div>
           <div className="bg-card border border-border rounded-2xl p-4 text-center">
             <p className="text-lg font-bold text-foreground">{p.gross_weight ?? p.weight}g</p>
-            <p className="text-xs text-muted-foreground mt-1">Gross Wt</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("grossWt")}</p>
           </div>
           <div className="bg-card border border-border rounded-2xl p-4 text-center">
             <p className="text-lg font-bold text-foreground">{p.weight}g</p>
-            <p className="text-xs text-muted-foreground mt-1">Net Wt</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("netWt")}</p>
           </div>
         </div>
 
         {(p.making_charge && parseFloat(p.making_charge) > 0) && (
           <div className="bg-card border border-border rounded-2xl p-4 mb-4 flex justify-between items-center">
             <div>
-              <p className="text-xs text-muted-foreground font-medium">Making Charge</p>
+              <p className="text-xs text-muted-foreground font-medium">{t("makingChargeLabel")}</p>
               <p className="text-foreground font-semibold text-lg">
                 {p.making_charge_type === "percentage" ? `${p.making_charge}%` : `₹${Number(p.making_charge).toLocaleString("en-IN")}`}
               </p>
             </div>
-            <span className="text-xs bg-secondary text-muted-foreground px-2 py-1 rounded-lg capitalize">{p.making_charge_type || "fixed"}</span>
+            <span className="text-xs bg-secondary text-muted-foreground px-2 py-1 rounded-lg capitalize">{p.making_charge_type === "percentage" ? t("percentCharge") : t("fixedCharge")}</span>
           </div>
         )}
 
-        <div className="bg-card border border-border rounded-2xl p-4 mb-5">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-sm font-semibold text-foreground">Barcode Tag</p>
-            <button onClick={handlePrintTag}
-              className="flex items-center gap-1.5 px-3 py-2 bg-primary/10 border border-primary/30 rounded-xl text-xs font-semibold text-primary active:scale-95 transition-all">
-              <Printer size={13} /> Print Tag
-            </button>
+        {isEditing ? (
+          <div className="bg-card border border-primary/30 rounded-2xl p-4 mb-5 flex flex-col gap-3">
+            <p className="text-sm font-semibold text-foreground">{t("editProduct")}</p>
+            <input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+              className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm" placeholder={t("productName")} />
+            <input
+              type="number"
+              min={0}
+              step={1}
+              inputMode="numeric"
+              value={editForm.quantity}
+              onChange={(e) => setEditForm({ ...editForm, quantity: e.target.value })}
+              className="h-11 bg-background border border-border rounded-xl px-3 text-sm"
+              placeholder={t("quantity")}
+            />
+            <input value={editForm.barcode} onChange={(e) => setEditForm({ ...editForm, barcode: e.target.value })}
+              className="h-11 bg-background border border-border rounded-xl px-3 text-sm font-mono" placeholder={t("barcodes")} />
+            <div className="grid grid-cols-2 gap-2">
+              <input type="number" min="0" step="0.001" value={editForm.grossWeight} onChange={(e) => setEditForm({ ...editForm, grossWeight: e.target.value })}
+                className="h-11 bg-background border border-border rounded-xl px-3 text-sm" placeholder={t("grossWtField")} />
+              <input type="number" min="0" step="0.001" value={editForm.weight} onChange={(e) => setEditForm({ ...editForm, weight: e.target.value })}
+                className="h-11 bg-background border border-border rounded-xl px-3 text-sm" placeholder={t("netWtField")} />
+            </div>
+            <div className="flex gap-2">
+              {(["gold", "silver"] as const).map((m) => (
+                <button key={m} type="button" onClick={() => handleMetalChange(m)}
+                  className={`flex-1 h-10 rounded-xl border text-xs font-semibold ${editForm.metalType === m ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border text-muted-foreground"}`}>
+                  {m === "gold" ? t("gold") : t("silver")}
+                </button>
+              ))}
+            </div>
+            <ProductPurityPicker
+              metalType={editForm.metalType}
+              purity={editForm.purity}
+              onPurityChange={(value) => setEditForm({ ...editForm, purity: value })}
+              t={t}
+            />
+            <textarea value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
+              className="bg-background border border-border rounded-xl px-3 py-2 text-sm resize-none" rows={2} placeholder={t("notes")} />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setIsEditing(false)}
+                disabled={updateProduct.isPending}
+                className="flex-1 h-12 bg-secondary text-foreground rounded-xl font-semibold disabled:opacity-50"
+              >
+                {t("cancelEdit")}
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEdit}
+                disabled={updateProduct.isPending}
+                className="flex-1 h-12 bg-primary text-primary-foreground rounded-xl font-semibold disabled:opacity-50"
+              >
+                {updateProduct.isPending ? t("saving") : t("saveChanges")}
+              </button>
+            </div>
           </div>
-          <div className="flex justify-center bg-white rounded-xl py-2 overflow-hidden mb-2">
-            <Barcode value={barcode} width={1.3} height={50} fontSize={11} displayValue={true} />
+        ) : (
+          <div className="bg-card border border-border rounded-2xl p-4 mb-5">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-sm font-semibold text-foreground">{t("barcodes")}</p>
+              <div className="flex gap-2">
+                {!p.barcode && user?.role === "owner" && (
+                  <button
+                    type="button"
+                    onClick={handleAssignBarcode}
+                    disabled={assigningBarcode}
+                    className="flex items-center gap-1.5 px-3 py-2 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all disabled:opacity-50"
+                  >
+                    <ScanBarcode size={13} /> {assigningBarcode ? t("preparing") : t("assignBarcode")}
+                  </button>
+                )}
+                <button onClick={handlePrintTag}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-primary/10 border border-primary/30 rounded-xl text-xs font-semibold text-primary active:scale-95 transition-all">
+                  <Printer size={13} /> {t("printTag")}
+                </button>
+              </div>
+            </div>
+            <div className="flex justify-center bg-white rounded-xl py-3 px-2 overflow-hidden mb-2">
+              <JewellerySticker product={p} lang={lang} />
+            </div>
+            <p className="text-center text-[10px] text-muted-foreground mt-0.5">{t("productIdLabel")}: #{p.id}</p>
           </div>
-          <p className="text-center text-xs text-muted-foreground font-mono">{barcode}</p>
-          <p className="text-center text-[10px] text-muted-foreground mt-0.5">Product ID: #{p.id}</p>
-        </div>
+        )}
+
+        {salesHistory.length > 0 && (
+          <div className="bg-card border border-border rounded-2xl p-4 mb-5">
+            <p className="text-sm font-semibold text-foreground mb-3">{t("salesHistory")}</p>
+            <div className="flex flex-col gap-2">
+              {salesHistory.map((row: any) => (
+                <button key={`${row.saleId}-${row.pcs}`} onClick={() => navigate(`/sales/${row.saleId}`)}
+                  className="flex items-center justify-between p-3 bg-background rounded-xl border border-border text-left active:scale-98">
+                  <div>
+                    <p className="text-sm font-medium text-foreground">{t("saleRef").replace("{id}", String(row.saleId))}</p>
+                    <p className="text-xs text-muted-foreground">{row.saleDate} · {row.pcs} {t("pcs")}</p>
+                  </div>
+                  <span className="text-sm font-semibold text-primary">₹{Number(row.lineTotal ?? row.totalAmount).toLocaleString("en-IN")}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {p.notes && (
           <div className="bg-card border border-border rounded-2xl p-4 mb-5">
@@ -205,6 +450,17 @@ export default function ProductDetailPage({ id }: { id: number }) {
           </div>
         )}
       </div>
+
+      <StickerPrintPreview
+        open={showStickerPrint}
+        onClose={() => setShowStickerPrint(false)}
+        products={[p]}
+        lang={lang}
+        title={t("printTag")}
+        printLabel={t("printTag")}
+        cancelLabel={t("cancel")}
+        pageLabel={(current, total) => `${current} / ${total}`}
+      />
 
       {showDelete && (
         <div className="fixed inset-0 bg-black/60 flex items-end z-50 p-4">

@@ -1,10 +1,11 @@
 import { Router } from "express";
 import { db, productsTable, customersTable, salesTable } from "@workspace/db";
-import { eq, sum, count, lte, desc, gte, and, lt } from "drizzle-orm";
-import { requireRole } from "../middlewares/auth";
-import { requireAuth } from "../middlewares/auth";
+import { eq, sum, count, lte, desc, gte, and, lt, inArray } from "drizzle-orm";
+import { requireRole, requireStaff } from "../middlewares/auth";
 import { sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { getSaleItems } from "../lib/saleItems";
+import { ACTIVE_SALE_STATUSES } from "../lib/reportStats";
 
 const router = Router();
 
@@ -14,10 +15,13 @@ router.get("/dashboard/today-stats", requireRole("owner", "manager"), async (_re
     today.setHours(0, 0, 0, 0);
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
-    const [billsRow] = await db.select({ count: count() }).from(salesTable)
-      .where(and(gte(salesTable.createdAt, today), lt(salesTable.createdAt, tomorrow)));
-    const [amountRow] = await db.select({ total: sum(salesTable.totalAmount) }).from(salesTable)
-      .where(and(gte(salesTable.createdAt, today), lt(salesTable.createdAt, tomorrow)));
+    const activeToday = and(
+      gte(salesTable.createdAt, today),
+      lt(salesTable.createdAt, tomorrow),
+      inArray(salesTable.status, [...ACTIVE_SALE_STATUSES]),
+    );
+    const [billsRow] = await db.select({ count: count() }).from(salesTable).where(activeToday);
+    const [amountRow] = await db.select({ total: sum(salesTable.totalAmount) }).from(salesTable).where(activeToday);
     const pendingSales = await db.select({ remaining: sum(salesTable.remainingAmount) }).from(salesTable).where(eq(salesTable.status, "pending"));
     const partialSales = await db.select({ remaining: sum(salesTable.remainingAmount) }).from(salesTable).where(eq(salesTable.status, "partial"));
     const pendingAmount = parseFloat(String(pendingSales[0]?.remaining ?? 0)) + parseFloat(String(partialSales[0]?.remaining ?? 0));
@@ -44,8 +48,9 @@ router.get("/dashboard/summary", requireRole("owner", "worker", "manager"), asyn
   try {
     const [totalProductsRow] = await db.select({ count: count() }).from(productsTable);
     const [totalCustomersRow] = await db.select({ count: count() }).from(customersTable);
-    const [totalSalesRow] = await db.select({ count: count() }).from(salesTable);
-    const [revenueRow] = await db.select({ total: sum(salesTable.totalAmount) }).from(salesTable);
+    const activeSalesFilter = inArray(salesTable.status, [...ACTIVE_SALE_STATUSES]);
+    const [totalSalesRow] = await db.select({ count: count() }).from(salesTable).where(activeSalesFilter);
+    const [revenueRow] = await db.select({ total: sum(salesTable.totalAmount) }).from(salesTable).where(activeSalesFilter);
     const pendingSales = await db.select({ remaining: sum(salesTable.remainingAmount) }).from(salesTable).where(eq(salesTable.status, "pending"));
     const partialSales = await db.select({ remaining: sum(salesTable.remainingAmount) }).from(salesTable).where(eq(salesTable.status, "partial"));
     const lowStockRow = await db.select({ count: count() }).from(productsTable).where(lte(productsTable.quantity, 2));
@@ -69,14 +74,14 @@ router.get("/dashboard/summary", requireRole("owner", "worker", "manager"), asyn
   }
 });
 
-router.get("/dashboard/recent-sales", requireAuth, async (_req, res) => {
+router.get("/dashboard/recent-sales", requireStaff, async (_req, res) => {
   try {
     const sales = await db.select().from(salesTable).orderBy(desc(salesTable.createdAt)).limit(10);
     const enriched = await Promise.all(
       sales.map(async (s) => {
         const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, s.customerId));
         const [product] = await db.select().from(productsTable).where(eq(productsTable.id, s.productId));
-        return { ...s, customerName: customer?.name ?? null, customerMobile: customer?.mobile ?? null, productName: product?.name ?? null, productCategory: product?.category ?? null };
+        return { ...s, customerName: customer?.name ?? null, customerMobile: customer?.mobile ?? null, productName: product?.name ?? null, productCategory: product?.category ?? null, items: await getSaleItems(s, product) };
       })
     );
     res.json(enriched);
@@ -86,7 +91,7 @@ router.get("/dashboard/recent-sales", requireAuth, async (_req, res) => {
   }
 });
 
-router.get("/dashboard/pending-payments", requireAuth, async (_req, res) => {
+router.get("/dashboard/pending-payments", requireStaff, async (_req, res) => {
   try {
     const sales = await db.select().from(salesTable)
       .where(eq(salesTable.status, "pending"))
@@ -99,7 +104,7 @@ router.get("/dashboard/pending-payments", requireAuth, async (_req, res) => {
       all.map(async (s) => {
         const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, s.customerId));
         const [product] = await db.select().from(productsTable).where(eq(productsTable.id, s.productId));
-        return { ...s, customerName: customer?.name ?? null, customerMobile: customer?.mobile ?? null, productName: product?.name ?? null, productCategory: product?.category ?? null };
+        return { ...s, customerName: customer?.name ?? null, customerMobile: customer?.mobile ?? null, productName: product?.name ?? null, productCategory: product?.category ?? null, items: await getSaleItems(s, product) };
       })
     );
     res.json(enriched);
@@ -109,7 +114,7 @@ router.get("/dashboard/pending-payments", requireAuth, async (_req, res) => {
   }
 });
 
-router.get("/dashboard/inventory-alerts", requireAuth, async (_req, res) => {
+router.get("/dashboard/inventory-alerts", requireStaff, async (_req, res) => {
   try {
     const products = await db.select().from(productsTable).where(lte(productsTable.quantity, 2)).orderBy(productsTable.quantity);
     res.json(products);

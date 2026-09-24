@@ -5,6 +5,7 @@ import { useGetBill, useDeleteBill } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
 
 interface Props { id: number }
 
@@ -26,7 +27,8 @@ export default function BillDetailPage({ id }: Props) {
   const { data: bill, isLoading, refetch } = useGetBill(id);
   const deleteBill = useDeleteBill();
 
-  const isSupabaseFile = bill?.fileUrl && !bill.fileUrl.startsWith("/objects/");
+  const isLocalUpload = bill?.fileUrl?.startsWith("/api/uploads/");
+  const isSupabaseFile = bill?.fileUrl && !bill.fileUrl.startsWith("/objects/") && !isLocalUpload;
   const legacyFileUrl = bill?.fileUrl && bill.fileUrl.startsWith("/objects/") ? `/api/storage/objects/${bill.fileUrl.replace("/objects/", "")}` : null;
   const isPdf = bill?.fileType === "pdf";
   const isMerged = bill?.fileUrl && bill?.importSource?.startsWith("excel");
@@ -36,16 +38,17 @@ export default function BillDetailPage({ id }: Props) {
   const handleDelete = async () => {
     try {
       await deleteBill.mutateAsync({ id });
-      toast({ title: "Bill deleted" });
+      toast({ title: t("billDeleted") });
       navigate("/bills");
     } catch {
-      toast({ title: "Failed to delete", variant: "destructive" });
+      toast({ title: t("failedDeleteBill"), variant: "destructive" });
     }
   };
 
   const loadPreview = async () => {
     if (previewUrl) return;
     if (legacyFileUrl) { setPreviewUrl(legacyFileUrl); return; }
+    if (isLocalUpload && bill?.fileUrl) { setPreviewUrl(bill.fileUrl); return; }
     if (!isSupabaseFile) return;
     setPreviewLoading(true);
     try {
@@ -54,7 +57,7 @@ export default function BillDetailPage({ id }: Props) {
       const { signedUrl } = await res.json();
       setPreviewUrl(signedUrl);
     } catch {
-      toast({ title: "Could not load file preview", variant: "destructive" });
+      toast({ title: t("couldNotLoadPreview"), variant: "destructive" });
     } finally {
       setPreviewLoading(false);
     }
@@ -82,11 +85,11 @@ export default function BillDetailPage({ id }: Props) {
       });
       if (!patchRes.ok) throw new Error("Save failed");
 
-      toast({ title: "PDF attached successfully" });
+      toast({ title: t("pdfAttachedSuccess") });
       setPreviewUrl(null);
       refetch();
     } catch (e: any) {
-      toast({ title: "Failed to attach PDF", description: e.message, variant: "destructive" });
+      toast({ title: t("failedAttachPdf"), description: e.message, variant: "destructive" });
     } finally {
       setAttaching(false);
       if (attachRef.current) attachRef.current.value = "";
@@ -117,7 +120,7 @@ export default function BillDetailPage({ id }: Props) {
       window.open(whatsappUrl, "_blank");
       setShowShareModal(false);
     } catch {
-      toast({ title: "Failed to generate share link", variant: "destructive" });
+      toast({ title: t("failedShareLink"), variant: "destructive" });
     } finally {
       setShareLoading(false);
     }
@@ -135,10 +138,10 @@ export default function BillDetailPage({ id }: Props) {
       if (!res.ok) throw new Error("Failed");
       const { message } = await res.json();
       await navigator.clipboard.writeText(message);
-      toast({ title: "Bill details copied to clipboard" });
+      toast({ title: t("billCopied") });
       setShowShareModal(false);
     } catch {
-      toast({ title: "Failed to copy", variant: "destructive" });
+      toast({ title: t("failedCopy"), variant: "destructive" });
     } finally {
       setShareLoading(false);
     }
@@ -176,7 +179,7 @@ export default function BillDetailPage({ id }: Props) {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-10">
+    <div className={`min-h-screen bg-background ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
       <div className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border px-4 py-3 flex items-center justify-between">
         <button
           onClick={() => navigate("/bills")}
@@ -213,14 +216,14 @@ export default function BillDetailPage({ id }: Props) {
                 {bill.year && <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">{bill.year}</span>}
                 {isMerged && (
                   <span className="text-xs bg-green-500/10 text-green-500 px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
-                    <CheckCircle size={9} />Excel + PDF
+                    <CheckCircle size={9} />{t("importExcel")} + PDF
                   </span>
                 )}
                 {bill.fileUrl && !isMerged && (
-                  <span className="text-xs bg-red-500/10 text-red-400 px-2 py-0.5 rounded-full font-medium">PDF only</span>
+                  <span className="text-xs bg-red-500/10 text-red-400 px-2 py-0.5 rounded-full font-medium">PDF</span>
                 )}
                 {!bill.fileUrl && bill.importSource?.startsWith("excel") && (
-                  <span className="text-xs bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded-full font-medium">Excel data</span>
+                  <span className="text-xs bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded-full font-medium">{t("importExcel")}</span>
                 )}
               </div>
             </div>
@@ -230,7 +233,7 @@ export default function BillDetailPage({ id }: Props) {
             <div className="bg-primary/5 rounded-xl px-4 py-3 mb-3 flex items-center gap-2">
               <IndianRupee size={18} className="text-primary" />
               <span className="text-2xl font-bold text-primary">{Number(bill.finalAmount).toLocaleString("en-IN")}</span>
-              {bill.gstAmount && <span className="text-xs text-muted-foreground ml-1">(incl. GST ₹{Number(bill.gstAmount).toLocaleString("en-IN")})</span>}
+              {bill.gstAmount && <span className="text-xs text-muted-foreground ml-1">({t("gst")} ₹{Number(bill.gstAmount).toLocaleString("en-IN")})</span>}
             </div>
           )}
 
@@ -392,14 +395,14 @@ export default function BillDetailPage({ id }: Props) {
                 type="tel"
                 value={shareMobile}
                 onChange={(e) => setShareMobile(e.target.value)}
-                placeholder="e.g. 9876543210"
+                placeholder={t("mobilePlaceholder")}
                 className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-primary"
               />
             </div>
 
             {isSupabaseFile && (
               <div className="bg-green-500/10 border border-green-500/20 rounded-xl px-3 py-2">
-                <p className="text-xs text-green-600">📎 A secure 7-day bill file link will be included</p>
+                <p className="text-xs text-green-600">📎 {t("sharedDetails")}</p>
               </div>
             )}
 

@@ -6,7 +6,7 @@ export const LANGUAGES: { code: Language; label: string; native: string }[] = [
   { code: "hi", label: "Hindi", native: "हिन्दी" },
 ];
 
-type Translations = {
+export type Translations = {
   // Nav
   home: string; products: string; sales: string; customers: string; bills: string; workers: string; profile: string; purchases: string;
   // Common actions
@@ -75,11 +75,212 @@ type Translations = {
   addAndSelectCustomer: string; searchCustomerPlaceholder: string;
   listening: string; tapMicSpeak: string; recordingSale: string; voiceNotSupported: string;
   selectCustomerProduct: string; searchCustomerTitle: string;
+  // Nav extras
+  exchanges: string; reports: string; navMore: string;
+  // Item naming
+  itemType: string; searchItemType: string; customItemName: string; customItemPlaceholder: string;
+  useCustomItem: string; customItemNameHint: string;
+  itemNameOverride: string; itemNameOverrideHint: string;
+  // Exchanges
+  noExchangesYet: string; replacement: string; confirmed: string; draft: string;
+  newExchange: string; exchangeDetails: string;
+  // Reports
+  reportsTitle: string; exportReport: string; auditLog: string; allMetals: string;
+  goldMetal: string; silverMetal: string; daily: string; monthly: string; yearly: string;
+  billsCount: string; totalWeight: string; loadFailed: string;
+  // Attendance
+  attendance: string; markAttendance: string; present: string; absent: string;
+  // Barcodes
+  barcodes: string; scanBarcode: string;
+  // Not found
+  pageNotFound: string; goHome: string;
+  // Purchases
+  newPurchase: string; supplier: string; supplierNamePh: string; itemsSection: string;
+  paymentSection: string; savePurchase: string; recordPurchase: string; searchSupplierPh: string;
+  searchProductRestock: string; newProductLine: string; newProduct: string; attachPurchaseBill: string;
+  documentAttached: string; billNoAuto: string; purchaseDetails: string; viewDocument: string;
+  amountPaidLabel: string; fixedCharge: string; percentCharge: string; lineTotal: string;
+  purchaseRate: string; grossWt: string; netWt: string; grossWtPerPiece: string; netWtPerPiece: string;
+  pcs: string; pcSingular: string; weightTotalLabel: string; gold: string; silver: string;
+  subtotalLabel: string; gstPercent: string; totalLabel: string; supplierRequired: string;
+  purchaseAdjustment: string; purchaseAdjustmentHint: string; purchaseGstZero: string;
+  purchaseGstOptional: string; barcodeAutoHint: string; attachBillOptional: string;
+  addOneItem: string; weightRateRequired: string; purchaseRecorded: string; savePurchaseFailed: string;
+  searchFailed: string; documentUploaded: string; uploadFailed: string; address: string; cheque: string;
+  intakeTypeLabel: string; intakeMaterial: string; intakeMelt: string; intakeFinished: string; intakeRestock: string;
+  notSellableStockHint: string; sellableStockHint: string; addMaterialLine: string; addRestockLine: string;
+  intakeLabel: string; materialStock: string; materialStockLot: string; notRetailProduct: string;
+  materialLotStatus: string; statusAvailable: string; statusConsumed: string; statusCancelled: string;
+  statusProcessed: string; sourcePurchase: string; viewMaterialStock: string; legacyIntakeFinished: string;
+  refineRework: string; refineReworkTitle: string; refineReworkConfirm: string; sourceMaterial: string;
+  refineRecorded: string; refineFailed: string; selectSourceMaterial: string; searchMaterialLots: string;
+  noMaterialLotsAvailable: string; originalNetWeight: string; remainingNetWeight: string;
+  inputWeight: string; outputWeight: string; wastageWeight: string; outputPurity: string;
+  refineSummary: string; purchaseReference: string; statusPartiallyConsumed: string;
+  lotOriginPurchase: string; lotOriginRefined: string; resultingMaterialLot: string;
+  parentMaterialLot: string; totalMaterialConsumption: string; weightPerPiece: string;
+  exceedsAvailableMaterial: string; productsFromLot: string;
+  processingHistory: string; processedByLabel: string; lotNotAvailable: string;
+  createFinishedProduct: string; createFinishedProductTitle: string; createFinishedProductConfirm: string;
+  createFinishedProductSuccess: string; createFinishedProductFailed: string; selectSourceForProduct: string;
+  noEligibleMaterialSources: string; availableMaterial: string; finishedProductSection: string;
+  intakeFinishedExceptional: string; exceptionalIntakeHint: string;
+  // Exchanges form
+  load: string; saleId: string; originalSaleStep: string; itemToExchange: string; eligibilityStep: string;
+  replacementItemsStep: string; summaryStep: string; applyItem: string; searchProductPh: string;
+  ownerException: string; confirmEligibility: string; evenExchange: string; customerPays: string;
+  adjustmentLabel: string; saveDraft: string; confirmExchange: string; selectSaleItem: string;
+  windowExpired: string; applyReplacement: string; draftSaved: string; confirmFailed: string;
+  printReplacementInvoice: string; returned: string; amountToCollect: string; exchangeDateLabel: string;
+  originalValueUsed: string; replacementValue: string; confirming: string; replacementItemApplied: string;
+  removeUnapplied: string; enterProductSearch: string; noProductsMatch: string; couldNotLoadSale: string;
+  validSaleId: string; alreadyExchanged: string; daysRemaining: string; outsideWindow: string;
+  originalSaleDate: string; addItem: string; reasonOptional: string; appliedToExchange: string; draftEditApply: string;
+  // Attendance
+  today: string; noAttendanceRecords: string; noWorkersToday: string; done: string; working: string;
+  clockIn: string; clockOut: string; workedHours: string;
+  // Barcodes
+  printAll: string; searchBarcodePh: string; sold: string; printTag: string; qtyLabel: string;
+  selectAll: string; clearSelection: string; printSelected: string; printNow: string; stickerPageOf: string;
+  // Reports wizard
+  revenue: string; percentOfTotal: string; exportExcel: string; stepCategory: string; stepPeriod: string;
+  stepDates: string; stepSummary: string; customRange: string; month: string; fromDate: string; toDate: string;
+  endDateAfterStart: string; previewSummary: string; salesExportReady: string; downloadExcel: string;
+  preparing: string; startOver: string; ownerOnly: string; hide: string; show: string; noAuditLogs: string;
+  unknown: string; couldNotLoadReport: string; todayLabel: string; thisMonth: string; thisYear: string;
+  diamond: string; platinum: string; other: string; exportFailed: string; excelDownloaded: string;
+  reportTabSales: string; reportTabInventory: string;
+  invReportProductStock: string; invReportMaterialStock: string; invReportStockMovements: string;
+  invReportMaterialMovements: string; invReportPurchases: string; invReportPayables: string;
+  invReportRefinements: string; invReportFinishedTrace: string; invReportExchanges: string;
+  invSummaryProducts: string; invSummaryPieces: string; invSummaryFinishedWeight: string; invSummaryMaterial: string;
+  invSummaryPendingPurchases: string; invSummaryRecentMovements: string;
+  invStockMovementsGramHint: string;
+  invCol_quantity_delta: string; invCol_quantity_before: string; invCol_quantity_after: string;
+  invCol_weight_per_piece: string; invCol_movement_weight_grams: string;
+  invMovementTypeFilter: string; invApplyFilters: string; invRows: string;
+  invReconciliationTitle: string; invReconciliationHint: string;
+  invReconciliationProducts: string; invReconciliationMaterial: string;
+  yes: string; no: string;
+  openingStockTitle: string; openingStockAction: string; stockAdjustmentTitle: string; stockAdjustmentAction: string;
+  openingQuantity: string; currentQuantity: string;
+  effectiveDate: string; systemQuantity: string; physicalCount: string; difference: string;
+  reason: string;
+  openingStockSuccess: string; openingStockFailed: string; stockAdjustSuccess: string; stockAdjustFailed: string;
+  openingQtyRequired: string; openingReasonRequired: string; physicalCountRequired: string; adjustReasonRequired: string;
+  adjustNoChange: string; confirmOpeningStock: string; confirmStockAdjustment: string;
+  openingStockConfirmHint: string; openingStockNotEligibleMaterial: string; productMasterQtyZeroHint: string;
+  materialOpeningTitle: string; materialOpeningAction: string; materialOpeningHint: string; materialOpeningSuccess: string;
+  materialOpeningFailed: string; materialAdjustmentTitle: string; materialAdjustmentAction: string;
+  materialAdjustSuccess: string; materialAdjustFailed: string; openingWeightGrams: string; physicalWeightGrams: string;
+  systemWeight: string; physicalWeightRequired: string; materialName: string; materialNameRequired: string; openingWeightRequired: string;
+  confirmMaterialOpening: string; confirmMaterialAdjustment: string; lotOriginOpening: string;
+  // Sales extras
+  saleRecorded: string; itemsLabel: string; printGstInvoice: string; hidePreview: string; showPreview: string;
+  viewSaleDetails: string; backToSales: string; outOfStock: string; insufficientStock: string;
+  saleAddProductTitle: string; saleAddStockTitle: string; saleAddProductStockQty: string;
+  saleAddProductStockHint: string; saleAddProductCreateAndAdd: string; saleAddStockForBill: string;
+  saleAddProductFromBill: string; saleAddStockBtn: string; saleStockManagerRequired: string;
+  saleProductAddedToBill: string; saleAddProductQtyRequired: string;
+  saleAvailableProducts: string; saleSearchProductsPh: string; saleSearchByNamePh: string;
+  saleSearchByNameHint: string; salePcsAvailable: string;
+  adjustReasonPlaceholder: string; adjustReasonFieldRequired: string; adjustReasonFieldTooShort: string;
+  productLoadFailed: string; retryLoad: string; cancelEdit: string;
+  metalRateLabel: string; applyToAllItems: string; fixedLabel: string; percentLabel: string; selectStaff: string;
+  worker: string; changeLabel: string; paymentDetails: string; paymentMethodLabel: string; saleNotes: string;
+  outLabel: string; paymentRecorded: string; paymentFailed: string; allowPopupsPrint: string;
+  voidSale: string; voidSaleTitle: string; voidSaleConfirm: string; voidSaleReason: string;
+  voidSaleReasonPh: string; voidSaleSuccess: string; voidSaleFailed: string; voided: string;
+  voidedAt: string; voidedBy: string; voidReason: string; invoiceNoLabel: string;
+  // Categories
+  catChains: string; catEarrings: string; catPendants: string; catRings: string; catBangles: string; catNecklaces: string;
+  // Common validation
+  failed: string; loadBtn: string; rateLabel: string; supplierLabel: string; itemsLabel2: string; paidLabel: string;
+  payments: string; addPayment: string; optionalNotes: string; viewAttachedDoc: string; even: string;
+  lineItemNameOverride: string;
+  eligibilityCheckbox: string;
+  originalValueEditable: string;
+  exchangeConfirmedMsg: string;
+  metalValueLabel: string;
+  makingChargeAmtLabel: string;
+  taxableValueLabel: string;
+  makingChargePctLabel: string;
+  // Login splash
+  welcomeTitle: string;
+  // Workers extended
+  noStaffYet: string; tapToAddStaff: string; profileTab: string; idProofsTab: string;
+  statusLabel: string; roleLabel: string; profileSaved: string; failedSaveChanges: string;
+  documentRemoved: string; failedRemoveDocument: string; staffFieldsRequired: string;
+  managerAdded: string; workerAdded: string; failedAddStaff: string;
+  staffRemoved: string; failedRemoveStaff: string; joiningDateLabel: string;
+  internalNotesPh: string; cancelPinReset: string; resetLoginPin: string;
+  newPinPh6: string; pinUpdateOnSave: string; uploadIdDocument: string;
+  chooseFileUpload: string; docUploadHint: string; noDocumentsYet: string;
+  saveChanges: string; removeStaffMember: string; removeStaffConfirm: string;
+  removeStaffWarning: string; removing: string;
+  docAadhaar: string; docPan: string; docDrivingLicence: string; docPassport: string; docOther: string;
+  emailOptionalPh: string; addressOptionalPh: string; loginPinPh6: string;
+  fullNameRequiredPh: string; mobileRequiredPh: string; activeStatus: string;
+  inactiveStatus: string; inactiveBadge: string; roleShortMgr: string; roleShortWorker: string; emailLabel: string;
+  // Dashboard extended
+  todaysAttendance: string; updateClockIn: string; updateClockOut: string;
+  enterPinConfirm: string; currentTimeCannotChange: string;
+  staffAttendance: string; barcodeManagement: string; staffAttendanceDesc: string;
+  barcodeManagementDesc: string; welcomeBack: string; managerBadge: string;
+  myAttendance: string; staffToday: string; notIn: string;
+  // Products extended
+  photoUploaded: string; photoUploadFailedFormat: string; fillRequiredFields: string;
+  qtyZeroOrGreater: string; netWeightRequired: string; productAdded: string;
+  productAddedBarcode: string; failedAddProduct: string; editPurities: string;
+  doneEditingPurities: string; autoBarcodePh: string; barcodeAssigned: string;
+  failedAssignBarcode: string; productUpdated: string; failedUpdateProduct: string;
+  productDeleted: string; failedDeleteProduct: string; editProduct: string;
+  stockQuantityReadOnlyHelp: string;
+  productQuantityInvalid: string;
+  makingChargeLabel: string; salesHistory: string; saleRef: string;
+  productIdLabel: string; assignBarcode: string; searchByNameBarcode: string; outShort: string;
+  purityMismatchWarning: string; correctMetalPurity: string;
+  sectionItem: string; sectionMetal: string; sectionPurity: string; sectionWeight: string;
+  sectionPricing: string; sectionInventory: string;
+  goldPurityHint: string; silverPurityHint: string; metalLabel: string;
+  // Customers extended
+  enterPin4: string; customerLoginCreated: string; failedCreateLogin: string;
+  nameRequired: string; contactUpdated: string; customerLogin: string;
+  linkedLoginAccount: string; createLogin: string; creatingLogin: string;
+  pin4Placeholder: string; nameMobileRequired: string; customerAdded: string;
+  failedAddCustomer: string; syncCustomersFromBills: string; whatsappBroadcast: string;
+  // Bills extended
+  billDeleted: string; failedDeleteBill: string; couldNotLoadPreview: string;
+  pdfAttachedSuccess: string; failedAttachPdf: string; failedShareLink: string;
+  billCopied: string; failedCopy: string; noPdfFiles: string; onlyPdfSupported: string;
+  relinkFailed: string; smartMatchingTitle: string; matchingByLabel: string;
+  sellerNameRequired: string; netPayableRequired: string; purchaseBillSaved: string;
+  failedSavePurchaseBill: string; idProofUploaded: string; idProofUploadFailed: string;
+  fullNameSellerPh: string; streetAreaPh: string; cityPh: string; ratePerGramPh: string;
+  autoCalculatedPh: string; totalPayablePh: string; purchaseRemarksPh: string;
+  recordPurchaseBill: string; sellerDetails: string; itemDetails: string;
+  // Sales form extended
+  validNetWeightRequired: string; noCustomersFor: string; tapUploadPhoto: string;
+  grossWtField: string; netWtField: string; makingChargeField: string;
+  selectWorkerTitle: string; scanBarcodePh: string; searchProductNamePh: string;
+  searchProductIdPh: string;   newSaleTitle: string; addItemsBelow: string;
+  // Sales form extra
+  findProduct: string; searchModeBarcode: string; searchModeName: string; searchModeId: string;
+  cameraScan: string; scannerReadyLabel: string; usbBtScanner: string; scanReadyPh: string;
+  addAnotherProduct: string; billedBy: string; billedByRequired: string;
+  billPhoto: string; billPhotoOptional: string; photoSavedToBills: string;
+  paidFullAmount: string; advancePaidLabel: string; remainingLabel: string;
+  gstBreakdown: string; itemTotalInclGst: string; metalCalc: string;
+  stoneWastage: string; notCharged: string; makingLabel: string;
+  pleaseFillIn: string; noProductForBarcode: string; scanCodeInvalid: string; failedRecordSale: string;
+  itemsCountSuffix: string; browseAddCustomer: string; addNewCustomerShort: string;
+  availShort: string; gstPercentLabel: string; metalRateExample: string;
+  cardPayment: string; mixedPayment: string; bankPayment: string;
 };
 
 const en: Translations = {
   home: "Home", products: "Products", sales: "Sales", customers: "Customers",
-  bills: "Bills", workers: "Workers", profile: "Profile", purchases: "Purchases",
+  bills: "Bills", workers: "Staff", profile: "Profile", purchases: "Purchases",
   search: "Search", upload: "Upload", back: "Back", save: "Save", cancel: "Cancel",
   delete: "Delete", download: "Download", print: "Print", share: "Share",
   loading: "Loading…", noResults: "No results", viewAll: "View All", add: "Add", edit: "Edit", close: "Close",
@@ -152,11 +353,306 @@ const en: Translations = {
   voiceNotSupported: "Voice input not supported on this browser",
   selectCustomerProduct: "Please select a product and customer, and ensure price is calculated",
   searchCustomerTitle: "Select Customer",
+  exchanges: "Exchange", reports: "Reports", navMore: "More",
+  itemType: "Item Type", searchItemType: "Search item type…", customItemName: "Custom item name",
+  customItemPlaceholder: "Enter item name manually…",
+  useCustomItem: "Use custom item", customItemNameHint: "Optional note for this purchase line only — does not change the master item type.",
+  itemNameOverride: "Invoice item name", itemNameOverrideHint: "Optional — overrides name on this bill only",
+  noExchangesYet: "No exchanges yet", replacement: "Replacement", confirmed: "Confirmed", draft: "Draft",
+  newExchange: "New Exchange", exchangeDetails: "Exchange Details",
+  reportsTitle: "Reports", exportReport: "Export", auditLog: "Audit Log", allMetals: "All Metals",
+  goldMetal: "Gold", silverMetal: "Silver", daily: "Daily", monthly: "Monthly", yearly: "Yearly",
+  billsCount: "Bills", totalWeight: "Weight", loadFailed: "Could not load data",
+  attendance: "Attendance", markAttendance: "Mark Attendance", present: "Present", absent: "Absent",
+  barcodes: "Barcodes", scanBarcode: "Scan barcode",
+  pageNotFound: "Page not found", goHome: "Go Home",
+  newPurchase: "New Purchase", supplier: "Seller / Source", supplierNamePh: "Seller / source name *",
+  itemsSection: "Items", paymentSection: "Payment", savePurchase: "Save Purchase",
+  recordPurchase: "Record Purchase", searchSupplierPh: "Search seller / source, bill no…",
+  searchProductRestock: "Search existing product to restock…", newProductLine: "New product line",
+  newProduct: "New Product", attachPurchaseBill: "Attach bill/photo (optional)",
+  attachBillOptional: "Supporting document only — not required for individual sellers.",
+  purchaseAdjustment: "Purchase adjustment", purchaseAdjustmentHint: "Optional adjustment amount for this line (not a sales making charge).",
+  purchaseGstZero: "No GST", purchaseGstOptional: "Purchase GST (%)",
+  barcodeAutoHint: "Barcode will be generated automatically when saved.",
+  documentAttached: "Document attached ✓", billNoAuto: "Bill no (auto)", purchaseDetails: "Purchase Details",
+  viewDocument: "View attached document", amountPaidLabel: "Amount paid", fixedCharge: "Fixed charge",
+  percentCharge: "% charge", lineTotal: "Line total", purchaseRate: "Purchase rate/g *",
+  grossWt: "Gross wt (g)", netWt: "Net wt (g)",
+  grossWtPerPiece: "Gross Weight / Piece", netWtPerPiece: "Net Weight / Piece",
+  pcs: "pcs", pcSingular: "pc", weightTotalLabel: "total", gold: "Gold", silver: "Silver",
+  subtotalLabel: "Subtotal", gstPercent: "Purchase GST", totalLabel: "Total", supplierRequired: "Seller / source name is required",
+  addOneItem: "Add at least one item", weightRateRequired: "Enter weight and purchase rate for all items",
+  purchaseRecorded: "Purchase recorded", savePurchaseFailed: "Failed to save purchase",
+  searchFailed: "Search failed", documentUploaded: "Document uploaded", uploadFailed: "Upload failed",
+  address: "Address", cheque: "Cheque",
+  intakeTypeLabel: "Intake type", intakeMaterial: "Material / Old Jewellery",
+  intakeMelt: "Melt / Rework", intakeFinished: "Finished for Resale", intakeRestock: "Restock Existing Product",
+  notSellableStockHint: "Enters Material Stock — not sellable product stock. No barcode.",
+  sellableStockHint: "Exceptional: creates sellable product with auto-generated barcode.",
+  addMaterialLine: "Add material line", addRestockLine: "Add from catalog",
+  intakeLabel: "Intake", materialStock: "Material Stock", materialStockLot: "Material lot",
+  notRetailProduct: "Not a retail product — material stock only", materialLotStatus: "Lot status",
+  statusAvailable: "Available", statusConsumed: "Consumed", statusCancelled: "Cancelled",
+  statusProcessed: "Processed",
+  sourcePurchase: "Source purchase", viewMaterialStock: "Material stock",
+  refineRework: "Refine / Rework", refineReworkTitle: "Refine / Rework Material",
+  refineReworkConfirm: "Confirm Refine / Rework", sourceMaterial: "Source material",
+  refineRecorded: "Refine / rework recorded", refineFailed: "Could not record refine / rework",
+  selectSourceMaterial: "Select source material", searchMaterialLots: "Search purchase no., item, metal…",
+  noMaterialLotsAvailable: "No available material lots", originalNetWeight: "Original net weight",
+  remainingNetWeight: "Remaining", inputWeight: "Input weight (g)", outputWeight: "Output / recovered weight (g)",
+  wastageWeight: "Wastage", outputPurity: "Output purity", refineSummary: "Refinement summary",
+  statusPartiallyConsumed: "Partially used", lotOriginPurchase: "Purchase", lotOriginRefined: "Refined",
+  resultingMaterialLot: "Resulting material lot", parentMaterialLot: "Parent material lot",
+  totalMaterialConsumption: "Total material consumption", weightPerPiece: "Weight per piece",
+  exceedsAvailableMaterial: "Exceeds available material", productsFromLot: "Finished products from this lot",
+  purchaseReference: "Purchase reference", processingHistory: "Processing history",
+  processedByLabel: "Processed by", lotNotAvailable: "This material lot is not available for processing",
+  legacyIntakeFinished: "Legacy (product linked)",
+  createFinishedProduct: "Create Finished Product", createFinishedProductTitle: "Create Finished Product",
+  createFinishedProductConfirm: "Create Finished Product", createFinishedProductSuccess: "Finished product created",
+  createFinishedProductFailed: "Could not create finished product",
+  selectSourceForProduct: "Select source material", noEligibleMaterialSources: "No eligible material sources",
+  availableMaterial: "Available material", finishedProductSection: "Finished product",
+  intakeFinishedExceptional: "Exceptional: Buy Finished Jewellery",
+  exceptionalIntakeHint: "Rare external finished-product purchase only. Normal workflow: Material Stock → Create Finished Product.",
+  load: "Load", saleId: "Sale ID", originalSaleStep: "1. Original sale",
+  itemToExchange: "2. Item to exchange", eligibilityStep: "3. Eligibility",
+  replacementItemsStep: "4. Replacement items", summaryStep: "5. Summary",
+  applyItem: "Apply", searchProductPh: "Search in-stock product by name or barcode",
+  ownerException: "Owner exception — allow repeat exchange",
+  confirmEligibility: "I confirm the returned item is unused / tried once only",
+  evenExchange: "Even exchange", customerPays: "Customer pays", adjustmentLabel: "Adjustment (no refund)",
+  saveDraft: "Save draft", confirmExchange: "Confirm exchange", selectSaleItem: "Select an original sale item",
+  windowExpired: "Exchange window expired (7 days)", applyReplacement: "Apply at least one replacement item",
+  draftSaved: "Exchange draft saved", confirmFailed: "Confirm failed",
+  printReplacementInvoice: "Print replacement invoice", returned: "Returned", amountToCollect: "Amount to collect",
+  exchangeDateLabel: "Exchange date", originalValueUsed: "Original value used",
+  replacementValue: "Replacement value", confirming: "Confirming…",
+  replacementItemApplied: "Replacement item applied", removeUnapplied: "Apply or remove unapplied replacement items",
+  enterProductSearch: "Enter a product name or barcode", noProductsMatch: "No in-stock products matched your search",
+  couldNotLoadSale: "Could not load sale", validSaleId: "Enter a valid sale ID",
+  alreadyExchanged: "Already exchanged", daysRemaining: "day(s) remaining in 7-day window",
+  outsideWindow: "Outside 7-day exchange window.", originalSaleDate: "Original sale date:",
+  addItem: "Add item", reasonOptional: "Reason (optional)", appliedToExchange: "Applied to exchange",
+  draftEditApply: "Draft — edit then Apply",
+  today: "Today", noAttendanceRecords: "No attendance records", noWorkersToday: "No workers clocked in on this date",
+  done: "Done", working: "Working", clockIn: "Clock In", clockOut: "Clock Out", workedHours: "worked",
+  printAll: "Print All", searchBarcodePh: "Search by name, barcode, or product ID…",
+  sold: "Sold", printTag: "Print Tag", qtyLabel: "Qty",
+  selectAll: "Select All", clearSelection: "Clear Selection", printSelected: "Print Selected",
+  printNow: "Print", stickerPageOf: "Page {current} of {total}",
+  revenue: "Revenue", percentOfTotal: "% of total", exportExcel: "Export to Excel",
+  stepCategory: "Select Category", stepPeriod: "Export Period", stepDates: "Select Month & Year",
+  stepSummary: "Confirm & Download", customRange: "Custom Date Range", month: "Month",
+  fromDate: "From Date", toDate: "To Date", endDateAfterStart: "End date must be after start date",
+  previewSummary: "Preview Summary", salesExportReady: "Sales Export Ready",
+  downloadExcel: "Download Excel File", preparing: "Preparing…", startOver: "← Start Over",
+  ownerOnly: "Owner Only", hide: "Hide", show: "Show", noAuditLogs: "No audit logs yet",
+  unknown: "Unknown", couldNotLoadReport: "Could not load report data…",
+  todayLabel: "Today", thisMonth: "This Month", thisYear: "This Year",
+  diamond: "Diamond", platinum: "Platinum", other: "Other",
+  exportFailed: "Export failed", excelDownloaded: "Excel file downloaded",
+  reportTabSales: "Sales Reports", reportTabInventory: "Inventory & Purchases",
+  invReportProductStock: "Product Stock", invReportMaterialStock: "Material Stock",
+  invReportStockMovements: "Stock Movements", invReportMaterialMovements: "Material Movements",
+  invReportPurchases: "Purchases", invReportPayables: "Purchase Payables",
+  invReportRefinements: "Refinements", invReportFinishedTrace: "Finished Product Trace",
+  invReportExchanges: "Exchanges",
+  invSummaryProducts: "Products in stock", invSummaryPieces: "Pieces in stock",
+  invSummaryFinishedWeight: "Finished stock (g)", invSummaryMaterial: "Material available (g)",
+  invSummaryPendingPurchases: "Pending purchase balance",
+  invSummaryRecentMovements: "Recent stock movements (7d)",
+  invStockMovementsGramHint: "Quantity columns are in pieces (pcs). Gram columns use the product's current weight per piece — not a historical snapshot.",
+  invCol_quantity_delta: "Qty change (pcs)", invCol_quantity_before: "Qty before (pcs)", invCol_quantity_after: "Qty after (pcs)",
+  invCol_weight_per_piece: "Weight/pc (g)", invCol_movement_weight_grams: "Est. weight change (g)",
+  invMovementTypeFilter: "Movement type", invApplyFilters: "Apply filters", invRows: "rows",
+  invReconciliationTitle: "Reconciliation warnings", invReconciliationHint: "Operational quantity/weight should match ledger history. Discrepancies are shown for review only.",
+  invReconciliationProducts: "Product quantity mismatches", invReconciliationMaterial: "Material weight mismatches",
+  yes: "Yes", no: "No",
+  openingStockTitle: "Opening Stock", openingStockAction: "Opening Stock", stockAdjustmentTitle: "Stock Adjustment", stockAdjustmentAction: "Adjust Stock",
+  openingQuantity: "Opening quantity (pieces)", currentQuantity: "Current quantity",
+  effectiveDate: "Effective date", systemQuantity: "System quantity", physicalCount: "Physical count", difference: "Difference",
+  reason: "Reason",
+  openingStockSuccess: "Opening stock recorded", openingStockFailed: "Could not record opening stock",
+  stockAdjustSuccess: "Stock adjusted", stockAdjustFailed: "Could not adjust stock",
+  openingQtyRequired: "Enter opening quantity", openingReasonRequired: "Reason required (min 3 characters)",
+  physicalCountRequired: "Enter physical count", adjustReasonRequired: "Reason required (min 3 characters)",
+  adjustNoChange: "Physical count matches system — no adjustment needed",
+  confirmOpeningStock: "Confirm opening stock", confirmStockAdjustment: "Confirm adjustment",
+  openingStockConfirmHint: "Adding {qty} pieces ({total}g total) as opening stock.",
+  openingStockNotEligibleMaterial: "This product was created from material and cannot receive opening stock.",
+  productMasterQtyZeroHint: "New products start at zero quantity. Add physical stock separately via Opening Stock (management).",
+  materialOpeningTitle: "Opening Material", materialOpeningAction: "Opening Material",
+  materialOpeningHint: "Record material that existed before system tracking. No purchase is created.",
+  materialOpeningSuccess: "Opening material recorded", materialOpeningFailed: "Could not record opening material",
+  materialAdjustmentTitle: "Material Adjustment", materialAdjustmentAction: "Adjust Weight",
+  materialAdjustSuccess: "Material adjusted", materialAdjustFailed: "Could not adjust material",
+  openingWeightGrams: "Opening weight (grams)", physicalWeightGrams: "Physical weight (grams)",
+  systemWeight: "System weight", physicalWeightRequired: "Enter physical weight",
+  materialName: "Material name", materialNameRequired: "Material name required", openingWeightRequired: "Opening weight required",
+  confirmMaterialOpening: "Confirm opening material", confirmMaterialAdjustment: "Confirm material adjustment",
+  lotOriginOpening: "Opening",
+  saleRecorded: "Sale Recorded!", itemsLabel: "Items", printGstInvoice: "Print GST Invoice",
+  hidePreview: "Hide Preview", showPreview: "Show Invoice Preview",
+  viewSaleDetails: "View Sale Details", backToSales: "Back to Sales",
+  outOfStock: "Out of stock", insufficientStock: "Insufficient stock",
+  saleAddProductTitle: "Add Product to Bill",
+  saleAddStockTitle: "Add Stock for Bill",
+  saleAddProductStockQty: "Physical quantity (pieces)",
+  saleAddProductStockHint: "Recorded as opening stock when eligible, otherwise as a stock adjustment by a manager.",
+  saleAddProductCreateAndAdd: "Create & Add to Bill",
+  saleAddStockForBill: "Add Stock & Add to Bill",
+  saleAddProductFromBill: "Add New Product",
+  saleAddStockBtn: "Add Stock",
+  saleStockManagerRequired: "Only owner or manager can add stock during billing. Ask a manager to continue.",
+  saleProductAddedToBill: "Product added to bill",
+  saleAddProductQtyRequired: "Enter a positive piece quantity",
+  saleAvailableProducts: "Available Products",
+  saleSearchProductsPh: "Search product / barcode / ID",
+  saleSearchByNamePh: "Search product by name…",
+  saleSearchByNameHint: "Search by product name to find an item.",
+  salePcsAvailable: "pcs available",
+  adjustReasonPlaceholder: "e.g. New stock received or physical count correction",
+  adjustReasonFieldRequired: "Reason is required",
+  adjustReasonFieldTooShort: "Reason must be at least 3 characters",
+  productLoadFailed: "Could not load product",
+  retryLoad: "Try again",
+  cancelEdit: "Cancel",
+  metalRateLabel: "Metal Rate (₹/g)", applyToAllItems: "applies to all items",
+  fixedLabel: "₹ Fixed", percentLabel: "% Percent", selectStaff: "Select Staff Member",
+  worker: "Worker", changeLabel: "Change", paymentDetails: "Payment Details",
+  paymentMethodLabel: "Payment Method", saleNotes: "Notes", outLabel: "Out",
+  paymentRecorded: "Payment recorded", paymentFailed: "Failed to record payment",
+  allowPopupsPrint: "Allow popups to print, or use browser print from sale completion screen",
+  voidSale: "Void Sale", voidSaleTitle: "Void this sale?",
+  voidSaleConfirm: "This will mark the sale as VOIDED and restore sold stock. The original invoice and payment history will be preserved.",
+  voidSaleReason: "Reason for void", voidSaleReasonPh: "Describe the billing mistake…",
+  voidSaleSuccess: "Sale voided and stock restored", voidSaleFailed: "Could not void sale",
+  voided: "Voided", voidedAt: "Voided at", voidedBy: "Voided by", voidReason: "Void reason",
+  invoiceNoLabel: "Invoice no.",
+  catChains: "Chains", catEarrings: "Earrings", catPendants: "Pendants", catRings: "Rings",
+  catBangles: "Bangles", catNecklaces: "Necklaces",
+  failed: "Failed", loadBtn: "Load", rateLabel: "Rate", supplierLabel: "Seller / Source",
+  itemsLabel2: "Items", paidLabel: "Paid", payments: "Payments", addPayment: "Add",
+  optionalNotes: "Notes (optional)", viewAttachedDoc: "View attached document", even: "Even",
+  lineItemNameOverride: "Line item name override",
+  eligibilityCheckbox: "I confirm the returned item is unused / tried once only and eligible for exchange.",
+  originalValueEditable: "Original / exchange value (editable)",
+  exchangeConfirmedMsg: "Exchange confirmed",
+  metalValueLabel: "Metal value",
+  makingChargeAmtLabel: "Making charge",
+  taxableValueLabel: "Taxable value",
+  makingChargePctLabel: "Making charge %",
+  welcomeTitle: "Welcome",
+  noStaffYet: "No staff yet", tapToAddStaff: "Tap + to add a worker or manager",
+  profileTab: "Profile", idProofsTab: "ID Proofs",
+  statusLabel: "Status", roleLabel: "Role", profileSaved: "Profile saved", failedSaveChanges: "Failed to save changes",
+  documentRemoved: "Document removed", failedRemoveDocument: "Failed to remove document",
+  staffFieldsRequired: "Name, mobile and PIN are required",
+  managerAdded: "Manager added", workerAdded: "Worker added", failedAddStaff: "Failed to add staff member",
+  staffRemoved: "Staff member removed", failedRemoveStaff: "Failed to remove staff member",
+  joiningDateLabel: "Joining Date", internalNotesPh: "Internal notes (optional)",
+  cancelPinReset: "Cancel PIN Reset", resetLoginPin: "Reset Login PIN",
+  newPinPh6: "New PIN (4–6 digits)", pinUpdateOnSave: "PIN will update on Save",
+  uploadIdDocument: "Upload ID Document", chooseFileUpload: "Choose File & Upload",
+  docUploadHint: "Supports JPG, PNG, PDF · Max 20 MB",
+  noDocumentsYet: "No documents uploaded yet", saveChanges: "Save Changes",
+  removeStaffMember: "Remove Staff Member", removeStaffConfirm: "Remove Staff Member?",
+  removeStaffWarning: "This permanently deletes their account and all documents. Consider setting status to Inactive instead.",
+  removing: "Removing…",
+  docAadhaar: "Aadhaar Card", docPan: "PAN Card", docDrivingLicence: "Driving Licence",
+  docPassport: "Passport", docOther: "Other ID Proof",
+  emailOptionalPh: "Email (optional)", addressOptionalPh: "Address (optional)",
+  loginPinPh6: "Login PIN (4–6 digits) *",
+  fullNameRequiredPh: "Full Name *", mobileRequiredPh: "Mobile Number *",
+  activeStatus: "Active", inactiveStatus: "Inactive", inactiveBadge: "Inactive",
+  roleShortMgr: "Mgr", roleShortWorker: "Worker", emailLabel: "Email",
+  todaysAttendance: "Today's Attendance", updateClockIn: "Update In", updateClockOut: "Update Out",
+  enterPinConfirm: "Enter your PIN to confirm", currentTimeCannotChange: "Current time — cannot be changed",
+  staffAttendance: "Staff Attendance", barcodeManagement: "Barcode Management",
+  staffAttendanceDesc: "View worker clock-in / clock-out records",
+  barcodeManagementDesc: "Generate, print & reprint product barcode tags",
+  welcomeBack: "Welcome back", managerBadge: "Manager",
+  myAttendance: "My Attendance", staffToday: "Staff Today", notIn: "Not in",
+  photoUploaded: "Photo uploaded", photoUploadFailedFormat: "Photo upload failed — check file size and format",
+  fillRequiredFields: "Please fill all required fields",
+  qtyZeroOrGreater: "Quantity must be zero or greater",
+  netWeightRequired: "Net weight must be greater than zero",
+  productAdded: "Product added", productAddedBarcode: "Barcode: {barcode}",
+  failedAddProduct: "Failed to add product", editPurities: "Edit Purities",
+  doneEditingPurities: "Done", autoBarcodePh: "Auto-generated if empty",
+  barcodeAssigned: "Barcode assigned", failedAssignBarcode: "Failed to assign barcode",
+  productUpdated: "Product updated", failedUpdateProduct: "Failed to update product",
+  productDeleted: "Product deleted", failedDeleteProduct: "Failed to delete",
+  editProduct: "Edit Product",
+  stockQuantityReadOnlyHelp: "Stock quantity is changed through sales, purchases, exchanges, finished-product creation, or authorized inventory adjustments.",
+  productQuantityInvalid: "Quantity must be a whole number (0 or greater).",
+  makingChargeLabel: "Making Charge",
+  salesHistory: "Sales History", saleRef: "Sale #{id}", productIdLabel: "Product ID",
+  assignBarcode: "Assign Barcode", searchByNameBarcode: "Search by name or barcode…",
+  outShort: "Out",
+  purityMismatchWarning: "Please correct the metal type or purity before saving.",
+  correctMetalPurity: "Metal type and purity do not match",
+  sectionItem: "Item", sectionMetal: "Metal", sectionPurity: "Purity", sectionWeight: "Weight",
+  sectionPricing: "Pricing", sectionInventory: "Inventory",
+  goldPurityHint: "Select karat or fineness for gold.",
+  silverPurityHint: "Select silver fineness, e.g. 925.",
+  metalLabel: "Metal",
+  enterPin4: "Enter a 4-digit PIN", customerLoginCreated: "Customer login created",
+  failedCreateLogin: "Failed to create login", nameRequired: "Name is required",
+  contactUpdated: "Contact updated", customerLogin: "Customer Login",
+  linkedLoginAccount: "Linked login account (user #{id})",
+  createLogin: "Create Login", creatingLogin: "Creating…",
+  pin4Placeholder: "4-digit PIN", nameMobileRequired: "Name and mobile are required",
+  customerAdded: "Customer added", failedAddCustomer: "Failed to add customer",
+  syncCustomersFromBills: "Sync customers from bill records",
+  whatsappBroadcast: "WhatsApp Broadcast",
+  billDeleted: "Bill deleted", failedDeleteBill: "Failed to delete",
+  couldNotLoadPreview: "Could not load file preview",
+  pdfAttachedSuccess: "PDF attached successfully", failedAttachPdf: "Failed to attach PDF",
+  failedShareLink: "Failed to generate share link", billCopied: "Bill details copied to clipboard",
+  failedCopy: "Failed to copy", noPdfFiles: "No PDF files found",
+  onlyPdfSupported: "Only PDF files are supported.",
+  relinkFailed: "Re-link failed",
+  smartMatchingTitle: "How smart matching works",
+  matchingByLabel: "Matching is done by:",
+  sellerNameRequired: "Seller name and mobile are required",
+  netPayableRequired: "Net payable amount is required",
+  purchaseBillSaved: "Purchase bill saved", failedSavePurchaseBill: "Failed to save purchase bill",
+  idProofUploaded: "ID proof uploaded", idProofUploadFailed: "ID proof upload failed",
+  fullNameSellerPh: "Full name of seller", streetAreaPh: "Street / area",
+  cityPh: "City", ratePerGramPh: "Rate per gram",
+  autoCalculatedPh: "Auto-calculated", totalPayablePh: "Total amount to pay",
+  purchaseRemarksPh: "Any additional remarks about this purchase...",
+  recordPurchaseBill: "Record Purchase Bill", sellerDetails: "Seller Details",
+  itemDetails: "Item Details",
+  validNetWeightRequired: "Enter a valid net weight greater than zero.",
+  noCustomersFor: "No customers found for \"{query}\"",
+  tapUploadPhoto: "Tap to take or upload photo",
+  grossWtField: "Gross wt (g)", netWtField: "Net wt (g)", makingChargeField: "Making Charge",
+  selectWorkerTitle: "Select Staff Member",
+  scanBarcodePh: "Scan or type barcode…", searchProductNamePh: "Search product name…",
+  searchProductIdPh: "Enter product ID…", newSaleTitle: "New Sale", addItemsBelow: "Add items below",
+  findProduct: "Find Product", searchModeBarcode: "Barcode", searchModeName: "Name", searchModeId: "ID",
+  cameraScan: "Camera Scan", scannerReadyLabel: "Scanner Ready", usbBtScanner: "USB/BT Scanner",
+  scanReadyPh: "Ready — scan now…",
+  addAnotherProduct: "Add Another Product / Item", billedBy: "Billed By", billedByRequired: "Select staff member…",
+  billPhoto: "Bill Photo", billPhotoOptional: "(optional)", photoSavedToBills: "Photo saved to bills",
+  paidFullAmount: "Paid Full Amount", advancePaidLabel: "Advance Paid (₹)", remainingLabel: "Remaining",
+  gstBreakdown: "GST @ 3% (1.5% CGST + 1.5% SGST)", itemTotalInclGst: "Item Total (incl. GST)",
+  metalCalc: "Metal", stoneWastage: "Stone/Wastage", notCharged: "not charged", makingLabel: "Making",
+  pleaseFillIn: "Please fill in:", noProductForBarcode: "No product found for:", scanCodeInvalid: "Unrecognized product code — scan an approved MLJ QR tag",
+  failedRecordSale: "Failed to record sale", itemsCountSuffix: "item(s)",
+  browseAddCustomer: "Browse all / Add new customer", addNewCustomerShort: "Add new customer",
+  availShort: "avail", gstPercentLabel: "GST (3%)", metalRateExample: "e.g. 6000",
+  cardPayment: "Card", mixedPayment: "Mixed", bankPayment: "Bank",
 };
 
 const gu: Translations = {
   home: "હોમ", products: "ઉત્પાદન", sales: "વેચાણ", customers: "ગ્રાહક", bills: "બિલ",
-  workers: "કર્મચારી", profile: "પ્રોફાઇલ", purchases: "ખરીદી",
+  workers: "સ્ટાફ", profile: "પ્રોફાઇલ", purchases: "ખરીદી",
   search: "શોધો", upload: "અપલોડ", back: "પાછળ", save: "સાચવો", cancel: "રદ કરો",
   delete: "કાઢી નાખો", download: "ડાઉનલોડ", print: "પ્રિન્ટ", share: "શેર",
   loading: "લોડ…", noResults: "કોઈ પરિણામ નથી", viewAll: "બધા જુઓ", add: "ઉમેરો", edit: "સંપાદિત", close: "બંધ",
@@ -203,7 +699,7 @@ const gu: Translations = {
   currentPin: "હાલનો PIN", newPin: "નવો PIN", confirmPin: "નવો PIN ફરી",
   cannotBeChanged: "બદલી શકાય નહીં", pinUpdated: "PIN બદલ્યો!", nameTooShort: "નામ ઓછામાં ઓછા 2 અક્ષર",
   noSalesYet: "હજૂ કોઈ વેચાણ નથી", tapToRecord: "+ દબાવો",
-  allSales: "બધા", pending: "બાકી", partial: "અંશત:", paid: "ચૂકવ્યું", completed: "ચૂકવ્યું",
+  allSales: "બધા", pending: "બાકી", partial: "આંશિક ચુકવણી", paid: "ચૂકવ્યું", completed: "ચૂકવ્યું",
   noProductsYet: "હજૂ કોઈ ઉત્પાદન નથી", addFirstProduct: "+ દબાવો", searchProducts: "ઉત્પાદન શોધો…",
   language: "ભાષા",
   category: "શ્રેણી", productName: "ઉત્પાદનનું નામ", weightG: "વજન (ગ્રા.)", photos: "ફોટા",
@@ -229,11 +725,305 @@ const gu: Translations = {
   voiceNotSupported: "આ ડિવાઇસ પર વૉઇસ ઇનપુટ ઉપલબ્ધ નથી",
   selectCustomerProduct: "ઉત્પાદન અને ગ્રાહક પસંદ કરો અને ભાવ ગણો",
   searchCustomerTitle: "ગ્રાહક પસંદ કરો",
+  exchanges: "એક્સચેન્જ", reports: "રિપોર્ટ", navMore: "વધુ",
+  itemType: "વસ્તુ પ્રકાર", searchItemType: "વસ્તુ પ્રકાર શોધો…", customItemName: "કસ્ટમ વસ્તુ નામ",
+  customItemPlaceholder: "નામ મેન્યુઅલી દાખલ કરો…",
+  useCustomItem: "કસ્ટમ વસ્તુ વાપરો", customItemNameHint: "આ ખરીદી લાઇન માટે વૈકલ્પિક નોંધ — માસ્ટર વસ્તુ પ્રકાર બદલાતો નથી.",
+  itemNameOverride: "બિલ વસ્તુ નામ", itemNameOverrideHint: "વૈકલ્પિક — ફક્ત આ બિલ માટે",
+  noExchangesYet: "હજૂ કોઈ એક્સચેન્જ નથી", replacement: "બદલી", confirmed: "પુષ્ટિ", draft: "ડ્રાફ્ટ",
+  newExchange: "નવું એક્સચેન્જ", exchangeDetails: "એક્સચેન્જ વિગત",
+  reportsTitle: "રિપોર્ટ", exportReport: "નિકાસ", auditLog: "ઑડિટ લોગ", allMetals: "બધા ધાતુ",
+  goldMetal: "સોનું", silverMetal: "ચાંદી", daily: "દૈનિક", monthly: "માસિક", yearly: "વાર્ષિક",
+  billsCount: "બિલ", totalWeight: "વજન", loadFailed: "ડેટા લોડ ન થયો",
+  attendance: "હાજરી", markAttendance: "હાજરી નોંધો", present: "હાજર", absent: "ગેરહાજર",
+  barcodes: "બારકોડ", scanBarcode: "બારકોડ સ્કેન",
+  pageNotFound: "પાનું મળ્યું નથી", goHome: "હોમ પર જાઓ",
+  newPurchase: "નવી ખરીદી", supplier: "વિક્રેતા / સ્ત્રોત", supplierNamePh: "વિક્રેતા / સ્ત્રોત નામ *",
+  itemsSection: "વસ્તુઓ", paymentSection: "ચુકવણી", savePurchase: "ખરીદી સાચવો",
+  recordPurchase: "ખરીદી નોંધો", searchSupplierPh: "વિક્રેતા, બિલ નં. શોધો…",
+  searchProductRestock: "રિસ્ટોક માટે ઉત્પાદન શોધો…", newProductLine: "નવી ઉત્પાદન લાઇન",
+  newProduct: "નવું ઉત્પાદન", attachPurchaseBill: "બિલ/ફોટો જોડો (વૈકલ્પિક)",
+  attachBillOptional: "આધાર દસ્તાવેજ માત્ર — વ્યક્તિગત વિક્રેતા માટે જરૂરી નથી.",
+  purchaseAdjustment: "ખરીદી સમાયોજન", purchaseAdjustmentHint: "આ લાઇન માટે વૈકલ્પિક સમાયોજન રકમ (વેચાણનો મેકિંગ ચાર્જ નહીં).",
+  purchaseGstZero: "GST નથી", purchaseGstOptional: "ખરીદી GST (%)",
+  barcodeAutoHint: "સાચવતી વખતે બારકોડ આપમેળે બને છે.",
+  documentAttached: "દસ્તાવેજ જોડાયો ✓", billNoAuto: "બિલ નં. (ઓટો)", purchaseDetails: "ખરીદી વિગત",
+  viewDocument: "જોડાયેલ દસ્તાવેજ જુઓ", amountPaidLabel: "ચૂકવેલ રકમ", fixedCharge: "નિશ્ચિત ચાર્જ",
+  percentCharge: "% ચાર્જ", lineTotal: "લાઇન કુલ", purchaseRate: "ખરીદી દર/ગ્રા *",
+  grossWt: "કુલ વજન (ગ્રા)", netWt: "શુદ્ધ વજન (ગ્રા)",
+  grossWtPerPiece: "કુલ વજન / નંગ", netWtPerPiece: "નેટ વજન / નંગ",
+  pcs: "pcs", pcSingular: "pc", weightTotalLabel: "કુલ", gold: "સોનું", silver: "ચાંદી",
+  subtotalLabel: "પેટા કુલ", gstPercent: "ખરીદી GST", totalLabel: "કુલ", supplierRequired: "વિક્રેતા / સ્ત્રોત નામ જરૂરી",
+  addOneItem: "ઓછામાં ઓછી એક વસ્તુ ઉમેરો", weightRateRequired: "બધી વસ્તુ માટે વજન અને દર દાખલ કરો",
+  purchaseRecorded: "ખરીદી નોંધાઈ", savePurchaseFailed: "ખરીદી સાચવવામાં નિષ્ફળ",
+  searchFailed: "શોધ નિષ્ફળ", documentUploaded: "દસ્તાવેજ અપલોડ", uploadFailed: "અપલોડ નિષ્ફળ",
+  address: "સરનામું", cheque: "ચેક",
+  intakeTypeLabel: "પ્રવેશ પ્રકાર", intakeMaterial: "સામગ્રી / જૂના દાગીના",
+  intakeMelt: "ઓગળવું / રીવર્ક", intakeFinished: "વેચાણ માટે તૈયાર", intakeRestock: "હાલના ઉત્પાદનમાં ઉમેરો",
+  notSellableStockHint: "સામગ્રી સ્ટોકમાં જાય — વેચાણ ઉત્પાદન નહીં. બારકોડ નહીં.",
+  sellableStockHint: "અપવાદ: વેચાણ ઉત્પાદન + આપમેળે બારકોડ.",
+  addMaterialLine: "સામગ્રી લાઇન ઉમેરો", addRestockLine: "કેટલોગમાંથી ઉમેરો",
+  intakeLabel: "પ્રવેશ", materialStock: "સામગ્રી સ્ટોક", materialStockLot: "સામગ્રી લોટ",
+  notRetailProduct: "રિટેલ ઉત્પાદન નહીં — ફક્ત સામગ્રી સ્ટોક", materialLotStatus: "લોટ સ્થિતિ",
+  statusAvailable: "ઉપલબ્ધ", statusConsumed: "વપરાયેલ", statusCancelled: "રદ",
+  statusProcessed: "પ્રક્રિયા થઈ",
+  sourcePurchase: "સ્ત્રોત ખરીદી", viewMaterialStock: "સામગ્રી સ્ટોક",
+  refineRework: "રિફાઇન / રીવર્ક", refineReworkTitle: "સામગ્રી રિફાઇન / રીવર્ક",
+  refineReworkConfirm: "રિફાઇન / રીવર્ક ખાતરી કરો", sourceMaterial: "સ્ત્રોત સામગ્રી",
+  refineRecorded: "રિફાઇન / રીવર્ક નોંધાયું", refineFailed: "રિફાઇન / રીવર્ક નોંધાઈ શક્યું નહીં",
+  selectSourceMaterial: "સ્ત્રોત સામગ્રી પસંદ કરો", searchMaterialLots: "ખરીદી નં., વસ્તુ, ધાતુ શોધો…",
+  noMaterialLotsAvailable: "કોઈ ઉપલબ્ધ સામગ્રી લોટ નથી", originalNetWeight: "મૂળ શુદ્ધ વજન",
+  remainingNetWeight: "બાકી", inputWeight: "ઇનપુટ વજન (g)", outputWeight: "આઉટપુટ / પુનઃપ્રાપ્ત વજન (g)",
+  wastageWeight: "બગાડ", outputPurity: "આઉટપુટ શુદ્ધતા", refineSummary: "રિફાઇન સારાંશ",
+  statusPartiallyConsumed: "આંશિક ઉપયોગ", lotOriginPurchase: "ખરીદી", lotOriginRefined: "રિફાઇન",
+  resultingMaterialLot: "પરિણામી સામગ્રી લોટ", parentMaterialLot: "પેરેન્ટ સામગ્રી લોટ",
+  totalMaterialConsumption: "કુલ સામગ્રી વપરાશ", weightPerPiece: "પ્રતિ નંગ વજન",
+  exceedsAvailableMaterial: "ઉપલબ્ધ સામગ્રી કરતાં વધુ", productsFromLot: "આ લોટમાંથી તૈયાર ઉત્પાદનો",
+  purchaseReference: "ખરીદી સંદર્ભ", processingHistory: "પ્રક્રિયા ઇતિહાસ",
+  processedByLabel: "પ્રક્રિયા કરનાર", lotNotAvailable: "આ લોટ પ્રક્રિયા માટે ઉપલબ્ધ નથી",
+  legacyIntakeFinished: "જૂનું (ઉત્પાદન લિંક)",
+  createFinishedProduct: "તૈયાર ઉત્પાદન બનાવો", createFinishedProductTitle: "તૈયાર ઉત્પાદન બનાવો",
+  createFinishedProductConfirm: "તૈયાર ઉત્પાદન બનાવો", createFinishedProductSuccess: "તૈયાર ઉત્પાદન બન્યું",
+  createFinishedProductFailed: "તૈયાર ઉત્પાદન બનાવી શકાયું નહીં",
+  selectSourceForProduct: "સ્ત્રોત સામગ્રી પસંદ કરો", noEligibleMaterialSources: "કોઈ યોગ્ય સ્ત્રોત સામગ્રી નથી",
+  availableMaterial: "ઉપલબ્ધ સામગ્રી", finishedProductSection: "તૈયાર ઉત્પાદન",
+  intakeFinishedExceptional: "અપવાદ: તૈયાર દાગીના ખરીદો",
+  exceptionalIntakeHint: "દુર્લભ બાહ્ય ખરીદી માટે. સામાન્ય: સામગ્રી સ્ટોક → તૈયાર ઉત્પાદન બનાવો.",
+  load: "લોડ", saleId: "વેચાણ ID", originalSaleStep: "1. મૂળ વેચાણ",
+  itemToExchange: "2. એક્સચેન્જ વસ્તુ", eligibilityStep: "3. પાત્રતા",
+  replacementItemsStep: "4. બદલી વસ્તુઓ", summaryStep: "5. સારાંશ",
+  applyItem: "લાગુ કરો", searchProductPh: "નામ અથવા બારકોડથી ઉત્પાદન શોધો",
+  ownerException: "માલિક અપવાદ — પુનરાવર્તન એક્સચેન્જ",
+  confirmEligibility: "પરત વસ્તુ ન વપરાયેલ / ફક્ત એક વાર અજમાયેલ હોવાની પુષ્ટિ",
+  evenExchange: "સમાન એક્સચેન્જ", customerPays: "ગ્રાહક ચૂકવે", adjustmentLabel: "સમાયોજન (રિફંડ નહીં)",
+  saveDraft: "ડ્રાફ્ટ સાચવો", confirmExchange: "એક્સચેન્જ પુષ્ટિ", selectSaleItem: "મૂળ વેચાણ વસ્તુ પસંદ કરો",
+  windowExpired: "એક્સચેન્જ વિન્ડો સમાપ્ત (7 દિવસ)", applyReplacement: "ઓછામાં ઓછી એક બદલી વસ્તુ લાગુ કરો",
+  draftSaved: "એક્સચેન્જ ડ્રાફ્ટ સાચવ્યો", confirmFailed: "પુષ્ટિ નિષ્ફળ",
+  printReplacementInvoice: "બદલી ઇન્વોઇસ પ્રિન્ટ", returned: "પરત", amountToCollect: "વસૂલ રકમ",
+  exchangeDateLabel: "એક્સચેન્જ તારીખ", originalValueUsed: "વપરાયેલ મૂળ મૂલ્ય",
+  replacementValue: "બદલી મૂલ્ય", confirming: "પુષ્ટિ…",
+  replacementItemApplied: "બદલી વસ્તુ લાગુ", removeUnapplied: "ન લાગુ વસ્તુઓ લાગુ કરો અથવા કાઢો",
+  enterProductSearch: "ઉત્પાદન નામ અથવા બારકોડ દાખલ કરો", noProductsMatch: "કોઈ સ્ટૉક ઉત્પાદન મળ્યું નહીં",
+  couldNotLoadSale: "વેચાણ લોડ ન થયું", validSaleId: "માન્ય વેચાણ ID દાખલ કરો",
+  alreadyExchanged: "પહેલેથી એક્સચેન્જ", daysRemaining: "દિવસ બાકી (7-દિવસ વિન્ડો)",
+  outsideWindow: "7-દિવસ એક્સચેન્જ વિન્ડો બહાર.", originalSaleDate: "મૂળ વેચાણ તારીખ:",
+  addItem: "વસ્તુ ઉમેરો", reasonOptional: "કારણ (વૈકલ્પિક)", appliedToExchange: "એક્સચેન્જમાં લાગુ",
+  draftEditApply: "ડ્રાફ્ટ — સંપાદિત પછી લાગુ કરો",
+  today: "આજે", noAttendanceRecords: "કોઈ હાજરી રેકોર્ડ નથી", noWorkersToday: "આ તારીખે કોઈ કર્મચારી નથી",
+  done: "પૂર્ણ", working: "કામ કરે છે", clockIn: "ક્લોક ઇન", clockOut: "ક્લોક આઉટ", workedHours: "કામ",
+  printAll: "બધા પ્રિન્ટ", searchBarcodePh: "નામ, બારકોડ અથવા ID શોધો…",
+  sold: "વેચાયું", printTag: "ટેગ પ્રિન્ટ", qtyLabel: "જથ્થો",
+  selectAll: "બધા પસંદ", clearSelection: "પસંદગી સાફ", printSelected: "પસંદ પ્રિન્ટ",
+  printNow: "પ્રિન્ટ", stickerPageOf: "પૃષ્ઠ {current} / {total}",
+  revenue: "આવક", percentOfTotal: "કુલનો %", exportExcel: "Excel નિકાસ",
+  stepCategory: "શ્રેણી પસંદ", stepPeriod: "નિકાસ અવધિ", stepDates: "મહિનો અને વર્ષ",
+  stepSummary: "પુષ્ટિ અને ડાઉનલોડ", customRange: "કસ્ટમ તારીખ શ્રેણી", month: "મહિનો",
+  fromDate: "તારીથી", toDate: "તારી સુધી", endDateAfterStart: "અંત તારીખ શરૂઆત પછી હોવી જોઈએ",
+  previewSummary: "પૂર્વાવલોકન", salesExportReady: "વેચાણ નિકાસ તૈયાર",
+  downloadExcel: "Excel ડાઉનલોડ", preparing: "તૈયાર…", startOver: "← ફરી શરૂ",
+  ownerOnly: "માલિક માટે", hide: "છુપાવો", show: "બતાવો", noAuditLogs: "કોઈ ઑડિટ લોગ નથી",
+  unknown: "અજાણ્યું", couldNotLoadReport: "રિપોર્ટ ડેટા લોડ ન થયો",
+  todayLabel: "આજે", thisMonth: "આ મહિને", thisYear: "આ વર્ષે",
+  diamond: "હીરો", platinum: "પ્લેટિનમ", other: "અન્ય",
+  exportFailed: "નિકાસ નિષ્ફળ", excelDownloaded: "Excel ડાઉનલોડ",
+  reportTabSales: "વેચાણ અહેવાલ", reportTabInventory: "ઇન્વેન્ટરી અને ખરીદી",
+  invReportProductStock: "ઉત્પાદન સ્ટોક", invReportMaterialStock: "મટીરિયલ સ્ટોક",
+  invReportStockMovements: "સ્ટોક હલનચલન", invReportMaterialMovements: "મટીરિયલ હલનચલન",
+  invReportPurchases: "ખરીદી", invReportPayables: "બાકી ખરીદી રકમ",
+  invReportRefinements: "રિફાઇનમેન્ટ", invReportFinishedTrace: "તૈયાર ઉત્પાદન ટ્રેસ",
+  invReportExchanges: "એક્સચેન્જ",
+  invSummaryProducts: "સ્ટોકમાં ઉત્પાદન", invSummaryPieces: "સ્ટોકમાં નંગ",
+  invSummaryFinishedWeight: "તૈયાર સ્ટોક (ગ્રામ)", invSummaryMaterial: "ઉપલબ્ધ મટીરિયલ (ગ્રામ)",
+  invSummaryPendingPurchases: "બાકી ખરીદી રકમ", invSummaryRecentMovements: "તાજેતરની સ્ટોક હલનચલન (7 દિ.)",
+  invStockMovementsGramHint: "જથ્થા કૉલમ pcs માં છે. ગ્રામ કૉલમ ઉત્પાદનના વર્તમાન prati-nag vajan par adharit che — ઐતિહાસિક snapshot નહીં.",
+  invCol_quantity_delta: "ફેરફાર (pcs)", invCol_quantity_before: "પહેલાં (pcs)", invCol_quantity_after: "પછી (pcs)",
+  invCol_weight_per_piece: "વજન/pc (g)", invCol_movement_weight_grams: "અંદાજિત વજન ફેર (g)",
+  invMovementTypeFilter: "હલનચલન પ્રકાર", invApplyFilters: "ફિલ્ટર લાગુ કરો", invRows: "પંક્તિઓ",
+  invReconciliationTitle: "સુમેળ ચેતવણી", invReconciliationHint: "ઓપરેશનલ માત્રા/વજન લેજર ઇતિહાસ સાથે મેળ ખાવું જોઈએ. તફાવત માત્ર સમીક્ષા માટે.",
+  invReconciliationProducts: "ઉત્પાદન માત્રા તફાવત", invReconciliationMaterial: "મટીરિયલ વજન તફાવત",
+  yes: "હા", no: "ના",
+  openingStockTitle: "ઓપનિંગ સ્ટોક", openingStockAction: "ઓપનિંગ સ્ટોક", stockAdjustmentTitle: "સ્ટોક સમાયોજન", stockAdjustmentAction: "સ્ટોક સમાયોજન",
+  openingQuantity: "ઓપનિંગ નંગ", currentQuantity: "વર્તમાન નંગ",
+  effectiveDate: "અમલ તારીખ", systemQuantity: "સિસ્ટમ નંગ", physicalCount: "ભૌતિક ગણતરી", difference: "તફાવત",
+  reason: "કારણ",
+  openingStockSuccess: "ઓપનિંગ સ્ટોક નોંધાયો", openingStockFailed: "ઓપનિંગ સ્ટોક નિષ્ફળ",
+  stockAdjustSuccess: "સ્ટોક સમાયોજિત", stockAdjustFailed: "સ્ટોક સમાયોજન નિષ્ફળ",
+  openingQtyRequired: "ઓપનિંગ નંગ દાખલ કરો", openingReasonRequired: "કારણ જરૂરી (ઓછામાં ઓછા 3 અક્ષર)",
+  physicalCountRequired: "ભૌતિક ગણતરી દાખલ કરો", adjustReasonRequired: "કારણ જરૂરી (ઓછામાં ઓછા 3 અક્ષર)",
+  adjustNoChange: "ભૌતિક ગણતરી સિસ્ટમ સાથે મેળ ખાય છે",
+  confirmOpeningStock: "ઓપનિંગ સ્ટોક પુષ્ટિ કરો", confirmStockAdjustment: "સમાયોજન પુષ્ટિ કરો",
+  openingStockConfirmHint: "{qty} નંગ ({total}g કુલ) ઓપનિંગ સ્ટોક તરીકે ઉમેરવામાં આવશે.",
+  openingStockNotEligibleMaterial: "મટીરિયલમાંથી બનાવેલ ઉત્પાદન માટે ઓપનિંગ સ્ટોક નહીં.",
+  productMasterQtyZeroHint: "નવા ઉત્પાદનની માત્રા 0 થી શરૂ થાય. ભૌતિક સ્ટોક ઓપનિંગ સ્ટોકથી ઉમેરો.",
+  materialOpeningTitle: "ઓપનિંગ મટીરિયલ", materialOpeningAction: "ઓપનિંગ મટીરિયલ",
+  materialOpeningHint: "સિસ્ટમ પહેલાંનું મટીરિયલ નોંધો. કોઈ ખરીદી બનશે નહીં.",
+  materialOpeningSuccess: "ઓપનિંગ મટીરિયલ નોંધાયું", materialOpeningFailed: "ઓપનિંગ મટીરિયલ નિષ્ફળ",
+  materialAdjustmentTitle: "મટીરિયલ સમાયોજન", materialAdjustmentAction: "વજન સમાયોજન",
+  materialAdjustSuccess: "મટીરિયલ સમાયોજિત", materialAdjustFailed: "મટીરિયલ સમાયોજન નિષ્ફળ",
+  openingWeightGrams: "ઓપનિંગ વજન (ગ્રામ)", physicalWeightGrams: "ભૌતિક વજન (ગ્રામ)",
+  systemWeight: "સિસ્ટમ વજન", physicalWeightRequired: "ભૌતિક વજન દાખલ કરો",
+  materialName: "મટીરિયલ નામ", materialNameRequired: "મટીરિયલ નામ જરૂરી", openingWeightRequired: "ઓપનિંગ વજન જરૂરી",
+  confirmMaterialOpening: "ઓપનિંગ મટીરિયલ પુષ્ટિ", confirmMaterialAdjustment: "મટીરિયલ સમાયોજન પુષ્ટિ",
+  lotOriginOpening: "ઓપનિંગ",
+  saleRecorded: "વેચાણ નોંધાયું!", itemsLabel: "વસ્તુઓ", printGstInvoice: "GST ઇન્વોઇસ પ્રિન્ટ",
+  hidePreview: "પૂર્વાવલોકન છુપાવો", showPreview: "ઇન્વોઇસ પૂર્વાવલોકન",
+  viewSaleDetails: "વેચાણ વિગત", backToSales: "વેચાણ પર પાછા",
+  outOfStock: "સ્ટૉક નથી", insufficientStock: "અપૂરતો સ્ટૉક",
+  saleAddProductTitle: "બિલમાં ઉત્પાદન ઉમેરો",
+  saleAddStockTitle: "બિલ માટે સ્ટૉક ઉમેરો",
+  saleAddProductStockQty: "ભૌતિક જથ્થો (નંગ)",
+  saleAddProductStockHint: "યોગ્ય હોય ત્યારે ઓપનિંગ સ્ટોક, નહીં તો મેનેજર દ્વારા સ્ટોક એડજસ્ટમેન્ટ.",
+  saleAddProductCreateAndAdd: "બનાવો અને બિલમાં ઉમેરો",
+  saleAddStockForBill: "સ્ટૉક ઉમેરો અને બિલમાં ઉમેરો",
+  saleAddProductFromBill: "નવું ઉત્પાદન ઉમેરો",
+  saleAddStockBtn: "સ્ટૉક ઉમેરો",
+  saleStockManagerRequired: "બિલિંગ દરમિયાન સ્ટૉક ઉમેરવા માટે માલિક/મેનેજર જરૂરી.",
+  saleProductAddedToBill: "ઉત્પાદન બિલમાં ઉમેર્યું",
+  saleAddProductQtyRequired: "સકારાત્મક જથ્થો દાખલ કરો",
+  saleAvailableProducts: "ઉપલબ્ધ ઉત્પાદનો",
+  saleSearchProductsPh: "ઉત્પાદન / બારકોડ / ID શોધો",
+  saleSearchByNamePh: "ઉત્પાદન નામથી શોધો…",
+  saleSearchByNameHint: "વસ્તુ શોધવા ઉત્પાદન નામ દાખલ કરો.",
+  salePcsAvailable: "નંગ ઉપલબ્ધ",
+  adjustReasonPlaceholder: "દા.ત. નવો સ્ટોક મળ્યો અથવા ભૌતિક ગણતરી સુધારો",
+  adjustReasonFieldRequired: "કારણ જરૂરી છે",
+  adjustReasonFieldTooShort: "કારણ ઓછામાં ઓછા 3 અક્ષરનું હોવું જોઈએ",
+  productLoadFailed: "ઉત્પાદન લોડ થયું નહીં",
+  retryLoad: "ફરી પ્રયાસ કરો",
+  cancelEdit: "રદ કરો",
+  metalRateLabel: "ધાતુ દર (₹/ગ્રા)", applyToAllItems: "બધી વસ્તુ માટે",
+  fixedLabel: "₹ નિશ્ચિત", percentLabel: "% ટકા", selectStaff: "સ્ટાફ પસંદ કરો",
+  worker: "કર્મચારી", changeLabel: "બદલો", paymentDetails: "ચુકવણી વિગત",
+  paymentMethodLabel: "ચુકવણી પદ્ધતિ", saleNotes: "નોંધ", outLabel: "ખતમ",
+  paymentRecorded: "ચુકવણી નોંધાઈ", paymentFailed: "ચુકવણી નિષ્ફળ",
+  allowPopupsPrint: "પ્રિન્ટ માટે પોપઅપ મંજૂર કરો",
+  voidSale: "વેચાણ રદ", voidSaleTitle: "આ વેચાણ રદ કરવું?",
+  voidSaleConfirm: "વેચાણ VOIDED તરીકે ચિહ્નિત થશે અને વેચાયેલ સ્ટોક પાછો મળશે. મૂળ ઇન્વોઇસ અને ચુકવણી ઇતિહાસ સાચવાશે.",
+  voidSaleReason: "રદ કરવાનું કારણ", voidSaleReasonPh: "બિલિંગ ભૂલ વર્ણવો…",
+  voidSaleSuccess: "વેચાણ રદ થયું અને સ્ટોક પાછો મળ્યો", voidSaleFailed: "વેચાણ રદ ન થઈ શક્યું",
+  voided: "રદ", voidedAt: "રદ તારીખ", voidedBy: "રદ કરનાર", voidReason: "રદ કારણ",
+  invoiceNoLabel: "ઇન્વોઇસ નં.",
+  catChains: "સાંકળ", catEarrings: "કાનની બુટી", catPendants: "પેન્ડન્ટ", catRings: "વીંટી",
+  catBangles: "કડા", catNecklaces: "હાર",
+  failed: "નિષ્ફળ", loadBtn: "લોડ", rateLabel: "દર", supplierLabel: "વિક્રેતા / સ્ત્રોત",
+  itemsLabel2: "વસ્તુઓ", paidLabel: "ચૂકવ્યું", payments: "ચુકવણી", addPayment: "ઉમેરો",
+  optionalNotes: "નોંધ (વૈકલ્પિક)", viewAttachedDoc: "જોડાયેલ દસ્તાવેજ", even: "સમાન",
+  lineItemNameOverride: "લાઇન વસ્તુ નામ ઓવરરાઇડ",
+  eligibilityCheckbox: "હું પુષ્ટિ કરું છું કે પરત કરેલી વસ્તુ ન વપરાયેલ / ફક્ત એક વાર અજમાયેલ છે અને એક્સચેન્જ માટે પાત્ર છે.",
+  originalValueEditable: "મૂળ / એક્સચેન્જ મૂલ્ય (સંપાદન)",
+  exchangeConfirmedMsg: "એક્સચેન્જ પુષ્ટિ",
+  metalValueLabel: "ધાતુ મૂલ્ય",
+  makingChargeAmtLabel: "મેકિંગ ચાર્જ",
+  taxableValueLabel: "કરપાત્ર મૂલ્ય",
+  makingChargePctLabel: "મેકિંગ ચાર્જ %",
+  welcomeTitle: "સ્વાગત છે",
+  noStaffYet: "હજૂ કોઈ સ્ટાફ નથી", tapToAddStaff: "+ દબાવીને કર્મચારી અથવા મેનેજર ઉમેરો",
+  profileTab: "પ્રોફાઇલ", idProofsTab: "ID પુરાવા",
+  statusLabel: "સ્થિતિ", roleLabel: "ભૂમિકા", profileSaved: "પ્રોફાઇલ સાચવી", failedSaveChanges: "ફેરફાર સાચવવામાં નિષ્ફળ",
+  documentRemoved: "દસ્તાવેજ કાઢ્યો", failedRemoveDocument: "દસ્તાવેજ કાઢવામાં નિષ્ફળ",
+  staffFieldsRequired: "નામ, મોબાઈલ અને PIN જરૂરી છે",
+  managerAdded: "મેનેજર ઉમેર્યો", workerAdded: "કર્મચારી ઉમેર્યો", failedAddStaff: "સ્ટાફ ઉમેરવામાં નિષ્ફળ",
+  staffRemoved: "સ્ટાફ કાઢ્યો", failedRemoveStaff: "સ્ટાફ કાઢવામાં નિષ્ફળ",
+  joiningDateLabel: "જોડાણ તારીખ", internalNotesPh: "આંતરિક નોંધ (વૈકલ્પિક)",
+  cancelPinReset: "PIN રીસેટ રદ", resetLoginPin: "લૉગિન PIN રીસેટ",
+  newPinPh6: "નવો PIN (4–6 અંક)", pinUpdateOnSave: "સાચવો પર PIN અપડેટ થશે",
+  uploadIdDocument: "ID દસ્તાવેજ અપલોડ", chooseFileUpload: "ફાઈલ પસંદ કરો અને અપલોડ",
+  docUploadHint: "JPG, PNG, PDF · મહત્તમ 20 MB",
+  noDocumentsYet: "હજૂ કોઈ દસ્તાવેજ અપલોડ નથી", saveChanges: "ફેરફાર સાચવો",
+  removeStaffMember: "સ્ટાફ કાઢો", removeStaffConfirm: "સ્ટાફ કાઢો?",
+  removeStaffWarning: "આ ખાતું અને બધા દસ્તાવેજ કાયમી કાઢી નાખે છે. નિષ્ક્રિય સ્થિતિ વિચારો.",
+  removing: "કાઢી રહ્યા…",
+  docAadhaar: "આધાર કાર્ડ", docPan: "PAN કાર્ડ", docDrivingLicence: "ડ્રાઇવિંગ લાઇસન્સ",
+  docPassport: "પાસપોર્ટ", docOther: "અન્ય ID પુરાવો",
+  emailOptionalPh: "ઈમેલ (વૈકલ્પિક)", addressOptionalPh: "સરનામું (વૈકલ્પિક)",
+  loginPinPh6: "લૉગિન PIN (4–6 અંક) *",
+  fullNameRequiredPh: "પૂરું નામ *", mobileRequiredPh: "મોબાઈલ નં. *",
+  activeStatus: "સક્રિય", inactiveStatus: "નિષ્ક્રિય", inactiveBadge: "નિષ્ક્રિય",
+  roleShortMgr: "મેનેજર", roleShortWorker: "કર્મચારી", emailLabel: "ઈમેલ",
+  todaysAttendance: "આજની હાજરી", updateClockIn: "ઇન અપડેટ", updateClockOut: "આઉટ અપડેટ",
+  enterPinConfirm: "પુષ્ટિ માટે PIN દાખલ કરો", currentTimeCannotChange: "વર્તમાન સમય — બદલી શકાતો નથી",
+  staffAttendance: "સ્ટાફ હાજરી", barcodeManagement: "બારકોડ વ્યવસ્થા",
+  staffAttendanceDesc: "કર્મચારી ક્લોક-ઇન/આઉટ રેકોર્ડ જુઓ",
+  barcodeManagementDesc: "ઉત્પાદન બારકોડ ટેગ બનાવો, પ્રિન્ટ અને રિપ્રિન્ટ",
+  welcomeBack: "પાછા આવ્યા", managerBadge: "મેનેજર",
+  myAttendance: "મારી હાજરી", staffToday: "આજના સ્ટાફ", notIn: "હાજર નથી",
+  photoUploaded: "ફોટો અપલોડ", photoUploadFailedFormat: "ફોટો અપલોડ નિષ્ફળ — ફાઈલ તપાસો",
+  fillRequiredFields: "બધા જરૂરી ક્ષેત્ર ભરો",
+  qtyZeroOrGreater: "જથ્થો શૂન્ય અથવા વધુ હોવો જોઈએ",
+  netWeightRequired: "નેટ વજન શૂન્ય કરતાં વધુ હોવું જોઈએ",
+  productAdded: "ઉત્પાદન ઉમેર્યું", productAddedBarcode: "બારકોડ: {barcode}",
+  failedAddProduct: "ઉત્પાદન ઉમેરવામાં નિષ્ફળ", editPurities: "શુદ્ધતા સંપાદિત",
+  doneEditingPurities: "પૂર્ણ", autoBarcodePh: "ખાલી હોય તો ઓટો",
+  barcodeAssigned: "બારકોડ સોંપ્યો", failedAssignBarcode: "બારકોડ સોંપવામાં નિષ્ફળ",
+  productUpdated: "ઉત્પાદન અપડેટ", failedUpdateProduct: "ઉત્પાદન અપડેટ નિષ્ફળ",
+  productDeleted: "ઉત્પાદન કાઢ્યું", failedDeleteProduct: "કાઢવામાં નિષ્ફળ",
+  editProduct: "ઉત્પાદન સંપાદિત",
+  stockQuantityReadOnlyHelp: "સ્ટોક જથ્થો વેચાણ, ખરીદી, એક્સચેન્જ, તૈયાર ઉત્પાદન બનાવવા અથવા અધિકૃત ઇન્વેન્ટરી એડજસ્ટમેન્ટ દ્વારા બદલાય છે.",
+  productQuantityInvalid: "જથ્થો પૂર્ણ સંખ્યા હોવી જોઈએ (0 અથવા વધુ).",
+  makingChargeLabel: "મેકિંગ ચાર્જ",
+  salesHistory: "વેચાણ ઇતિહાસ", saleRef: "વેચાણ #{id}", productIdLabel: "ઉત્પાદન ID",
+  assignBarcode: "બારકોડ સોંપો", searchByNameBarcode: "નામ અથવા બારકોડથી શોધો…",
+  outShort: "ખતમ",
+  purityMismatchWarning: "સાચવતા પહેલાં ધાતુ અથવા શુદ્ધતા સુધારો.",
+  correctMetalPurity: "ધાતુ અને શુદ્ધતા મેળ ખાતી નથી",
+  sectionItem: "વસ્તુ", sectionMetal: "ધાતુ", sectionPurity: "શુદ્ધતા", sectionWeight: "વજન",
+  sectionPricing: "કિંમત", sectionInventory: "સ્ટોક",
+  goldPurityHint: "સોનાનું કેરેટ/શુદ્ધતા પસંદ કરો.",
+  silverPurityHint: "ચાંદીની શુદ્ધતા પસંદ કરો, જેમ કે 925.",
+  metalLabel: "ધાતુ",
+  enterPin4: "4-અંક PIN દાખલ કરો", customerLoginCreated: "ગ્રાહક લૉગિન બન્યું",
+  failedCreateLogin: "લૉગિન બનાવવામાં નિષ્ફળ", nameRequired: "નામ જરૂરી છે",
+  contactUpdated: "સંપર્ક અપડેટ", customerLogin: "ગ્રાહક લૉગિન",
+  linkedLoginAccount: "લિંક્ડ લૉગિન (યુઝર #{id})",
+  createLogin: "લૉગિન બનાવો", creatingLogin: "બનાવી રહ્યા…",
+  pin4Placeholder: "4-અંક PIN", nameMobileRequired: "નામ અને મોબાઈલ જરૂરી",
+  customerAdded: "ગ્રાહક ઉમેર્યો", failedAddCustomer: "ગ્રાહક ઉમેરવામાં નિષ્ફળ",
+  syncCustomersFromBills: "બિલ રેકોર્ડથી ગ્રાહક સિંક",
+  whatsappBroadcast: "WhatsApp બ્રોડકાસ્ટ",
+  billDeleted: "બિલ કાઢ્યું", failedDeleteBill: "કાઢવામાં નિષ્ફળ",
+  couldNotLoadPreview: "ફાઈલ પૂર્વાવલોકન લોડ ન થયું",
+  pdfAttachedSuccess: "PDF જોડાયો", failedAttachPdf: "PDF જોડવામાં નિષ્ફળ",
+  failedShareLink: "શેર લિંક બનાવવામાં નિષ્ફળ", billCopied: "બિલ વિગત કોપી",
+  failedCopy: "કોપી નિષ્ફળ", noPdfFiles: "કોઈ PDF ફાઈલ નથી",
+  onlyPdfSupported: "ફક્ત PDF ફાઈલો સપોર્ટ થાય છે.",
+  relinkFailed: "રી-લિંક નિષ્ફળ",
+  smartMatchingTitle: "સ્માર્ટ મેચિંગ કેવી રીતે કામ કરે",
+  matchingByLabel: "મેચિંગ આના દ્વારા:",
+  sellerNameRequired: "વિક્રેતા નામ અને મોબાઈલ જરૂરી",
+  netPayableRequired: "ચુકવવાની રકમ જરૂરી",
+  purchaseBillSaved: "ખરીદી બિલ સાચવ્યું", failedSavePurchaseBill: "બિલ સાચવવામાં નિષ્ફળ",
+  idProofUploaded: "ID પુરાવો અપલોડ", idProofUploadFailed: "ID અપલોડ નિષ્ફળ",
+  fullNameSellerPh: "વિક્રેતાનું પૂરું નામ", streetAreaPh: "શેરી / વિસ્તાર",
+  cityPh: "શહેર", ratePerGramPh: "દર પ્રતિ ગ્રામ",
+  autoCalculatedPh: "ઓટો ગણતરી", totalPayablePh: "ચુકવવાની કુલ રકમ",
+  purchaseRemarksPh: "આ ખરીદી વિશે વધારાની નોંધ...",
+  recordPurchaseBill: "ખરીદી બિલ નોંધો", sellerDetails: "વિક્રેતા વિગત",
+  itemDetails: "વસ્તુ વિગત",
+  validNetWeightRequired: "માન્ય નેટ વજન દાખલ કરો.",
+  noCustomersFor: "\"{query}\" માટે કોઈ ગ્રાહક નથી",
+  tapUploadPhoto: "ફોટો લો અથવા અપલોડ કરો",
+  grossWtField: "કુલ વજન (ગ્રા)", netWtField: "શુદ્ધ વજન (ગ્રા)", makingChargeField: "મેકિંગ ચાર્જ",
+  selectWorkerTitle: "સ્ટાફ પસંદ કરો",
+  scanBarcodePh: "બારકોડ સ્કેન અથવા ટાઈપ…", searchProductNamePh: "ઉત્પાદન નામ શોધો…",
+  searchProductIdPh: "ઉત્પાદન ID દાખલ…", newSaleTitle: "નવી વેચાણ", addItemsBelow: "નીચે વસ્તુઓ ઉમેરો",
+  findProduct: "ઉત્પાદન શોધો", searchModeBarcode: "બારકોડ", searchModeName: "નામ", searchModeId: "ID",
+  cameraScan: "કેમેરા સ્કેન", scannerReadyLabel: "સ્કેનર તૈયાર", usbBtScanner: "USB/BT સ્કેનર",
+  scanReadyPh: "તૈયાર — હવે સ્કેન કરો…",
+  addAnotherProduct: "બીજું ઉત્પાદન / વસ્તુ ઉમેરો", billedBy: "બિલ કરનાર", billedByRequired: "સ્ટાફ પસંદ કરો…",
+  billPhoto: "બિલ ફોટો", billPhotoOptional: "(વૈકલ્પિક)", photoSavedToBills: "ફોટો બિલમાં સાચવ્યો",
+  paidFullAmount: "પૂરી રકમ ચૂકવી", advancePaidLabel: "અગાઉ ચૂકવણી (₹)", remainingLabel: "બાકી",
+  gstBreakdown: "GST @ 3% (1.5% CGST + 1.5% SGST)", itemTotalInclGst: "વસ્તુ કુલ (GST સહિત)",
+  metalCalc: "ધાતુ", stoneWastage: "પથ્થર/બરબાદી", notCharged: "ચાર્જ નથી", makingLabel: "મેકિંગ",
+  pleaseFillIn: "કૃપા કરી ભરો:", noProductForBarcode: "ઉત્પાદન મળ્યું નહીં:", scanCodeInvalid: "અમાન્ય કોડ — MLJ QR ટેગ સ્કેન કરો",
+  failedRecordSale: "વેચાણ નોંધવામાં નિષ્ફળ", itemsCountSuffix: "વસ્તુ(ઓ)",
+  browseAddCustomer: "બધા જુઓ / નવો ગ્રાહક", addNewCustomerShort: "નવો ગ્રાહક ઉમેરો",
+  availShort: "ઉપલબ્ધ", gstPercentLabel: "GST (3%)", metalRateExample: "દા.ત. 6000",
+  cardPayment: "કાર્ડ", mixedPayment: "મિશ્ર", bankPayment: "બેંક",
 };
 
 const hi: Translations = {
   home: "होम", products: "उत्पाद", sales: "बिक्री", customers: "ग्राहक", bills: "बिल",
-  workers: "कर्मचारी", profile: "प्रोफ़ाइल", purchases: "खरीदारी",
+  workers: "स्टाफ", profile: "प्रोफ़ाइल", purchases: "खरीदारी",
   search: "खोजें", upload: "अपलोड", back: "वापस", save: "सहेजें", cancel: "रद्द करें",
   delete: "हटाएं", download: "डाउनलोड", print: "प्रिंट", share: "साझा करें",
   loading: "लोड…", noResults: "कोई परिणाम नहीं", viewAll: "सभी देखें", add: "जोड़ें", edit: "संपादित", close: "बंद",
@@ -306,10 +1096,313 @@ const hi: Translations = {
   voiceNotSupported: "इस डिवाइस पर वॉइस इनपुट उपलब्ध नहीं",
   selectCustomerProduct: "उत्पाद और ग्राहक चुनें और कीमत की गणना करें",
   searchCustomerTitle: "ग्राहक चुनें",
+  exchanges: "एक्सचेंज", reports: "रिपोर्ट", navMore: "और",
+  itemType: "वस्तु प्रकार", searchItemType: "वस्तु प्रकार खोजें…", customItemName: "कस्टम वस्तु नाम",
+  customItemPlaceholder: "नाम मैन्युअल दर्ज करें…",
+  useCustomItem: "कस्टम वस्तु उपयोग करें", customItemNameHint: "केवल इस खरीद पंक्ति के लिए वैकल्पिक नोट — मास्टर वस्तु प्रकार नहीं बदलता.",
+  itemNameOverride: "बिल वस्तु नाम", itemNameOverrideHint: "वैकल्पिक — केवल इस बिल के लिए",
+  noExchangesYet: "अभी कोई एक्सचेंज नहीं", replacement: "प्रतिस्थापन", confirmed: "पुष्ट", draft: "ड्राफ्ट",
+  newExchange: "नया एक्सचेंज", exchangeDetails: "एक्सचेंज विवरण",
+  reportsTitle: "रिपोर्ट", exportReport: "निर्यात", auditLog: "ऑडिट लॉग", allMetals: "सभी धातु",
+  goldMetal: "सोना", silverMetal: "चाँदी", daily: "दैनिक", monthly: "मासिक", yearly: "वार्षिक",
+  billsCount: "बिल", totalWeight: "वजन", loadFailed: "डेटा लोड नहीं हुआ",
+  attendance: "उपस्थिति", markAttendance: "उपस्थिति दर्ज करें", present: "उपस्थित", absent: "अनुपस्थित",
+  barcodes: "बारकोड", scanBarcode: "बारकोड स्कैन",
+  pageNotFound: "पृष्ठ नहीं मिला", goHome: "होम पर जाएं",
+  newPurchase: "नई खरीदारी", supplier: "विक्रेता / स्रोत", supplierNamePh: "विक्रेता / स्रोत नाम *",
+  itemsSection: "वस्तुएं", paymentSection: "भुगतान", savePurchase: "खरीदारी सहेजें",
+  recordPurchase: "खरीदारी दर्ज करें", searchSupplierPh: "विक्रेता, बिल नं. खोजें…",
+  searchProductRestock: "रीस्टॉक के लिए उत्पाद खोजें…", newProductLine: "नई उत्पाद लाइन",
+  newProduct: "नया उत्पाद", attachPurchaseBill: "बिल/फोटो जोड़ें (वैकल्पिक)",
+  attachBillOptional: "केवल सहायक दस्तावेज़ — व्यक्तिगत विक्रेताओं के लिए आवश्यक नहीं।",
+  purchaseAdjustment: "खरीद समायोजन", purchaseAdjustmentHint: "इस पंक्ति के लिए वैकल्पिक समायोजन राशि (बिक्री का मेकिंग चार्ज नहीं)।",
+  purchaseGstZero: "कोई GST नहीं", purchaseGstOptional: "खरीद GST (%)",
+  barcodeAutoHint: "सहेजने पर बारकोड स्वचालित बनेगा।",
+  documentAttached: "दस्तावेज़ जुड़ा ✓", billNoAuto: "बिल नं. (ऑटो)", purchaseDetails: "खरीदारी विवरण",
+  viewDocument: "संलग्न दस्तावेज़ देखें", amountPaidLabel: "भुगतान राशि", fixedCharge: "निश्चित शुल्क",
+  percentCharge: "% शुल्क", lineTotal: "पंक्ति कुल", purchaseRate: "खरीद दर/ग्रा *",
+  grossWt: "कुल वजन (ग्रा)", netWt: "शुद्ध वजन (ग्रा)",
+  grossWtPerPiece: "प्रति नग कुल वजन", netWtPerPiece: "प्रति नग शुद्ध वजन",
+  pcs: "pcs", pcSingular: "pc", weightTotalLabel: "कुल", gold: "सोना", silver: "चाँदी",
+  subtotalLabel: "उप-कुल", gstPercent: "खरीद GST", totalLabel: "कुल", supplierRequired: "विक्रेता / स्रोत नाम आवश्यक",
+  addOneItem: "कम से कम एक वस्तु जोड़ें", weightRateRequired: "सभी वस्तुओं के लिए वजन और दर दर्ज करें",
+  purchaseRecorded: "खरीदारी दर्ज", savePurchaseFailed: "खरीदारी सहेजने में विफल",
+  searchFailed: "खोज विफल", documentUploaded: "दस्तावेज़ अपलोड", uploadFailed: "अपलोड विफल",
+  address: "पता", cheque: "चेक",
+  intakeTypeLabel: "प्रवेश प्रकार", intakeMaterial: "सामग्री / पुराने आभूषण",
+  intakeMelt: "पिघलाना / रीवर्क", intakeFinished: "बिक्री के लिए तैयार", intakeRestock: "मौजूदा उत्पाद में जोड़ें",
+  notSellableStockHint: "सामग्री स्टॉक में जाता है — बिक्री उत्पाद नहीं। कोई बारकोड नहीं।",
+  sellableStockHint: "अपवाद: बिक्री उत्पाद + स्वचालित बारकोड।",
+  addMaterialLine: "सामग्री लाइन जोड़ें", addRestockLine: "कैटलॉग से जोड़ें",
+  intakeLabel: "प्रवेश", materialStock: "सामग्री स्टॉक", materialStockLot: "सामग्री लॉट",
+  notRetailProduct: "खुदरा उत्पाद नहीं — केवल सामग्री स्टॉक", materialLotStatus: "लॉट स्थिति",
+  statusAvailable: "उपलब्ध", statusConsumed: "उपयोग", statusCancelled: "रद्द",
+  statusProcessed: "प्रसंस्कृत",
+  sourcePurchase: "स्रोत खरीद", viewMaterialStock: "सामग्री स्टॉक",
+  refineRework: "रिफाइन / रीवर्क", refineReworkTitle: "सामग्री रिफाइन / रीवर्क",
+  refineReworkConfirm: "रिफाइन / रीवर्क पुष्टि करें", sourceMaterial: "स्रोत सामग्री",
+  refineRecorded: "रिफाइन / रीवर्क दर्ज", refineFailed: "रिफाइन / रीवर्क दर्ज नहीं हो सका",
+  selectSourceMaterial: "स्रोत सामग्री चुनें", searchMaterialLots: "खरीद नं., वस्तु, धातु खोजें…",
+  noMaterialLotsAvailable: "कोई उपलब्ध सामग्री लॉट नहीं", originalNetWeight: "मूल शुद्ध वजन",
+  remainingNetWeight: "शेष", inputWeight: "इनपुट वजन (g)", outputWeight: "आउटपुट / पुनर्प्राप्त वजन (g)",
+  wastageWeight: "बर्बादी", outputPurity: "आउटपुट शुद्धता", refineSummary: "रिफाइन सारांश",
+  statusPartiallyConsumed: "आंशिक उपयोग", lotOriginPurchase: "खरीद", lotOriginRefined: "रिफाइन",
+  resultingMaterialLot: "परिणामी सामग्री लॉट", parentMaterialLot: "मूल सामग्री लॉट",
+  totalMaterialConsumption: "कुल सामग्री खपत", weightPerPiece: "प्रति टुकड़ा वजन",
+  exceedsAvailableMaterial: "उपलब्ध सामग्री से अधिक", productsFromLot: "इस लॉट से तैयार उत्पाद",
+  purchaseReference: "खरीद संदर्भ", processingHistory: "प्रसंस्करण इतिहास",
+  processedByLabel: "प्रसंस्करण करने वाला", lotNotAvailable: "यह लॉट प्रसंस्करण के लिए उपलब्ध नहीं",
+  legacyIntakeFinished: "पुराना (उत्पाद लिंक)",
+  createFinishedProduct: "तैयार उत्पाद बनाएं", createFinishedProductTitle: "तैयार उत्पाद बनाएं",
+  createFinishedProductConfirm: "तैयार उत्पाद बनाएं", createFinishedProductSuccess: "तैयार उत्पाद बन गया",
+  createFinishedProductFailed: "तैयार उत्पाद नहीं बन सका",
+  selectSourceForProduct: "स्रोत सामग्री चुनें", noEligibleMaterialSources: "कोई योग्य स्रोत सामग्री नहीं",
+  availableMaterial: "उपलब्ध सामग्री", finishedProductSection: "तैयार उत्पाद",
+  intakeFinishedExceptional: "अपवाद: तैयार आभूषण खरीदें",
+  exceptionalIntakeHint: "दुर्लभ बाहरी खरीद के लिए। सामान्य: सामग्री स्टॉक → तैयार उत्पाद बनाएं।",
+  load: "लोड", saleId: "बिक्री ID", originalSaleStep: "1. मूल बिक्री",
+  itemToExchange: "2. एक्सचेंज वस्तु", eligibilityStep: "3. पात्रता",
+  replacementItemsStep: "4. प्रतिस्थापन वस्तुएं", summaryStep: "5. सारांश",
+  applyItem: "लागू", searchProductPh: "नाम या बारकोड से उत्पाद खोजें",
+  ownerException: "मालिक अपवाद — दोहरा एक्सचेंज",
+  confirmEligibility: "लौटाई गई वस्तु अप्रयुक्त / केवल एक बार आज़माई गई हो, इसकी पुष्टि",
+  evenExchange: "समान एक्सचेंज", customerPays: "ग्राहक भुगतान", adjustmentLabel: "समायोजन (कोई रिफंड नहीं)",
+  saveDraft: "ड्राफ्ट सहेजें", confirmExchange: "एक्सचेंज पुष्टि", selectSaleItem: "मूल बिक्री वस्तु चुनें",
+  windowExpired: "एक्सचेंज विंडो समाप्त (7 दिन)", applyReplacement: "कम से कम एक प्रतिस्थापन लागू करें",
+  draftSaved: "एक्सचेंज ड्राफ्ट सहेजा", confirmFailed: "पुष्टि विफल",
+  printReplacementInvoice: "प्रतिस्थापन इनवॉइस प्रिंट", returned: "वापस", amountToCollect: "वसूली राशि",
+  exchangeDateLabel: "एक्सचेंज तारीख", originalValueUsed: "प्रयुक्त मूल मूल्य",
+  replacementValue: "प्रतिस्थापन मूल्य", confirming: "पुष्टि…",
+  replacementItemApplied: "प्रतिस्थापन वस्तु लागू", removeUnapplied: "अप्रयुक्त वस्तुएं लागू करें या हटाएं",
+  enterProductSearch: "उत्पाद नाम या बारकोड दर्ज करें", noProductsMatch: "कोई स्टॉक उत्पाद नहीं मिला",
+  couldNotLoadSale: "बिक्री लोड नहीं हुई", validSaleId: "मान्य बिक्री ID दर्ज करें",
+  alreadyExchanged: "पहले से एक्सचेंज", daysRemaining: "दिन शेष (7-दिन विंडो)",
+  outsideWindow: "7-दिन एक्सचेंज विंडो के बाहर.", originalSaleDate: "मूल बिक्री तारीख:",
+  addItem: "वस्तु जोड़ें", reasonOptional: "कारण (वैकल्पिक)", appliedToExchange: "एक्सचेंज में लागू",
+  draftEditApply: "ड्राफ्ट — संपादित करें फिर लागू",
+  today: "आज", noAttendanceRecords: "कोई उपस्थिति रिकॉर्ड नहीं", noWorkersToday: "इस तारीख को कोई कर्मचारी नहीं",
+  done: "पूर्ण", working: "काम कर रहे", clockIn: "क्लॉक इन", clockOut: "क्लॉक आउट", workedHours: "काम",
+  printAll: "सभी प्रिंट", searchBarcodePh: "नाम, बारकोड या ID खोजें…",
+  sold: "बिका", printTag: "टैग प्रिंट", qtyLabel: "मात्रा",
+  selectAll: "सभी चुनें", clearSelection: "चयन साफ़", printSelected: "चयनित प्रिंट",
+  printNow: "प्रिंट", stickerPageOf: "पृष्ठ {current} / {total}",
+  revenue: "आय", percentOfTotal: "कुल का %", exportExcel: "Excel निर्यात",
+  stepCategory: "श्रेणी चुनें", stepPeriod: "निर्यात अवधि", stepDates: "महीना और वर्ष",
+  stepSummary: "पुष्टि और डाउनलोड", customRange: "कस्टम तारीख श्रेणी", month: "महीना",
+  fromDate: "तारीख से", toDate: "तारीख तक", endDateAfterStart: "अंत तारीख शुरू के बाद होनी चाहिए",
+  previewSummary: "पूर्वावलोकन", salesExportReady: "बिक्री निर्यात तैयार",
+  downloadExcel: "Excel डाउनलोड", preparing: "तैयार…", startOver: "← फिर शुरू",
+  ownerOnly: "केवल मालिक", hide: "छुपाएं", show: "दिखाएं", noAuditLogs: "कोई ऑडिट लॉग नहीं",
+  unknown: "अज्ञात", couldNotLoadReport: "रिपोर्ट डेटा लोड नहीं हुआ",
+  todayLabel: "आज", thisMonth: "इस महीने", thisYear: "इस वर्ष",
+  diamond: "हीरा", platinum: "प्लैटिनम", other: "अन्य",
+  exportFailed: "निर्यात विफल", excelDownloaded: "Excel डाउनलोड",
+  reportTabSales: "बिक्री रिपोर्ट", reportTabInventory: "इन्वेंटरी और खरीद",
+  invReportProductStock: "उत्पाद स्टॉक", invReportMaterialStock: "सामग्री स्टॉक",
+  invReportStockMovements: "स्टॉक गतिविधि", invReportMaterialMovements: "सामग्री गतिविधि",
+  invReportPurchases: "खरीद", invReportPayables: "बकाया खरीद राशि",
+  invReportRefinements: "रिफाइनमेंट", invReportFinishedTrace: "तैयार उत्पाद ट्रेस",
+  invReportExchanges: "एक्सचेंज",
+  invSummaryProducts: "स्टॉक में उत्पाद", invSummaryPieces: "स्टॉक में नग",
+  invSummaryFinishedWeight: "तैयार स्टॉक (ग्राम)", invSummaryMaterial: "उपलब्ध सामग्री (ग्राम)",
+  invSummaryPendingPurchases: "बकाया खरीद राशि", invSummaryRecentMovements: "हाल की स्टॉक गतिविधि (7 दिन)",
+  invStockMovementsGramHint: "मात्रा कॉलम pcs में हैं। ग्राम कॉलम वर्तमान प्रति-नग वजन का उपयोग करते हैं — ऐतिहासिक स्नैपशॉट नहीं।",
+  invCol_quantity_delta: "परिवर्तन (pcs)", invCol_quantity_before: "पहले (pcs)", invCol_quantity_after: "बाद (pcs)",
+  invCol_weight_per_piece: "वजन/pc (g)", invCol_movement_weight_grams: "अनुमानित वजन परिवर्तन (g)",
+  invMovementTypeFilter: "गतिविधि प्रकार", invApplyFilters: "फ़िल्टर लागू करें", invRows: "पंक्तियाँ",
+  invReconciliationTitle: "मेल-जोड़ चेतावनी", invReconciliationHint: "ऑपरेशनल मात्रा/वजन लेजर इतिहास से मेल खाना चाहिए। अंतर केवल समीक्षा के लिए।",
+  invReconciliationProducts: "उत्पाद मात्रा अंतर", invReconciliationMaterial: "सामग्री वजन अंतर",
+  yes: "हाँ", no: "नहीं",
+  openingStockTitle: "ओपनिंग स्टॉक", openingStockAction: "ओपनिंग स्टॉक", stockAdjustmentTitle: "स्टॉक समायोजन", stockAdjustmentAction: "स्टॉक समायोजन",
+  openingQuantity: "ओपनिंग नग", currentQuantity: "वर्तमान नग",
+  effectiveDate: "प्रभावी तिथि", systemQuantity: "सिस्टम नग", physicalCount: "भौतिक गिनती", difference: "अंतर",
+  reason: "कारण",
+  openingStockSuccess: "ओपनिंग स्टॉक दर्ज", openingStockFailed: "ओपनिंग स्टॉक विफल",
+  stockAdjustSuccess: "स्टॉक समायोजित", stockAdjustFailed: "स्टॉक समायोजन विफल",
+  openingQtyRequired: "ओपनिंग नग दर्ज करें", openingReasonRequired: "कारण आवश्यक (न्यूनतम 3 अक्षर)",
+  physicalCountRequired: "भौतिक गिनती दर्ज करें", adjustReasonRequired: "कारण आवश्यक (न्यूनतम 3 अक्षर)",
+  adjustNoChange: "भौतिक गिनती सिस्टम से मेल खाती है",
+  confirmOpeningStock: "ओपनिंग स्टॉक पुष्टि", confirmStockAdjustment: "समायोजन पुष्टि",
+  openingStockConfirmHint: "{qty} नग ({total}g कुल) ओपनिंग स्टॉक के रूप में जोड़े जाएंगे।",
+  openingStockNotEligibleMaterial: "सामग्री से बना उत्पाद ओपनिंग स्टॉक नहीं ले सकता।",
+  productMasterQtyZeroHint: "नए उत्पाद की मात्रा 0 से शुरू होती है। भौतिक स्टॉक ओपनिंग स्टॉक से जोड़ें।",
+  materialOpeningTitle: "ओपनिंग सामग्री", materialOpeningAction: "ओपनिंग सामग्री",
+  materialOpeningHint: "सिस्टम से पहले की सामग्री दर्ज करें। कोई खरीद नहीं बनेगी।",
+  materialOpeningSuccess: "ओपनिंग सामग्री दर्ज", materialOpeningFailed: "ओपनिंग सामग्री विफल",
+  materialAdjustmentTitle: "सामग्री समायोजन", materialAdjustmentAction: "वजन समायोजन",
+  materialAdjustSuccess: "सामग्री समायोजित", materialAdjustFailed: "सामग्री समायोजन विफल",
+  openingWeightGrams: "ओपनिंग वजन (ग्राम)", physicalWeightGrams: "भौतिक वजन (ग्राम)",
+  systemWeight: "सिस्टम वजन", physicalWeightRequired: "भौतिक वजन दर्ज करें",
+  materialName: "सामग्री नाम", materialNameRequired: "सामग्री नाम आवश्यक", openingWeightRequired: "ओपनिंग वजन आवश्यक",
+  confirmMaterialOpening: "ओपनिंग सामग्री पुष्टि", confirmMaterialAdjustment: "सामग्री समायोजन पुष्टि",
+  lotOriginOpening: "ओपनिंग",
+  saleRecorded: "बिक्री दर्ज!", itemsLabel: "वस्तुएं", printGstInvoice: "GST इनवॉइस प्रिंट",
+  hidePreview: "पूर्वावलोकन छुपाएं", showPreview: "इनवॉइस पूर्वावलोकन",
+  viewSaleDetails: "बिक्री विवरण", backToSales: "बिक्री पर वापस",
+  outOfStock: "स्टॉक नहीं", insufficientStock: "अपर्याप्त स्टॉक",
+  saleAddProductTitle: "बिल में उत्पाद जोड़ें",
+  saleAddStockTitle: "बिल के लिए स्टॉक जोड़ें",
+  saleAddProductStockQty: "भौतिक मात्रा (नग)",
+  saleAddProductStockHint: "योग्य होने पर ओपनिंग स्टॉक, अन्यथा मैनेजर द्वारा स्टॉक समायोजन।",
+  saleAddProductCreateAndAdd: "बनाएं और बिल में जोड़ें",
+  saleAddStockForBill: "स्टॉक जोड़ें और बिल में जोड़ें",
+  saleAddProductFromBill: "नया उत्पाद जोड़ें",
+  saleAddStockBtn: "स्टॉक जोड़ें",
+  saleStockManagerRequired: "बिलिंग के दौरान स्टॉक जोड़ने के लिए मालिक/मैनेजर आवश्यक।",
+  saleProductAddedToBill: "उत्पाद बिल में जोड़ा गया",
+  saleAddProductQtyRequired: "सकारात्मक मात्रा दर्ज करें",
+  saleAvailableProducts: "उपलब्ध उत्पाद",
+  saleSearchProductsPh: "उत्पाद / बारकोड / ID खोजें",
+  saleSearchByNamePh: "उत्पाद नाम से खोजें…",
+  saleSearchByNameHint: "वस्तु खोजने के लिए उत्पाद नाम दर्ज करें।",
+  salePcsAvailable: "नग उपलब्ध",
+  adjustReasonPlaceholder: "जैसे नया स्टॉक मिला या भौतिक गिनती सुधार",
+  adjustReasonFieldRequired: "कारण आवश्यक है",
+  adjustReasonFieldTooShort: "कारण कम से कम 3 अक्षर का होना चाहिए",
+  productLoadFailed: "उत्पाद लोड नहीं हुआ",
+  retryLoad: "फिर कोशिश करें",
+  cancelEdit: "रद्द करें",
+  metalRateLabel: "धातु दर (₹/ग्रा)", applyToAllItems: "सभी वस्तुओं पर",
+  fixedLabel: "₹ निश्चित", percentLabel: "% प्रतिशत", selectStaff: "स्टाफ चुनें",
+  worker: "कर्मचारी", changeLabel: "बदलें", paymentDetails: "भुगतान विवरण",
+  paymentMethodLabel: "भुगतान विधि", saleNotes: "नोट", outLabel: "खत्म",
+  paymentRecorded: "भुगतान दर्ज", paymentFailed: "भुगतान विफल",
+  allowPopupsPrint: "प्रिंट के लिए पॉपअप अनुमति दें",
+  voidSale: "बिक्री रद्द", voidSaleTitle: "यह बिक्री रद्द करें?",
+  voidSaleConfirm: "बिक्री VOIDED चिह्नित होगी और बेचा स्टॉक वापस होगा। मूल इनवॉइस और भुगतान इतिहास सुरक्षित रहेगा।",
+  voidSaleReason: "रद्द करने का कारण", voidSaleReasonPh: "बिलिंग गलती लिखें…",
+  voidSaleSuccess: "बिक्री रद्द और स्टॉक बहाल", voidSaleFailed: "बिक्री रद्द नहीं हो सकी",
+  voided: "रद्द", voidedAt: "रद्द समय", voidedBy: "रद्द करने वाला", voidReason: "रद्द कारण",
+  invoiceNoLabel: "इनवॉइस नं.",
+  catChains: "चेन", catEarrings: "बाली", catPendants: "पेंडेंट", catRings: "अंगूठी",
+  catBangles: "कड़ा", catNecklaces: "हार",
+  failed: "विफल", loadBtn: "लोड", rateLabel: "दर", supplierLabel: "विक्रेता / स्रोत",
+  itemsLabel2: "वस्तुएं", paidLabel: "चुकाया", payments: "भुगतान", addPayment: "जोड़ें",
+  optionalNotes: "नोट (वैकल्पिक)", viewAttachedDoc: "संलग्न दस्तावेज़", even: "समान",
+  lineItemNameOverride: "पंक्ति वस्तु नाम ओवरराइड",
+  eligibilityCheckbox: "मैं पुष्टि करता/करती हूं कि लौटाई गई वस्तु अप्रयुक्त / केवल एक बार आज़माई गई है और एक्सचेंज के लिए पात्र है।",
+  originalValueEditable: "मूल / एक्सचेंज मूल्य (संपादन)",
+  exchangeConfirmedMsg: "एक्सचेंज पुष्टि",
+  metalValueLabel: "धातु मूल्य",
+  makingChargeAmtLabel: "मेकिंग चार्ज",
+  taxableValueLabel: "कर योग्य मूल्य",
+  makingChargePctLabel: "मेकिंग चार्ज %",
+  welcomeTitle: "स्वागत है",
+  noStaffYet: "अभी कोई स्टाफ नहीं", tapToAddStaff: "+ दबाकर कर्मचारी या मैनेजर जोड़ें",
+  profileTab: "प्रोफ़ाइल", idProofsTab: "ID प्रमाण",
+  statusLabel: "स्थिति", roleLabel: "भूमिका", profileSaved: "प्रोफ़ाइल सहेजी", failedSaveChanges: "बदलाव सहेजने में विफल",
+  documentRemoved: "दस्तावेज़ हटाया", failedRemoveDocument: "दस्तावेज़ हटाने में विफल",
+  staffFieldsRequired: "नाम, मोबाइल और PIN आवश्यक",
+  managerAdded: "मैनेजर जोड़ा", workerAdded: "कर्मचारी जोड़ा", failedAddStaff: "स्टाफ जोड़ने में विफल",
+  staffRemoved: "स्टाफ हटाया", failedRemoveStaff: "स्टाफ हटाने में विफल",
+  joiningDateLabel: "जॉइनिंग तारीख", internalNotesPh: "आंतरिक नोट (वैकल्पिक)",
+  cancelPinReset: "PIN रीसेट रद्द", resetLoginPin: "लॉगिन PIN रीसेट",
+  newPinPh6: "नया PIN (4–6 अंक)", pinUpdateOnSave: "सहेजने पर PIN अपडेट होगा",
+  uploadIdDocument: "ID दस्तावेज़ अपलोड", chooseFileUpload: "फ़ाइल चुनें और अपलोड",
+  docUploadHint: "JPG, PNG, PDF · अधिकतम 20 MB",
+  noDocumentsYet: "अभी कोई दस्तावेज़ नहीं", saveChanges: "बदलाव सहेजें",
+  removeStaffMember: "स्टाफ हटाएं", removeStaffConfirm: "स्टाफ हटाएं?",
+  removeStaffWarning: "यह खाता और सभी दस्तावेज़ स्थायी हटाता है। निष्क्रिय स्थिति पर विचार करें।",
+  removing: "हटा रहे…",
+  docAadhaar: "आधार कार्ड", docPan: "PAN कार्ड", docDrivingLicence: "ड्राइविंग लाइसेंस",
+  docPassport: "पासपोर्ट", docOther: "अन्य ID प्रमाण",
+  emailOptionalPh: "ईमेल (वैकल्पिक)", addressOptionalPh: "पता (वैकल्पिक)",
+  loginPinPh6: "लॉगिन PIN (4–6 अंक) *",
+  fullNameRequiredPh: "पूरा नाम *", mobileRequiredPh: "मोबाइल नं. *",
+  activeStatus: "सक्रिय", inactiveStatus: "निष्क्रिय", inactiveBadge: "निष्क्रिय",
+  roleShortMgr: "मैनेजर", roleShortWorker: "कर्मचारी", emailLabel: "ईमेल",
+  todaysAttendance: "आज की उपस्थिति", updateClockIn: "इन अपडेट", updateClockOut: "आउट अपडेट",
+  enterPinConfirm: "पुष्टि के लिए PIN दर्ज करें", currentTimeCannotChange: "वर्तमान समय — बदला नहीं जा सकता",
+  staffAttendance: "स्टाफ उपस्थिति", barcodeManagement: "बारकोड प्रबंधन",
+  staffAttendanceDesc: "कर्मचारी क्लॉक-इन/आउट रिकॉर्ड देखें",
+  barcodeManagementDesc: "उत्पाद बारकोड टैग बनाएं, प्रिंट और रिप्रिंट",
+  welcomeBack: "वापसी पर स्वागत", managerBadge: "मैनेजर",
+  myAttendance: "मेरी उपस्थिति", staffToday: "आज के स्टाफ", notIn: "उपस्थित नहीं",
+  photoUploaded: "फ़ोटो अपलोड", photoUploadFailedFormat: "फ़ोटो अपलोड विफल — फ़ाइल जांचें",
+  fillRequiredFields: "सभी आवश्यक फ़ील्ड भरें",
+  qtyZeroOrGreater: "मात्रा शून्य या अधिक हो",
+  netWeightRequired: "शुद्ध वजन शून्य से अधिक हो",
+  productAdded: "उत्पाद जोड़ा", productAddedBarcode: "बारकोड: {barcode}",
+  failedAddProduct: "उत्पाद जोड़ने में विफल", editPurities: "शुद्धता संपादित",
+  doneEditingPurities: "पूर्ण", autoBarcodePh: "खाली हो तो ऑटो",
+  barcodeAssigned: "बारकोड सौंपा", failedAssignBarcode: "बारकोड सौंपने में विफल",
+  productUpdated: "उत्पाद अपडेट", failedUpdateProduct: "उत्पाद अपडेट विफल",
+  productDeleted: "उत्पाद हटाया", failedDeleteProduct: "हटाने में विफल",
+  editProduct: "उत्पाद संपादित",
+  stockQuantityReadOnlyHelp: "स्टॉक मात्रा बिक्री, खरीद, एक्सचेंज, तैयार उत्पाद निर्माण या अधिकृत इन्वेंटरी समायोजन से बदलती है।",
+  productQuantityInvalid: "मात्रा पूर्ण संख्या होनी चाहिए (0 या अधिक)।",
+  makingChargeLabel: "मेकिंग चार्ज",
+  salesHistory: "बिक्री इतिहास", saleRef: "बिक्री #{id}", productIdLabel: "उत्पाद ID",
+  assignBarcode: "बारकोड सौंपें", searchByNameBarcode: "नाम या बारकोड से खोजें…",
+  outShort: "खत्म",
+  purityMismatchWarning: "सहेजने से पहले धातु या शुद्धता सुधारें।",
+  correctMetalPurity: "धातु और शुद्धता मेल नहीं खाते",
+  sectionItem: "वस्तु", sectionMetal: "धातु", sectionPurity: "शुद्धता", sectionWeight: "वजन",
+  sectionPricing: "मूल्य", sectionInventory: "स्टॉक",
+  goldPurityHint: "सोने का कैरेट/शुद्धता चुनें।",
+  silverPurityHint: "चांदी की शुद्धता चुनें, जैसे 925।",
+  metalLabel: "धातु",
+  enterPin4: "4-अंक PIN दर्ज करें", customerLoginCreated: "ग्राहक लॉगिन बना",
+  failedCreateLogin: "लॉगिन बनाने में विफल", nameRequired: "नाम आवश्यक",
+  contactUpdated: "संपर्क अपडेट", customerLogin: "ग्राहक लॉगिन",
+  linkedLoginAccount: "लिंक्ड लॉगिन (यूज़र #{id})",
+  createLogin: "लॉगिन बनाएं", creatingLogin: "बना रहे…",
+  pin4Placeholder: "4-अंक PIN", nameMobileRequired: "नाम और मोबाइल आवश्यक",
+  customerAdded: "ग्राहक जोड़ा", failedAddCustomer: "ग्राहक जोड़ने में विफल",
+  syncCustomersFromBills: "बिल रिकॉर्ड से ग्राहक सिंक",
+  whatsappBroadcast: "WhatsApp ब्रॉडकास्ट",
+  billDeleted: "बिल हटाया", failedDeleteBill: "हटाने में विफल",
+  couldNotLoadPreview: "फ़ाइल पूर्वावलोकन लोड नहीं हुआ",
+  pdfAttachedSuccess: "PDF जुड़ा", failedAttachPdf: "PDF जोड़ने में विफल",
+  failedShareLink: "शेयर लिंक बनाने में विफल", billCopied: "बिल विवरण कॉपी",
+  failedCopy: "कॉपी विफल", noPdfFiles: "कोई PDF फ़ाइल नहीं",
+  onlyPdfSupported: "केवल PDF फ़ाइल समर्थित।",
+  relinkFailed: "री-लिंक विफल",
+  smartMatchingTitle: "स्मार्ट मैचिंग कैसे काम करती है",
+  matchingByLabel: "मैचिंग इनसे:",
+  sellerNameRequired: "विक्रेता नाम और मोबाइल आवश्यक",
+  netPayableRequired: "देय राशि आवश्यक",
+  purchaseBillSaved: "खरीद बिल सहेजा", failedSavePurchaseBill: "बिल सहेजने में विफल",
+  idProofUploaded: "ID प्रमाण अपलोड", idProofUploadFailed: "ID अपलोड विफल",
+  fullNameSellerPh: "विक्रेता का पूरा नाम", streetAreaPh: "गली / क्षेत्र",
+  cityPh: "शहर", ratePerGramPh: "दर प्रति ग्राम",
+  autoCalculatedPh: "ऑटो गणना", totalPayablePh: "कुल देय राशि",
+  purchaseRemarksPh: "इस खरीद के बारे में अतिरिक्त नोट...",
+  recordPurchaseBill: "खरीद बिल दर्ज", sellerDetails: "विक्रेता विवरण",
+  itemDetails: "वस्तु विवरण",
+  validNetWeightRequired: "मान्य शुद्ध वजन दर्ज करें।",
+  noCustomersFor: "\"{query}\" के लिए कोई ग्राहक नहीं",
+  tapUploadPhoto: "फ़ोटो लें या अपलोड करें",
+  grossWtField: "कुल वजन (ग्रा)", netWtField: "शुद्ध वजन (ग्रा)", makingChargeField: "मेकिंग चार्ज",
+  selectWorkerTitle: "स्टाफ चुनें",
+  scanBarcodePh: "बारकोड स्कैन या टाइप…", searchProductNamePh: "उत्पाद नाम खोजें…",
+  searchProductIdPh: "उत्पाद ID दर्ज…", newSaleTitle: "नई बिक्री", addItemsBelow: "नीचे वस्तुएं जोड़ें",
+  findProduct: "उत्पाद खोजें", searchModeBarcode: "बारकोड", searchModeName: "नाम", searchModeId: "ID",
+  cameraScan: "कैमरा स्कैन", scannerReadyLabel: "स्कैनर तैयार", usbBtScanner: "USB/BT स्कैनर",
+  scanReadyPh: "तैयार — अब स्कैन करें…",
+  addAnotherProduct: "दूसरा उत्पाद / वस्तु जोड़ें", billedBy: "बिल किया", billedByRequired: "स्टाफ चुनें…",
+  billPhoto: "बिल फ़ोटो", billPhotoOptional: "(वैकल्पिक)", photoSavedToBills: "फ़ोटो बिल में सहेजा",
+  paidFullAmount: "पूरी राशि चुकाई", advancePaidLabel: "अग्रिम (₹)", remainingLabel: "शेष",
+  gstBreakdown: "GST @ 3% (1.5% CGST + 1.5% SGST)", itemTotalInclGst: "वस्तु कुल (GST सहित)",
+  metalCalc: "धातु", stoneWastage: "पत्थर/बर्बादी", notCharged: "चार्ज नहीं", makingLabel: "मेकिंग",
+  pleaseFillIn: "कृपया भरें:", noProductForBarcode: "उत्पाद नहीं मिला:", scanCodeInvalid: "अमान्य कोड — MLJ QR टैग स्कैन करें",
+  failedRecordSale: "बिक्री दर्ज विफल", itemsCountSuffix: "वस्तु(एं)",
+  browseAddCustomer: "सभी देखें / नया ग्राहक", addNewCustomerShort: "नया ग्राहक जोड़ें",
+  availShort: "उपलब्ध", gstPercentLabel: "GST (3%)", metalRateExample: "जैसे 6000",
+  cardPayment: "कार्ड", mixedPayment: "मिश्र", bankPayment: "बैंक",
 };
 
 export const translations: Record<Language, Translations> = { en, gu, hi };
 
+export function isLanguage(value: unknown): value is Language {
+  return value === "en" || value === "gu" || value === "hi";
+}
+
+export function resolveLanguage(value: unknown): Language {
+  return isLanguage(value) ? value : "en";
+}
+
 export function t(lang: Language, key: keyof Translations): string {
-  return translations[lang][key] ?? translations.en[key] ?? key;
+  const table = translations[resolveLanguage(lang)];
+  return table[key] ?? translations.en[key] ?? key;
 }

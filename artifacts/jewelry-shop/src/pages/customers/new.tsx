@@ -31,7 +31,7 @@ export default function NewCustomerPage() {
 
   const handleSubmit = async () => {
     if (!name || !mobile) {
-      toast({ title: "Name and mobile are required", variant: "destructive" });
+      toast({ title: t("nameMobileRequired"), variant: "destructive" });
       return;
     }
     setSaving(true);
@@ -45,16 +45,16 @@ export default function NewCustomerPage() {
       if (res.status === 409) {
         const data = await res.json();
         setExistingCustomer(data.existing);
-        toast({ title: "Customer already exists with this mobile", variant: "destructive" });
+        toast({ title: t("customerAlreadyExists"), variant: "destructive" });
         return;
       }
       if (!res.ok) throw new Error("Failed");
       const customer = await res.json();
       queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
-      toast({ title: "Customer added" });
+      toast({ title: t("customerAdded") });
       navigate(`/customers/${customer.id}`);
     } catch {
-      toast({ title: "Failed to add customer", variant: "destructive" });
+      toast({ title: t("failedAddCustomer"), variant: "destructive" });
     } finally {
       setSaving(false);
     }
