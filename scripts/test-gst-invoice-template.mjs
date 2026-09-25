@@ -82,7 +82,7 @@ check("html_front_template", html2.includes("inv-doc") && html2.includes("inv-it
 check("info_table_grid", html2.includes("inv-info-table"));
 check("tax_table_grid", html2.includes("inv-tax-table") && html2.includes(">Tax<") && html2.includes(">Rate<"));
 check("footer_anchored", html2.includes("inv-main") && html2.includes('class="inv-footer"'));
-check("a4_fill_layout", html2.includes("inv-body-fill") && html2.includes("height: 297mm"));
+check("a4_fill_layout", html2.includes("inv-body-fill") && html2.includes("height: 297mm") && html2.includes("padding: 5mm"));
 check("table_spacer", html2.includes("inv-row-spacer"));
 check("fixed_table_layout", html2.includes("table-layout: fixed"));
 check("bis_logo", html2.includes("bis-logo.png"));
@@ -92,14 +92,22 @@ check("customer_state_removed", !html2.includes('data-invoice-field="customer-st
 check("payment_ref_label", html2.includes("Payment Ref. No."));
 check("for_text_removed", !html2.includes(">For :<") && !html2.includes(">For:<"));
 check("taxable_value_label", html2.includes("Taxable Value") && !html2.includes("Taxable&lt;br&gt;Value"));
-check("larger_mlj_logo", html2.includes('width="80" height="80"'));
-check("larger_bis_logo", html2.includes('width="68" height="68"'));
-check("back_gujarati_terms", html2.includes("વેચાણ બિલ માટેના નિયમો અને શરતો"));
+check("mlj_logo_css_controlled", !html2.includes('class="inv-mlj-logo"') || !html2.match(/inv-mlj-logo[^>]*width="/));
+check("bis_logo_css_controlled", !html2.includes('class="inv-bis"') || !html2.match(/inv-bis[^>]*width="/));
+check("print_safe_inset", html2.includes("padding: 5mm") && html2.includes("width: 100%") && html2.includes("height: 100%"));
+check("print_mlj_logo_css", html2.includes("width: 30mm") && html2.includes("height: 30mm"));
+check("print_bis_logo_css", html2.includes("width: 26mm") && html2.includes("height: 26mm"));
+check("screen_mlj_logo_css", html2.includes("width: 22mm") && html2.includes("height: 22mm"));
+check("back_gujarati_terms", html2.includes("શરતો અને નિયમો"));
+check("back_term_1", html2.includes("ગ્રાહકે બિલ લેતી વખતે બિલમાં દર્શાવેલ વિગતો"));
+check("back_term_10", html2.includes("કોઈપણ વિવાદ માટે લાગુ પડતા કાયદા મુજબ કાર્યવાહી કરવામાં આવશે."));
+check("back_ten_terms", (html2.match(/<li><span class="inv-back-num">/g) ?? []).length === 10);
 check("back_gujarati_font", html2.includes("inv-back-gu"));
 check("back_bank_details", html2.includes("3644170162") && html2.includes("HDFC0008556"));
 check("back_visit_again", html2.includes("Visit Again"));
 check("two_pages_normal", (html2.match(/class="invoice-page/g) ?? []).length === 2);
 check("page_break_css", html2.includes("@page { size: A4 portrait; margin: 0; }"));
+check("back_page_break", html2.includes("invoice-page-back") && html2.includes("page-break-before: always"));
 check("print_color_adjust", html2.includes("print-color-adjust: exact"));
 check("a4_width", html2.includes("width: 210mm"));
 

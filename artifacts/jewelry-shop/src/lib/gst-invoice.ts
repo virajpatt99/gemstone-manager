@@ -370,12 +370,12 @@ export function buildInvoiceFieldValues(sale: InvoiceSnapshot, lang: Language): 
 
 function renderHeader(mljLogo: string, bisLogo: string): string {
   return `<div class="inv-header">
-    <img class="inv-mlj-logo" src="${escapeHtml(mljLogo)}" alt="MLJ" width="80" height="80" />
+    <img class="inv-mlj-logo" src="${escapeHtml(mljLogo)}" alt="MLJ" />
     <div>
       <div class="inv-shop-name">${escapeHtml(SHOP.nameLine1)}<br/><span class="inv-shop-sub">${escapeHtml(SHOP.nameLine2)}</span></div>
       <div class="inv-shop-contact">${escapeHtml(SHOP.address)}<br/>${escapeHtml(SHOP.phone)}</div>
     </div>
-    <img class="inv-bis" src="${escapeHtml(bisLogo)}" alt="BIS Hallmark" width="68" height="68" />
+    <img class="inv-bis" src="${escapeHtml(bisLogo)}" alt="BIS Hallmark" />
   </div>
   <div class="inv-categories">${escapeHtml(SHOP.categories)}</div>`;
 }
@@ -581,20 +581,20 @@ function renderBackPage(mljLogo: string): string {
         <div class="inv-back-tagline">${escapeHtml(INVOICE_BACK_SHOP.tagline)}</div>
       </div>
       <div class="inv-back-body">
-        <div class="inv-back-section">
+        <div class="inv-back-section inv-back-section-terms">
           <div class="inv-back-section-title inv-back-gu">${escapeHtml(INVOICE_BACK_TERMS.title)}</div>
           <div class="inv-back-section-body">
             <ol class="inv-back-terms-list">${terms}</ol>
           </div>
         </div>
-        <div class="inv-back-section">
+        <div class="inv-back-section inv-back-section-care">
           <div class="inv-back-section-title inv-back-gu">${escapeHtml(INVOICE_BACK_CARE.title)}</div>
           <div class="inv-back-section-body">
             <div class="inv-back-care-grid">${care}</div>
             <div class="inv-back-care-footer inv-back-gu">${escapeHtml(INVOICE_BACK_CARE.footer)}</div>
           </div>
         </div>
-        <div class="inv-back-section">
+        <div class="inv-back-section inv-back-section-banks">
           <div class="inv-back-section-title inv-back-gu">${escapeHtml(INVOICE_BACK_BANKS.title)}</div>
           <div class="inv-back-section-body">
             <div class="inv-back-banks">${banks}</div>

@@ -147,6 +147,21 @@ export function planFrontPages<T>(items: T[]): FrontPagePlan<T>[] {
   return pages;
 }
 
+/** Inset from physical A4 edge so borders are not clipped by printer non-printable area. */
+export const INVOICE_PRINT_SAFE_INSET = "5mm";
+export const INVOICE_PAGE_WIDTH = "210mm";
+export const INVOICE_PAGE_HEIGHT = "297mm";
+
+/** Header logo sizes — screen preview (mm) vs print (mm). */
+export const INVOICE_MLJ_LOGO_SCREEN_SIZE = "22mm";
+export const INVOICE_BIS_LOGO_SCREEN_SIZE = "20mm";
+export const INVOICE_MLJ_LOGO_PRINT_SIZE = "30mm";
+export const INVOICE_BIS_LOGO_PRINT_SIZE = "26mm";
+export const INVOICE_HEADER_COL_MLJ_SCREEN = "24mm";
+export const INVOICE_HEADER_COL_BIS_SCREEN = "22mm";
+export const INVOICE_HEADER_COL_MLJ_PRINT = "32mm";
+export const INVOICE_HEADER_COL_BIS_PRINT = "28mm";
+
 export function buildInvoiceStyles(): string {
   return `${buildFrontInvoiceStyles()}${buildBackPageStyles()}`;
 }
@@ -163,17 +178,25 @@ function buildFrontInvoiceStyles(): string {
     print-color-adjust: exact;
   }
   .invoice-page {
-    width: 210mm;
-    height: 297mm;
+    width: ${INVOICE_PAGE_WIDTH};
+    height: ${INVOICE_PAGE_HEIGHT};
+    padding: ${INVOICE_PRINT_SAFE_INSET};
     page-break-after: always;
     break-after: page;
+    page-break-inside: avoid;
+    break-inside: avoid;
     background: #fff;
     overflow: hidden;
   }
-  .invoice-page:last-child { page-break-after: auto; break-after: auto; }
+  .invoice-page-back {
+    page-break-before: always;
+    break-before: page;
+    page-break-after: auto;
+    break-after: auto;
+  }
   .inv-doc {
-    width: 210mm;
-    height: 297mm;
+    width: 100%;
+    height: 100%;
     border: 2px solid #b8922e;
     display: flex;
     flex-direction: column;
@@ -202,16 +225,18 @@ function buildFrontInvoiceStyles(): string {
   .inv-header {
     background: linear-gradient(180deg, #1a1a1a 0%, #2d2d2d 40%, #1a1a1a 100%);
     color: #d4af37;
-    padding: 10px 12px 8px;
+    padding: 2mm 3mm;
     display: grid;
-    grid-template-columns: 88px 1fr 88px;
-    gap: 10px;
+    grid-template-columns: ${INVOICE_HEADER_COL_MLJ_SCREEN} 1fr ${INVOICE_HEADER_COL_BIS_SCREEN};
+    gap: 2mm;
     align-items: center;
     border-bottom: 2px solid #b8922e;
   }
   .inv-mlj-logo {
-    width: 80px;
-    height: 80px;
+    width: ${INVOICE_MLJ_LOGO_SCREEN_SIZE};
+    height: ${INVOICE_MLJ_LOGO_SCREEN_SIZE};
+    max-width: ${INVOICE_MLJ_LOGO_SCREEN_SIZE};
+    max-height: ${INVOICE_MLJ_LOGO_SCREEN_SIZE};
     object-fit: contain;
     object-position: center;
     border-radius: 4px;
@@ -220,23 +245,36 @@ function buildFrontInvoiceStyles(): string {
   }
   .inv-shop-name {
     text-align: center;
-    font-size: 19px;
-    font-weight: 700;
+    font-size: 26px;
+    font-weight: 400;
+    font-family: Georgia, "Times New Roman", Times, serif;
     letter-spacing: 0.5px;
     line-height: 1.15;
     text-transform: uppercase;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    text-shadow:
+      0 0 1px rgba(255, 255, 255, 0.42),
+      0 0 2px rgba(255, 247, 225, 0.18),
+      1px -1px 0 rgba(255, 255, 255, 0.28),
+      2px 1px 0 rgba(255, 255, 255, 0.14),
+      -1px 2px 0 rgba(255, 252, 240, 0.12),
+      3px -2px 0 rgba(255, 255, 255, 0.1),
+      -2px -1px 0 rgba(255, 255, 255, 0.08);
   }
-  .inv-shop-sub { font-size: 12px; letter-spacing: 3px; margin-top: 2px; }
+  .inv-shop-sub { font-size: 16px; letter-spacing: 3px; margin-top: 2px; }
   .inv-shop-contact {
     text-align: center;
-    font-size: 9px;
+    font-size: 11px;
     color: #e8d5a3;
     margin-top: 4px;
     line-height: 1.35;
   }
   .inv-bis {
-    width: 68px;
-    height: 68px;
+    width: ${INVOICE_BIS_LOGO_SCREEN_SIZE};
+    height: ${INVOICE_BIS_LOGO_SCREEN_SIZE};
+    max-width: ${INVOICE_BIS_LOGO_SCREEN_SIZE};
+    max-height: ${INVOICE_BIS_LOGO_SCREEN_SIZE};
     object-fit: contain;
     object-position: center;
     justify-self: end;
@@ -527,18 +565,43 @@ function buildFrontInvoiceStyles(): string {
     .invoice-page { margin: 0 auto 12px; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
   }
   @media print {
-    html, body { width: 210mm; margin: 0; padding: 0; }
+    html, body { margin: 0; padding: 0; }
     .no-print { display: none !important; }
-    .invoice-page { margin: 0; box-shadow: none; page-break-inside: avoid; break-inside: avoid; }
-    .inv-doc { border-width: 1.5px; }
+    .invoice-page {
+      margin: 0;
+      padding: ${INVOICE_PRINT_SAFE_INSET};
+      width: ${INVOICE_PAGE_WIDTH};
+      height: ${INVOICE_PAGE_HEIGHT};
+      box-shadow: none;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .inv-header {
+      grid-template-columns: ${INVOICE_HEADER_COL_MLJ_PRINT} 1fr ${INVOICE_HEADER_COL_BIS_PRINT};
+      gap: 2mm;
+      padding: 2mm 3mm;
+    }
+    .inv-mlj-logo {
+      width: ${INVOICE_MLJ_LOGO_PRINT_SIZE};
+      height: ${INVOICE_MLJ_LOGO_PRINT_SIZE};
+      max-width: ${INVOICE_MLJ_LOGO_PRINT_SIZE};
+      max-height: ${INVOICE_MLJ_LOGO_PRINT_SIZE};
+    }
+    .inv-bis {
+      width: ${INVOICE_BIS_LOGO_PRINT_SIZE};
+      height: ${INVOICE_BIS_LOGO_PRINT_SIZE};
+      max-width: ${INVOICE_BIS_LOGO_PRINT_SIZE};
+      max-height: ${INVOICE_BIS_LOGO_PRINT_SIZE};
+    }
+    .inv-doc { border-width: 2px; }
   }`;
 }
 
 function buildBackPageStyles(): string {
   return `
   .inv-back-doc {
-    width: 210mm;
-    height: 297mm;
+    width: 100%;
+    height: 100%;
     border: 2px solid #b8922e;
     display: flex;
     flex-direction: column;
@@ -592,8 +655,8 @@ function buildBackPageStyles(): string {
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: 9px 11px 7px;
-    gap: 8px;
+    padding: 7px 10px 6px;
+    gap: 6px;
     overflow: hidden;
   }
   .inv-back-section {
@@ -609,18 +672,21 @@ function buildBackPageStyles(): string {
   .inv-back-section-title {
     background: linear-gradient(180deg, #e8d5a3 0%, #d4bc7a 100%);
     font-weight: 700;
-    font-size: 12.5px;
-    padding: 6px 9px;
+    font-size: 12px;
+    padding: 5px 8px;
     border-bottom: 1px solid #b8922e;
     color: #2b2118;
     text-align: center;
   }
   .inv-back-section-body {
-    padding: 8px 10px;
+    padding: 6px 8px;
     flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
   }
+  .inv-back-section-terms { flex: 1.15 1 auto; }
+  .inv-back-section-care { flex: 0.95 1 auto; }
+  .inv-back-section-banks { flex: 0.75 0 auto; }
   .inv-back-terms-list {
     list-style: none;
     margin: 0;
@@ -628,21 +694,21 @@ function buildBackPageStyles(): string {
   }
   .inv-back-terms-list li {
     display: grid;
-    grid-template-columns: 22px 1fr;
-    gap: 8px;
-    margin-bottom: 6px;
+    grid-template-columns: 20px 1fr;
+    gap: 6px;
+    margin-bottom: 4px;
     align-items: start;
-    font-size: 11px;
-    line-height: 1.55;
+    font-size: 10px;
+    line-height: 1.42;
   }
   .inv-back-terms-list li:last-child { margin-bottom: 0; }
   .inv-back-num {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     background: #2b2118;
     color: #f5e6c8;
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 700;
     display: flex;
     align-items: center;
@@ -652,16 +718,16 @@ function buildBackPageStyles(): string {
   .inv-back-care-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px 10px;
+    gap: 5px 8px;
     height: 100%;
   }
   .inv-back-care-item {
     display: grid;
-    grid-template-columns: 30px 1fr;
-    gap: 7px;
+    grid-template-columns: 28px 1fr;
+    gap: 6px;
     align-items: start;
-    font-size: 11px;
-    line-height: 1.55;
+    font-size: 10px;
+    line-height: 1.42;
   }
   .inv-back-care-icon {
     width: 26px;
@@ -678,13 +744,13 @@ function buildBackPageStyles(): string {
   }
   .inv-back-care-footer {
     text-align: center;
-    font-size: 10.5px;
+    font-size: 9.5px;
     font-weight: 600;
     color: #5c4a1f;
-    margin-top: 6px;
-    padding-top: 5px;
+    margin-top: 4px;
+    padding-top: 4px;
     border-top: 1px dashed #d4bc7a;
-    line-height: 1.5;
+    line-height: 1.4;
   }
   .inv-back-banks {
     display: grid;
@@ -705,7 +771,7 @@ function buildBackPageStyles(): string {
     text-align: center;
     border-bottom: 1px solid #b8922e;
   }
-  .inv-back-bank-details { padding: 7px 8px; font-size: 11px; line-height: 1.55; }
+  .inv-back-bank-details { padding: 6px 7px; font-size: 10px; line-height: 1.42; }
   .inv-back-bank-details div { margin-bottom: 2px; }
   .inv-back-bank-details div:last-child { margin-bottom: 0; }
   .inv-back-footer {
@@ -728,6 +794,9 @@ function buildBackPageStyles(): string {
     color: #5c4a1f;
   }
   @media print {
-    .inv-back-doc { border-width: 1.5px; }
+    .inv-back-doc { border-width: 2px; page-break-inside: avoid; break-inside: avoid; }
+    .inv-back-terms-list li { font-size: 9.5px; line-height: 1.38; margin-bottom: 3px; }
+    .inv-back-care-item { font-size: 9.5px; line-height: 1.38; }
+    .inv-back-bank-details { font-size: 9.5px; line-height: 1.38; }
   }`;
 }
