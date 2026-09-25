@@ -6,11 +6,11 @@ services:
     name: gemstone-manager
     runtime: node
     region: singapore          # closest to India + your Supabase (Tokyo)
-    plan: free                 # change to "starter" (~$7/mo) to avoid cold-start sleep
+    plan: starter              # avoids free-tier cold-start sleep
     healthCheckPath: /api/healthz
     buildCommand: >-
       npm install -g pnpm@11 &&
-      pnpm install --no-frozen-lockfile &&
+      pnpm install --frozen-lockfile --prod=false &&
       PORT=5173 BASE_PATH=/ pnpm --filter @workspace/jewelry-shop build &&
       pnpm --filter @workspace/api-server build
     startCommand: node artifacts/api-server/dist/index.mjs
