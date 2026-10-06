@@ -13,6 +13,7 @@ import { formatPurityValue, validateMetalPurity } from "@/lib/purity";
 import { ProductPurityPicker } from "@/components/ProductPurityPicker";
 import { defaultPurityForMetal } from "@workspace/jewellery-items";
 import StickerPrintPreview, { JewellerySticker } from "@/components/StickerPrintPreview";
+import JoshStickerPrintPreview from "@/components/JoshStickerPrintPreview";
 import { getApiErrorMessage } from "@/lib/apiErrorMessage";
 import { productStockBadgeKey } from "@/lib/productStockDisplay";
 import { parseProductQuantityInput } from "@/lib/productQuantityValidation";
@@ -34,6 +35,7 @@ export default function ProductDetailPage({ id }: { id: number }) {
   const [isEditing, setIsEditing] = useState(false);
   const [salesHistory, setSalesHistory] = useState<any[]>([]);
   const [showStickerPrint, setShowStickerPrint] = useState(false);
+  const [showJoshStickerPrint, setShowJoshStickerPrint] = useState(false);
   const [assigningBarcode, setAssigningBarcode] = useState(false);
   const [editForm, setEditForm] = useState({
     name: "", quantity: "", weight: "", grossWeight: "", purity: "",
@@ -184,6 +186,10 @@ export default function ProductDetailPage({ id }: { id: number }) {
 
   const handlePrintTag = () => {
     setShowStickerPrint(true);
+  };
+
+  const handlePrintJoshTag = () => {
+    setShowJoshStickerPrint(true);
   };
 
   if (isLoading && !product) {
@@ -416,6 +422,10 @@ export default function ProductDetailPage({ id }: { id: number }) {
                   className="flex items-center gap-1.5 px-3 py-2 bg-primary/10 border border-primary/30 rounded-xl text-xs font-semibold text-primary active:scale-95 transition-all">
                   <Printer size={13} /> {t("printTag")}
                 </button>
+                <button onClick={handlePrintJoshTag}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-secondary border border-primary/40 rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all">
+                  <Printer size={13} /> {t("printJoshTag")}
+                </button>
               </div>
             </div>
             <div className="flex justify-center bg-white rounded-xl py-3 px-2 overflow-hidden mb-2">
@@ -460,6 +470,17 @@ export default function ProductDetailPage({ id }: { id: number }) {
         printLabel={t("printTag")}
         cancelLabel={t("cancel")}
         pageLabel={(current, total) => `${current} / ${total}`}
+      />
+
+      <JoshStickerPrintPreview
+        open={showJoshStickerPrint}
+        onClose={() => setShowJoshStickerPrint(false)}
+        products={[p]}
+        lang={lang}
+        title={t("printJoshTag")}
+        printLabel={t("printNow")}
+        cancelLabel={t("cancel")}
+        tagLabel={(current, total) => t("joshTagOf").replace("{current}", String(current)).replace("{total}", String(total))}
       />
 
       {showDelete && (

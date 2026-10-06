@@ -6,6 +6,7 @@ type Props = {
   value: string;
   /** QR square size in mm — defaults to sticker print config */
   sizeMm?: number;
+  errorCorrectionLevel?: "L" | "M" | "Q" | "H";
   className?: string;
 };
 
@@ -13,11 +14,12 @@ type Props = {
 export function ProductQrCode({
   value,
   sizeMm = STICKER_PRINT_CONFIG.qrSizeMm,
+  errorCorrectionLevel = STICKER_PRINT_CONFIG.qrErrorCorrectionLevel,
   className,
 }: Props) {
   const svg = useMemo(
-    () => stickerQrSvg(value, sizeMm, STICKER_PRINT_CONFIG.qrErrorCorrectionLevel),
-    [value, sizeMm],
+    () => stickerQrSvg(value, sizeMm, errorCorrectionLevel),
+    [value, sizeMm, errorCorrectionLevel],
   );
   return (
     <div

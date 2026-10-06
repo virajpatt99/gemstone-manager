@@ -142,6 +142,7 @@ export type Translations = {
   // Barcodes
   printAll: string; searchBarcodePh: string; sold: string; printTag: string; qtyLabel: string;
   selectAll: string; clearSelection: string; printSelected: string; printNow: string; stickerPageOf: string;
+  printJoshTag: string; printAllJosh: string; printSelectedJosh: string; joshTagOf: string;
   // Reports wizard
   revenue: string; percentOfTotal: string; exportExcel: string; stepCategory: string; stepPeriod: string;
   stepDates: string; stepSummary: string; customRange: string; month: string; fromDate: string; toDate: string;
@@ -443,6 +444,8 @@ const en: Translations = {
   sold: "Sold", printTag: "Print Tag", qtyLabel: "Qty",
   selectAll: "Select All", clearSelection: "Clear Selection", printSelected: "Print Selected",
   printNow: "Print", stickerPageOf: "Page {current} of {total}",
+  printJoshTag: "Print JOSH Tag", printAllJosh: "Print All JOSH Tags",
+  printSelectedJosh: "Print Selected JOSH Tags", joshTagOf: "JOSH tag {current} of {total}",
   revenue: "Revenue", percentOfTotal: "% of total", exportExcel: "Export to Excel",
   stepCategory: "Select Category", stepPeriod: "Export Period", stepDates: "Select Month & Year",
   stepSummary: "Confirm & Download", customRange: "Custom Date Range", month: "Month",
@@ -815,6 +818,8 @@ const gu: Translations = {
   sold: "વેચાયું", printTag: "ટેગ પ્રિન્ટ", qtyLabel: "જથ્થો",
   selectAll: "બધા પસંદ", clearSelection: "પસંદગી સાફ", printSelected: "પસંદ પ્રિન્ટ",
   printNow: "પ્રિન્ટ", stickerPageOf: "પૃષ્ઠ {current} / {total}",
+  printJoshTag: "JOSH ટેગ પ્રિન્ટ", printAllJosh: "બધા JOSH ટેગ",
+  printSelectedJosh: "પસંદ JOSH ટેગ", joshTagOf: "JOSH ટેગ {current} / {total}",
   revenue: "આવક", percentOfTotal: "કુલનો %", exportExcel: "Excel નિકાસ",
   stepCategory: "શ્રેણી પસંદ", stepPeriod: "નિકાસ અવધિ", stepDates: "મહિનો અને વર્ષ",
   stepSummary: "પુષ્ટિ અને ડાઉનલોડ", customRange: "કસ્ટમ તારીખ શ્રેણી", month: "મહિનો",
@@ -1186,6 +1191,8 @@ const hi: Translations = {
   sold: "बिका", printTag: "टैग प्रिंट", qtyLabel: "मात्रा",
   selectAll: "सभी चुनें", clearSelection: "चयन साफ़", printSelected: "चयनित प्रिंट",
   printNow: "प्रिंट", stickerPageOf: "पृष्ठ {current} / {total}",
+  printJoshTag: "JOSH टैग प्रिंट", printAllJosh: "सभी JOSH टैग",
+  printSelectedJosh: "चयनित JOSH टैग", joshTagOf: "JOSH टैग {current} / {total}",
   revenue: "आय", percentOfTotal: "कुल का %", exportExcel: "Excel निर्यात",
   stepCategory: "श्रेणी चुनें", stepPeriod: "निर्यात अवधि", stepDates: "महीना और वर्ष",
   stepSummary: "पुष्टि और डाउनलोड", customRange: "कस्टम तारीख श्रेणी", month: "महीना",

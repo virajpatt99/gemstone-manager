@@ -10,6 +10,7 @@ import { productDisplayName } from "@/lib/itemDisplay";
 import { categoryLabel } from "@/lib/categoryLabels";
 import { productBarcodeValue } from "@/lib/stickerProduct";
 import StickerPrintPreview from "@/components/StickerPrintPreview";
+import JoshStickerPrintPreview from "@/components/JoshStickerPrintPreview";
 
 function productQuantity(product: { quantity?: number | string | null }): number {
   const n = parseInt(String(product.quantity ?? 0), 10);
@@ -28,6 +29,8 @@ export default function BarcodesPage() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
   const [previewProducts, setPreviewProducts] = useState<any[] | null>(null);
   const [previewTitle, setPreviewTitle] = useState("");
+  const [joshPreviewProducts, setJoshPreviewProducts] = useState<any[] | null>(null);
+  const [joshPreviewTitle, setJoshPreviewTitle] = useState("");
 
   const { data: allProducts = [], isLoading } = useListProducts(
     {},
@@ -84,6 +87,24 @@ export default function BarcodesPage() {
     openPreview([product], t("printTag"));
   };
 
+  const openJoshPreview = (items: any[], title: string) => {
+    setJoshPreviewTitle(title);
+    setJoshPreviewProducts(items);
+  };
+
+  const handlePrintAllJosh = () => {
+    openJoshPreview(inStockProducts, t("printAllJosh"));
+  };
+
+  const handlePrintSelectedJosh = () => {
+    const items = inStockProducts.filter((p) => selectedIds.has(p.id));
+    openJoshPreview(items, t("printSelectedJosh"));
+  };
+
+  const handlePrintOneJosh = (product: any) => {
+    openJoshPreview([product], t("printJoshTag"));
+  };
+
   return (
     <div className="min-h-screen bg-background pb-28">
       <div className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border px-4 pt-4 pb-3">
@@ -117,6 +138,22 @@ export default function BarcodesPage() {
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary border border-border text-xs font-semibold disabled:opacity-40 active:scale-95 transition-all"
           >
             <Printer size={14} /> {t("printSelected")}
+            {selectedCount > 0 ? ` (${selectedCount})` : ""}
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintAllJosh}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary border border-primary/40 text-xs font-semibold active:scale-95 transition-all"
+          >
+            <Printer size={14} /> {t("printAllJosh")}
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintSelectedJosh}
+            disabled={selectedCount === 0}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary border border-primary/40 text-xs font-semibold disabled:opacity-40 active:scale-95 transition-all"
+          >
+            <Printer size={14} /> {t("printSelectedJosh")}
             {selectedCount > 0 ? ` (${selectedCount})` : ""}
           </button>
           <button
@@ -198,12 +235,20 @@ export default function BarcodesPage() {
                         {product.quantity}
                       </span>
                     </div>
-                    <button
-                      onClick={() => handlePrintOne(product)}
-                      className="flex items-center gap-1.5 px-3 py-2 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all shrink-0"
-                    >
-                      <Printer size={13} /> {t("printTag")}
-                    </button>
+                    <div className="flex flex-col gap-1.5 shrink-0">
+                      <button
+                        onClick={() => handlePrintOne(product)}
+                        className="flex items-center gap-1.5 px-3 py-2 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all"
+                      >
+                        <Printer size={13} /> {t("printTag")}
+                      </button>
+                      <button
+                        onClick={() => handlePrintOneJosh(product)}
+                        className="flex items-center gap-1.5 px-3 py-2 bg-secondary border border-primary/40 rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all"
+                      >
+                        <Printer size={13} /> {t("printJoshTag")}
+                      </button>
+                    </div>
                   </div>
                   <div className="flex justify-center rounded-xl bg-white py-3">
                     <ProductQrCode value={barcode} sizeMm={STICKER_PRINT_CONFIG.qrSizeMm} />
@@ -225,6 +270,19 @@ export default function BarcodesPage() {
           printLabel={t("printNow")}
           cancelLabel={t("cancel")}
           pageLabel={(c, total) => t("stickerPageOf").replace("{current}", String(c)).replace("{total}", String(total))}
+        />
+      )}
+
+      {joshPreviewProducts && (
+        <JoshStickerPrintPreview
+          open={!!joshPreviewProducts}
+          onClose={() => setJoshPreviewProducts(null)}
+          products={joshPreviewProducts}
+          lang={lang}
+          title={joshPreviewTitle}
+          printLabel={t("printNow")}
+          cancelLabel={t("cancel")}
+          tagLabel={(c, total) => t("joshTagOf").replace("{current}", String(c)).replace("{total}", String(total))}
         />
       )}
     </div>
