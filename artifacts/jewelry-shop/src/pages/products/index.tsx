@@ -4,10 +4,14 @@ import { motion } from "framer-motion";
 import { Plus, Search, Link, Gem, Star, Circle, CircleDot, Layers, Package } from "lucide-react";
 import { useListProducts, getListProductsQueryKey } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
+import { VoiceAwareInput } from "@/components/VoiceAwareField";
 import { categoryLabel } from "@/lib/categoryLabels";
 import { productDisplayName } from "@/lib/itemDisplay";
 import { formatPurityValue } from "@/lib/purity";
 import { formatProductListWeight } from "@/lib/productWeightDisplay";
+import { productStaffReference } from "@/lib/businessRefDisplay";
+import { getApiErrorMessage } from "@/lib/apiErrorMessage";
+import { MljPageShell, MljPrimaryIconButton, MljErrorState, MljEmptyState } from "@/components/MljPageLayout";
 
 const CATEGORY_IDS = [
   { id: "", Icon: Package },
@@ -32,36 +36,41 @@ export default function ProductsPage() {
 
   const getFilterLabel = (id: string) => (id ? categoryLabel(id, lang) : t("viewAll"));
 
-  const { data: products, isLoading } = useListProducts(
+  const {
+    data: products,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useListProducts(
     { category: category || undefined, search: search || undefined },
-    { query: { queryKey: getListProductsQueryKey({ category: category || undefined, search: search || undefined }) } }
+    {
+      query: {
+        queryKey: getListProductsQueryKey({ category: category || undefined, search: search || undefined }),
+        staleTime: 0,
+        refetchOnMount: "always",
+      },
+    },
   );
 
   return (
-    <div className="min-h-screen bg-background pb-28">
-      <div className="px-5 pt-12 pb-4">
-        <div className="flex items-center justify-between mb-5">
-          <h1 className="text-2xl font-bold text-foreground">{t("products")}</h1>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => navigate("/products/new")}
-              data-testid="button-add-product"
-              className="w-11 h-11 bg-primary rounded-xl flex items-center justify-center active:scale-90 transition-all shadow"
-            >
-              <Plus size={22} className="text-primary-foreground" />
-            </button>
-            
-          </div>
-        </div>
-
+    <MljPageShell
+      title={t("products")}
+      actions={
+        <MljPrimaryIconButton data-testid="button-add-product" onClick={() => navigate("/products/new")}>
+          <Plus size={22} className="text-primary-foreground" />
+        </MljPrimaryIconButton>
+      }
+    >
         <div className="relative mb-4">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground z-[1] pointer-events-none" />
+          <VoiceAwareInput
             data-testid="input-search-products"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t("searchByNameBarcode")}
-            className="w-full h-11 bg-card border border-border rounded-xl pl-9 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
+            className="mlj-search-input pl-9"
           />
         </div>
 
@@ -87,18 +96,18 @@ export default function ProductsPage() {
           <div className="grid grid-cols-2 gap-3">
             {[0,1,2,3,4,5].map(i => <div key={i} className="aspect-square rounded-2xl bg-card animate-pulse" />)}
           </div>
+        ) : isError ? (
+          <MljErrorState
+            message={`${t("loadFailed")} — ${getApiErrorMessage(error, t("failed"))}`}
+            onRetry={() => refetch()}
+            retryLabel={isFetching ? t("preparing") : t("retryLoad")}
+          />
         ) : (products?.length ?? 0) === 0 ? (
-          <div className="flex flex-col items-center gap-4 py-20">
-            <div className="w-20 h-20 rounded-full bg-card border border-border flex items-center justify-center">
-              <Package size={36} className="text-muted-foreground" />
-            </div>
-            <div className="text-center">
-              <p className="text-foreground font-semibold mb-1">{t("noProductsYet")}</p>
-              <p className="text-muted-foreground text-sm">{t("addFirstProduct")}</p>
-            </div>
+          <div className="flex flex-col items-center gap-4">
+            <MljEmptyState title={t("noProductsYet")} description={t("addFirstProduct")} />
             <button
               onClick={() => navigate("/products/new")}
-              className="px-6 py-3 bg-primary text-primary-foreground rounded-xl font-semibold active:scale-95 transition-all"
+              className="px-6 py-3 mlj-gold-cta rounded-xl font-semibold"
             >
               {t("addProduct")}
             </button>
@@ -116,7 +125,7 @@ export default function ProductsPage() {
                   transition={{ delay: i * 0.04 }}
                   onClick={() => navigate(`/products/${product.id}`)}
                   data-testid={`product-card-${product.id}`}
-                  className="bg-card border border-border rounded-2xl overflow-hidden text-left active:scale-95 transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/10"
+                  className="mlj-card rounded-2xl overflow-hidden text-left active:scale-95 transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/10"
                 >
                   <div className="aspect-square bg-secondary relative overflow-hidden">
                     {primaryImage ? (
@@ -142,16 +151,27 @@ export default function ProductsPage() {
                         {formatProductListWeight(product.weight, product.quantity ?? 0, t)}
                       </span>
                     </div>
-                    {product.barcode && (
-                      <p className="text-[10px] text-muted-foreground font-mono mt-1 truncate">{product.barcode}</p>
-                    )}
+                    {(() => {
+                      const ref = productStaffReference(product);
+                      return (
+                        <div className="mt-1 min-w-0">
+                          <p className="text-[10px] text-foreground font-mono font-semibold truncate" title={ref.primary}>
+                            {ref.primary}
+                          </p>
+                          {ref.secondary ? (
+                            <p className="text-[9px] text-muted-foreground font-mono truncate" title={ref.secondary}>
+                              {ref.secondary}
+                            </p>
+                          ) : null}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </motion.button>
               );
             })}
           </div>
         )}
-      </div>
-    </div>
+    </MljPageShell>
   );
 }

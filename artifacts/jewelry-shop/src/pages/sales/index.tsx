@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { Plus, ShoppingBag } from "lucide-react";
 import { useListSales, getListSalesQueryKey } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
+import { MljPageShell, MljPrimaryIconButton, MljLoadingState, MljEmptyState, MljListCard } from "@/components/MljPageLayout";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
@@ -37,21 +38,14 @@ export default function SalesPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-background pb-28">
-      <div className="px-5 pt-12 pb-4">
-        <div className="flex items-center justify-between mb-5">
-          <h1 className="text-2xl font-bold text-foreground">{t("sales")}</h1>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => navigate("/sales/new")}
-              data-testid="button-add-sale"
-              className="w-11 h-11 bg-primary rounded-xl flex items-center justify-center active:scale-90 transition-all shadow"
-            >
-              <Plus size={22} className="text-primary-foreground" />
-            </button>
-            
-          </div>
-        </div>
+    <MljPageShell
+      title={t("sales")}
+      actions={
+        <MljPrimaryIconButton data-testid="button-add-sale" onClick={() => navigate("/sales/new")}>
+          <Plus size={22} className="text-primary-foreground" />
+        </MljPrimaryIconButton>
+      }
+    >
 
         <div className="flex gap-2 mb-5">
           {filters.map(({ id, label }) => (
@@ -69,23 +63,12 @@ export default function SalesPage() {
         </div>
 
         {isLoading ? (
-          <div className="flex flex-col gap-3">
-            {[0,1,2,3].map(i => <div key={i} className="h-20 rounded-2xl bg-card animate-pulse" />)}
-          </div>
+          <MljLoadingState />
         ) : (sales?.length ?? 0) === 0 ? (
-          <div className="flex flex-col items-center gap-4 py-20">
-            <div className="w-20 h-20 rounded-full bg-card border border-border flex items-center justify-center">
-              <ShoppingBag size={36} className="text-muted-foreground" />
-            </div>
-            <div className="text-center">
-              <p className="text-foreground font-semibold mb-1">{t("noSalesYet")}</p>
-              <p className="text-muted-foreground text-sm">{t("tapToAddSale")}</p>
-            </div>
-            <button
-              onClick={() => navigate("/sales/new")}
-              className="px-6 py-3 bg-primary text-primary-foreground rounded-xl font-semibold active:scale-95 transition-all"
-            >
-              {t("newSale")}
+          <div className="flex flex-col items-center gap-4">
+            <MljEmptyState title={t("noSalesYet")} description={t("tapToAddSale")} />
+            <button onClick={() => navigate("/sales/new")} className="px-6 py-3 mlj-gold-cta rounded-xl font-semibold">
+              {t("createBill")}
             </button>
           </div>
         ) : (
@@ -101,7 +84,7 @@ export default function SalesPage() {
                   transition={{ delay: i * 0.04 }}
                   onClick={() => navigate(`/sales/${sale.id}`)}
                   data-testid={`sale-card-${sale.id}`}
-                  className="flex items-center gap-4 bg-card border border-border rounded-2xl p-4 text-left active:scale-95 transition-all hover:border-primary/40 hover:bg-primary/5"
+                  className="flex items-center gap-4 mlj-card rounded-2xl p-4 text-left active:scale-95 transition-all hover:border-primary/40 hover:bg-primary/5"
                 >
                   <div className="w-12 h-12 rounded-xl bg-primary/15 flex items-center justify-center flex-shrink-0">
                     <ShoppingBag size={22} className="text-primary" />
@@ -127,7 +110,6 @@ export default function SalesPage() {
             })}
           </div>
         )}
-      </div>
-    </div>
+    </MljPageShell>
   );
 }

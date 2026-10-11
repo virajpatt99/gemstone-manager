@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1100" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F0DDA8"/>
+      <stop offset="40%" stop-color="#C9A04A"/>
+      <stop offset="100%" stop-color="#6B4E12"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2"/>
+    </filter>
+  </defs>
+  <g filter="url(#soft)" opacity="0.95">
+    <path d="M450 40 L470 95 L530 95 L482 130 L500 185 L450 150 L400 185 L418 130 L370 95 L430 95 Z" fill="url(#g1)" opacity="0.85"/>
+    <path d="M450 200 L520 280 L620 260 L540 340 L580 440 L450 380 L320 440 L360 340 L280 260 L380 280 Z" stroke="url(#g1)" stroke-width="3" fill="none" opacity="0.7"/>
+    <ellipse cx="450" cy="520" rx="180" ry="220" stroke="url(#g1)" stroke-width="2.5" opacity="0.55"/>
+    <ellipse cx="450" cy="520" rx="240" ry="280" stroke="url(#g1)" stroke-width="1.5" opacity="0.35"/>
+    <path d="M120 650 Q450 480 780 650 Q650 820 450 780 Q250 820 120 650" stroke="url(#g1)" stroke-width="2" fill="none" opacity="0.45"/>
+    <path d="M80 420 C200 320, 320 360, 450 300 S700 280, 820 380" stroke="url(#g1)" stroke-width="1.8" opacity="0.4"/>
+    <path d="M100 880 C280 960, 620 960, 800 880" stroke="url(#g1)" stroke-width="2.2" opacity="0.38"/>
+    <circle cx="680" cy="720" r="28" fill="url(#g1)" opacity="0.25"/>
+    <circle cx="220" cy="580" r="18" fill="url(#g1)" opacity="0.22"/>
+    <circle cx="720" cy="480" r="14" fill="url(#g1)" opacity="0.3"/>
+  </g>
+</svg>

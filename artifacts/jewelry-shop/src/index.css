@@ -78,12 +78,12 @@
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
 
-  /* Deep warm charcoal */
-  --background: 36 20% 5%;
-  --foreground: 40 40% 98%;
+  /* Graphite / espresso foundation */
+  --background: 28 18% 4%;
+  --foreground: 42 45% 97%;
 
-  /* Slightly lighter charcoal */
-  --card: 36 17% 9%;
+  /* Layered charcoal surfaces */
+  --card: 30 16% 11%;
   --card-foreground: 40 40% 98%;
   --popover: 36 17% 9%;
   --popover-foreground: 40 40% 98%;
@@ -92,9 +92,10 @@
   --border: 36 15% 15%;
   --input: 36 15% 15%;
 
-  /* Rich Gold */
-  --primary: 45 56% 53%;
-  --primary-foreground: 36 20% 5%;
+  /* Champagne gold — warm, not yellow */
+  --primary: 41 52% 62%;
+  --primary-foreground: 28 22% 7%;
+  --primary-border: hsl(41 45% 48% / 0.65);
 
   --secondary: 36 15% 15%;
   --secondary-foreground: 40 40% 98%;
@@ -107,25 +108,29 @@
 
   --destructive: 0 62.8% 30.6%;
   --destructive-foreground: 40 40% 98%;
-  --ring: 45 56% 53%;
+  --ring: 43 48% 58%;
+  --card-border: hsl(41 38% 42% / 0.32);
+  --mlj-gold-glow: hsl(41 55% 55% / 0.35);
+  --mlj-amber-wash: hsl(32 45% 38% / 0.22);
 
   --sidebar: 36 20% 5%;
   --sidebar-foreground: 40 40% 98%;
   --sidebar-border: 36 15% 15%;
-  --sidebar-primary: 45 56% 53%;
-  --sidebar-primary-foreground: 36 20% 5%;
+  --sidebar-primary: 43 48% 58%;
+  --sidebar-primary-foreground: 36 22% 6%;
+  --sidebar-primary-border: hsl(43 42% 42% / 0.55);
   --sidebar-accent: 36 15% 15%;
   --sidebar-accent-foreground: 40 40% 98%;
-  --sidebar-ring: 45 56% 53%;
+  --sidebar-ring: 43 48% 58%;
 
-  --chart-1: 45 56% 53%;
+  --chart-1: 43 48% 58%;
   --chart-2: 36 15% 40%;
   --chart-3: 15 50% 50%;
   --chart-4: 25 40% 40%;
   --chart-5: 55 30% 60%;
 
-  --app-font-sans: 'Inter', sans-serif;
-  --app-font-serif: Georgia, serif;
+  --app-font-sans: 'Inter', system-ui, sans-serif;
+  --app-font-serif: 'Cormorant Garamond', Georgia, serif;
   --app-font-mono: Menlo, monospace;
   --radius: .5rem;
   --shadow-sm: 0px 2px 4px 0px rgba(0,0,0, 0.4);
@@ -146,16 +151,17 @@
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
 
-  --background: 36 20% 5%;
-  --foreground: 40 40% 98%;
-  --card: 36 17% 9%;
-  --card-foreground: 40 40% 98%;
-  --popover: 36 17% 9%;
-  --popover-foreground: 40 40% 98%;
-  --border: 36 15% 15%;
-  --input: 36 15% 15%;
-  --primary: 45 56% 53%;
-  --primary-foreground: 36 20% 5%;
+  --background: 28 18% 4%;
+  --foreground: 42 45% 97%;
+  --card: 30 16% 11%;
+  --card-foreground: 42 45% 97%;
+  --popover: 30 16% 11%;
+  --popover-foreground: 42 45% 97%;
+  --border: 30 14% 16%;
+  --input: 30 14% 16%;
+  --primary: 41 52% 62%;
+  --primary-foreground: 28 22% 7%;
+  --primary-border: hsl(41 45% 48% / 0.65);
   --secondary: 36 15% 15%;
   --secondary-foreground: 40 40% 98%;
   --muted: 36 15% 15%;
@@ -164,16 +170,20 @@
   --accent-foreground: 40 40% 98%;
   --destructive: 0 62.8% 30.6%;
   --destructive-foreground: 40 40% 98%;
-  --ring: 45 56% 53%;
+  --ring: 43 48% 58%;
+  --card-border: hsl(41 38% 42% / 0.32);
+  --mlj-gold-glow: hsl(41 55% 55% / 0.35);
+  --mlj-amber-wash: hsl(32 45% 38% / 0.22);
   --sidebar: 36 20% 5%;
   --sidebar-foreground: 40 40% 98%;
   --sidebar-border: 36 15% 15%;
-  --sidebar-primary: 45 56% 53%;
-  --sidebar-primary-foreground: 36 20% 5%;
+  --sidebar-primary: 43 48% 58%;
+  --sidebar-primary-foreground: 36 22% 6%;
+  --sidebar-primary-border: hsl(43 42% 42% / 0.55);
   --sidebar-accent: 36 15% 15%;
   --sidebar-accent-foreground: 40 40% 98%;
-  --sidebar-ring: 45 56% 53%;
-  --chart-1: 45 56% 53%;
+  --sidebar-ring: 43 48% 58%;
+  --chart-1: 43 48% 58%;
   --chart-2: 36 15% 40%;
   --chart-3: 15 50% 50%;
   --chart-4: 25 40% 40%;
@@ -193,7 +203,291 @@
   }
 
   body {
-    @apply font-sans antialiased bg-background text-foreground;
+    @apply font-sans antialiased text-foreground;
+    background-color: hsl(28 20% 3%);
+    background-image:
+      radial-gradient(ellipse 100% 60% at 50% 0%, hsl(32 28% 12% / 0.9) 0%, transparent 55%),
+      linear-gradient(168deg, hsl(28 22% 2%) 0%, hsl(30 18% 5%) 45%, hsl(25 16% 3%) 100%);
+    background-attachment: fixed;
+  }
+}
+
+@layer utilities {
+  .mlj-display {
+    font-family: var(--app-font-serif);
+    letter-spacing: 0.02em;
+  }
+
+  /* —— Login ambient (unchanged intent; isolated from app showroom) —— */
+  .mlj-ambient-login-base {
+    background: linear-gradient(145deg, hsl(28 22% 2%) 0%, hsl(30 16% 5%) 40%, hsl(26 14% 3%) 100%);
+  }
+
+  .mlj-ambient-login-gold {
+    background:
+      radial-gradient(ellipse 70% 45% at 15% 20%, hsl(41 50% 45% / 0.18), transparent 55%),
+      radial-gradient(ellipse 55% 40% at 88% 30%, hsl(35 42% 38% / 0.14), transparent 50%);
+  }
+
+  .mlj-ambient-login-spotlight {
+    background: radial-gradient(ellipse 65% 42% at 50% 18%, hsl(41 55% 58% / 0.22), transparent 68%);
+  }
+
+  .mlj-ambient-login-vignette {
+    background: radial-gradient(ellipse 90% 75% at 50% 50%, transparent 35%, hsl(28 20% 2% / 0.72) 100%);
+  }
+
+  .mlj-logo-halo {
+    background: radial-gradient(circle, hsl(41 52% 55% / 0.2) 0%, hsl(41 40% 40% / 0.06) 45%, transparent 70%);
+    filter: blur(8px);
+  }
+
+  .mlj-logo-watermark {
+    filter: drop-shadow(0 0 40px hsl(41 50% 50% / 0.15));
+  }
+
+  /* —— Authenticated app: luxury jewellery showroom (reference-aligned) —— */
+  .mlj-ambient-app-base {
+    background:
+      radial-gradient(ellipse 120% 80% at 30% 20%, hsl(32 28% 14% / 0.95) 0%, transparent 55%),
+      linear-gradient(165deg, hsl(28 24% 2%) 0%, hsl(30 20% 6%) 38%, hsl(26 18% 3%) 100%);
+  }
+
+  .mlj-ambient-app-espresso {
+    background:
+      radial-gradient(ellipse 90% 70% at 12% 55%, hsl(25 22% 8% / 0.85) 0%, transparent 50%),
+      radial-gradient(ellipse 80% 60% at 88% 40%, hsl(28 18% 5% / 0.9) 0%, transparent 45%);
+  }
+
+  .mlj-ambient-app-logo-monolith {
+    left: -12%;
+    top: -4%;
+    width: min(98vw, 720px);
+    max-height: 92vh;
+    opacity: 0.38;
+    filter: blur(32px) saturate(1.2) brightness(1.12);
+    mix-blend-mode: screen;
+  }
+
+  .mlj-ambient-app-motif {
+    left: -6%;
+    top: 6%;
+    width: min(105vw, 680px);
+    opacity: 0.62;
+    filter: blur(16px) brightness(1.05);
+    mix-blend-mode: screen;
+  }
+
+  .mlj-ambient-app-ornament {
+    left: 50%;
+    top: -8%;
+    width: 150%;
+    min-height: 110%;
+    transform: translateX(-40%);
+    opacity: 0.4;
+    filter: blur(10px);
+    mix-blend-mode: soft-light;
+  }
+
+  .mlj-ambient-app-bokeh {
+    opacity: 0.85;
+    background-image:
+      radial-gradient(circle at 22% 38%, hsl(43 68% 58% / 0.55) 0%, transparent 11%),
+      radial-gradient(circle at 35% 62%, hsl(41 60% 52% / 0.35) 0%, transparent 9%),
+      radial-gradient(circle at 68% 48%, hsl(38 55% 48% / 0.4) 0%, transparent 10%),
+      radial-gradient(circle at 82% 72%, hsl(43 65% 55% / 0.45) 0%, transparent 12%),
+      radial-gradient(circle at 55% 28%, hsl(45 70% 65% / 0.28) 0%, transparent 14%),
+      radial-gradient(circle at 12% 78%, hsl(40 50% 45% / 0.3) 0%, transparent 8%),
+      radial-gradient(circle at 90% 22%, hsl(42 62% 54% / 0.32) 0%, transparent 9%);
+    filter: blur(1px);
+  }
+
+  .mlj-ambient-app-gold-wash {
+    background:
+      radial-gradient(ellipse 55% 40% at 28% 35%, hsl(41 52% 50% / 0.28), transparent 58%),
+      radial-gradient(ellipse 45% 35% at 72% 55%, hsl(36 45% 42% / 0.18), transparent 52%),
+      linear-gradient(180deg, hsl(41 40% 35% / 0.06) 0%, transparent 35%, hsl(30 25% 12% / 0.25) 100%);
+  }
+
+  .mlj-ambient-app-spotlight {
+    background:
+      radial-gradient(ellipse 70% 45% at 52% 12%, hsl(43 58% 62% / 0.32), transparent 62%),
+      radial-gradient(ellipse 50% 35% at 48% 8%, hsl(45 65% 70% / 0.15), transparent 55%);
+  }
+
+  .mlj-ambient-app-reflections {
+    background:
+      linear-gradient(118deg, transparent 0%, hsl(43 55% 58% / 0.06) 42%, transparent 58%),
+      linear-gradient(200deg, transparent 30%, hsl(41 48% 50% / 0.05) 50%, transparent 70%);
+  }
+
+  .mlj-ambient-app-vignette {
+    background:
+      radial-gradient(ellipse 95% 80% at 55% 45%, transparent 28%, hsl(26 22% 2% / 0.78) 100%);
+  }
+
+  .mlj-ambient-app-readability {
+    background:
+      linear-gradient(90deg, hsl(28 22% 3% / 0.08) 0%, transparent 28%, transparent 72%, hsl(28 22% 3% / 0.12) 100%);
+  }
+
+  @media (max-width: 768px) {
+    .mlj-ambient-app-logo-monolith {
+      left: -28%;
+      width: min(130vw, 560px);
+      opacity: 0.34;
+      filter: blur(26px) saturate(1.15) brightness(1.08);
+    }
+
+    .mlj-ambient-app-motif {
+      left: -18%;
+      width: 125vw;
+      opacity: 0.5;
+      filter: blur(18px);
+    }
+
+    .mlj-ambient-app-ornament {
+      width: 200%;
+      transform: translateX(-50%);
+      opacity: 0.32;
+    }
+  }
+
+  .mlj-sidebar-surface {
+    background: transparent;
+    box-shadow: 4px 0 32px hsl(0 0% 0% / 0.25);
+  }
+
+  .mlj-sidebar-surface [data-slot="sidebar-inner"],
+  [data-mobile="true"][data-sidebar="sidebar"] {
+    background:
+      radial-gradient(ellipse 120% 90% at -20% 15%, hsl(43 52% 52% / 0.28) 0%, transparent 62%),
+      radial-gradient(ellipse 100% 70% at 15% 45%, hsl(38 42% 38% / 0.18) 0%, transparent 58%),
+      radial-gradient(ellipse 85% 55% at -10% 88%, hsl(35 36% 30% / 0.16) 0%, transparent 55%),
+      radial-gradient(ellipse 70% 45% at 50% 100%, hsl(41 45% 42% / 0.12) 0%, transparent 50%),
+      linear-gradient(165deg, hsl(32 20% 10% / 0.97) 0%, hsl(28 18% 6% / 0.98) 48%, hsl(26 16% 5% / 0.99) 100%);
+    backdrop-filter: blur(14px);
+    box-shadow:
+      inset -1px 0 0 hsl(41 38% 42% / 0.22),
+      inset 12px 0 36px hsl(41 48% 48% / 0.1),
+      inset 0 1px 0 hsl(41 40% 55% / 0.08);
+  }
+
+  .mlj-glass-bar {
+    border-color: hsl(41 35% 38% / 0.28);
+    background: linear-gradient(180deg, hsl(30 16% 11% / 0.94) 0%, hsl(28 14% 7% / 0.97) 100%);
+    backdrop-filter: blur(14px);
+    box-shadow:
+      0 -6px 32px hsl(0 0% 0% / 0.4),
+      inset 0 1px 0 hsl(41 48% 58% / 0.12);
+  }
+
+  .mlj-overlay-surface {
+    @apply rounded-xl border bg-popover text-popover-foreground shadow-xl;
+    border-color: var(--card-border);
+    box-shadow:
+      0 16px 40px hsl(0 0% 0% / 0.45),
+      inset 0 1px 0 hsl(43 48% 58% / 0.08);
+  }
+
+  .mlj-card {
+    @apply rounded-xl border text-card-foreground;
+    border-color: var(--card-border);
+    background:
+      linear-gradient(158deg, hsl(30 16% 13% / 0.94) 0%, hsl(28 14% 9% / 0.97) 100%);
+    box-shadow:
+      0 8px 28px hsl(0 0% 0% / 0.35),
+      inset 0 1px 0 hsl(41 52% 62% / 0.1),
+      inset 0 -1px 0 hsl(0 0% 0% / 0.2);
+    backdrop-filter: blur(6px);
+  }
+
+  .mlj-surface-solid {
+    background: hsl(30 16% 11% / 0.92);
+    backdrop-filter: blur(8px);
+  }
+
+  .mlj-dashboard-hero {
+    position: relative;
+    border-radius: 1.25rem;
+    border: 1px solid hsl(41 38% 42% / 0.38);
+    background:
+      radial-gradient(ellipse 90% 80% at 50% 0%, hsl(41 48% 50% / 0.16) 0%, transparent 55%),
+      linear-gradient(165deg, hsl(30 16% 12% / 0.95) 0%, hsl(28 14% 8% / 0.92) 100%);
+    box-shadow:
+      0 12px 40px hsl(0 0% 0% / 0.4),
+      inset 0 1px 0 hsl(41 52% 62% / 0.15);
+    overflow: hidden;
+  }
+
+  .mlj-dashboard-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 80% 20%, hsl(41 55% 58% / 0.12), transparent 45%);
+    pointer-events: none;
+  }
+
+  .mlj-stat-card {
+    @apply rounded-2xl border p-4;
+    border-color: hsl(41 32% 38% / 0.28);
+    background: linear-gradient(155deg, hsl(30 15% 12% / 0.93) 0%, hsl(28 13% 9% / 0.96) 100%);
+    box-shadow: 0 6px 24px hsl(0 0% 0% / 0.3), inset 0 1px 0 hsl(41 48% 58% / 0.08);
+  }
+
+  .mlj-table-shell {
+    @apply rounded-xl border overflow-hidden;
+    border-color: var(--card-border);
+    background: hsl(36 17% 9% / 0.85);
+    box-shadow: 0 4px 16px hsl(0 0% 0% / 0.22);
+  }
+
+  .mlj-gold-cta {
+    @apply text-primary-foreground font-bold active:scale-[0.98] transition-transform;
+    background: linear-gradient(135deg, hsl(41 55% 68%) 0%, hsl(38 48% 52%) 48%, hsl(35 42% 42%) 100%);
+    border: 1px solid hsl(41 45% 55% / 0.55);
+    box-shadow:
+      0 10px 36px hsl(41 50% 45% / 0.35),
+      inset 0 1px 0 hsl(42 60% 78% / 0.35);
+  }
+
+  .mlj-subtle-divider {
+    border-color: hsl(43 30% 28% / 0.18);
+  }
+
+  .mlj-table-head {
+    @apply bg-muted/40 text-muted-foreground text-xs uppercase tracking-wide;
+  }
+
+  .mlj-search-input {
+    @apply w-full h-11 bg-card border border-border rounded-xl pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary/50;
+  }
+
+  .mlj-page-canvas {
+    @apply min-h-screen bg-transparent;
+    padding-bottom: 7rem;
+  }
+
+  @media (min-width: 768px) {
+    .mlj-page-canvas {
+      padding-bottom: 2.5rem;
+    }
+  }
+
+  .mlj-field-surface {
+    @apply rounded-xl border border-border text-foreground shadow-sm;
+    background: hsl(30 14% 11% / 0.94);
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary/45;
+  }
+
+  .mlj-page-inner {
+    @apply px-5 pt-12 pb-4 md:px-8 md:max-w-6xl md:mx-auto lg:max-w-7xl;
+  }
+
+  .mlj-page-title {
+    @apply text-2xl md:text-3xl font-bold text-foreground tracking-wide;
+    font-family: var(--app-font-serif);
+    letter-spacing: 0.02em;
   }
 }
 
@@ -355,5 +649,6 @@
     .modal-footer-above-nav {
       padding-bottom: 1.25rem;
     }
+
   }
 }

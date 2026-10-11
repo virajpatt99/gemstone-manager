@@ -5,6 +5,8 @@ import { useLang } from "@/contexts/LangContext";
 import { getItemDisplayName } from "@/lib/itemDisplay";
 import { formatPurityValue } from "@/lib/purity";
 import { materialLotStatusLabel, lotOriginLabel } from "@/lib/materialStockStatus";
+import { materialLotStaffReference } from "@/lib/businessRefDisplay";
+import { VoiceAwareInput } from "@/components/VoiceAwareField";
 
 function formatDate(d: string) {
   return new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -44,8 +46,8 @@ export default function MaterialStockPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-28">
-      <div className="px-5 pt-12 pb-4 max-w-lg mx-auto">
+    <div className="mlj-page-canvas">
+      <div className="mlj-page-inner max-w-lg mx-auto">
         <div className="flex items-center gap-3 mb-3">
           <button onClick={() => navigate("/purchases")} className="p-2.5 rounded-xl bg-card border border-border">
             <ArrowLeft size={18} />
@@ -79,7 +81,7 @@ export default function MaterialStockPage() {
         </div>
 
         <div className="flex gap-2 mb-3">
-          <input
+          <VoiceAwareInput
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("searchMaterialLots")}
@@ -119,7 +121,9 @@ export default function MaterialStockPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {lots.map((lot) => (
+            {lots.map((lot) => {
+              const lotRef = materialLotStaffReference(lot);
+              return (
               <button
                 key={lot.id}
                 type="button"
@@ -128,7 +132,7 @@ export default function MaterialStockPage() {
               >
                 <p className="font-semibold text-foreground">{displayName(lot)}</p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  {lot.bill_number ?? `#${lot.purchase_id}`}
+                  {lotRef.primary}
                   {" · "}
                   {(lot.metal_type ?? lot.metalType) === "silver" ? t("silver") : t("gold")}
                   {" · "}
@@ -149,10 +153,11 @@ export default function MaterialStockPage() {
                       {materialLotStatusLabel(lot.status, t)}
                     </span>
                   </div>
-                  <span className="text-xs text-primary">{t("materialStockLot")} #{lot.id}</span>
+                  <span className="text-xs text-primary">{lotRef.secondary ?? t("materialLotRefLabel")}</span>
                 </div>
               </button>
-            ))}
+            );
+            })}
           </div>
         )}
       </div>

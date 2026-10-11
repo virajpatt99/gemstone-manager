@@ -3,6 +3,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { BottomNav } from "@/components/BottomNav";
 import { useAuth } from "@/contexts/AuthContext";
+import { MljAmbientBackground } from "@/components/MljAmbientBackground";
 
 /** Mobile bottom-nav spacing: use layoutConstants + index.css utilities on pages with fixed footers or low pb-*. */
 interface AppLayoutProps {
@@ -15,14 +16,20 @@ export function AppLayout({ children }: AppLayoutProps) {
   const showNav = !!user && location !== "/login";
 
   if (!showNav) {
-    return <div className="min-h-screen bg-background text-foreground">{children}</div>;
+    return (
+      <div className="relative min-h-screen bg-transparent text-foreground">
+        <MljAmbientBackground variant="login" />
+        <div className="relative z-[1] min-h-screen">{children}</div>
+      </div>
+    );
   }
 
   return (
     <SidebarProvider defaultOpen>
+      <MljAmbientBackground variant="app" />
       <AppSidebar />
-      <SidebarInset className="min-h-screen bg-background text-foreground">
-        {children}
+      <SidebarInset className="relative z-[1] min-h-screen bg-transparent text-foreground overflow-x-hidden">
+        <div className="relative min-h-screen">{children}</div>
       </SidebarInset>
       <BottomNav />
     </SidebarProvider>

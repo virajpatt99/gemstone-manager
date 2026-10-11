@@ -72,7 +72,7 @@ export default function SaleDetailPage({ id }: { id: number }) {
 
   if (isLoading || !sale) {
     return (
-      <div className="min-h-screen bg-background">
+      <div className="mlj-page-canvas">
         <div className="p-5 pt-12 flex flex-col gap-4">
           <div className="h-8 w-40 bg-card rounded-xl animate-pulse" />
           {[0,1,2].map(i => <div key={i} className="h-24 rounded-2xl bg-card animate-pulse" />)}
@@ -119,7 +119,7 @@ export default function SaleDetailPage({ id }: { id: number }) {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-28">
+    <div className="mlj-page-canvas pb-28">
       <div className="px-5 pt-12 pb-4">
         <div className="flex flex-col gap-3 mb-6">
           <div className="flex items-center gap-3 min-w-0">

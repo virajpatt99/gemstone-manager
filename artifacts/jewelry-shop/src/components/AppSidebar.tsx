@@ -1,8 +1,10 @@
 import { useLocation } from "wouter";
 import logoUrl from "/logo.jpeg";
+import { LogOut } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
@@ -14,28 +16,44 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LangContext";
 import { getSidebarNavItems, isNavItemActive } from "@/lib/navConfig";
+import { useLogout, getGetMeQueryKey } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 
 export function AppSidebar() {
   const { user } = useAuth();
   const [location, navigate] = useLocation();
   const { t } = useLang();
+  const queryClient = useQueryClient();
+  const logout = useLogout();
 
   if (!user) return null;
 
   const items = getSidebarNavItems(user.role);
+  const profileItem = items.find((item) => item.id === "profile");
+  const ProfileIcon = profileItem?.icon;
+  const mainItems = items.filter((item) => item.id !== "profile");
+
+  const handleLogout = () => {
+    logout.mutate(undefined, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+        navigate("/login");
+      },
+    });
+  };
 
   return (
-    <Sidebar collapsible="icon" className="border-r border-sidebar-border">
+    <Sidebar collapsible="icon" className="mlj-sidebar-surface relative z-[2] border-r border-sidebar-border">
       <SidebarHeader className="border-b border-sidebar-border p-3">
         <div className="flex items-center gap-2.5 px-1 py-1 group-data-[collapsible=icon]:justify-center">
           <div className="w-9 h-9 rounded-lg overflow-hidden border border-primary/30 shrink-0">
             <img src={logoUrl} alt="" className="w-full h-full object-cover" />
           </div>
           <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-            <p className="text-xs font-semibold text-sidebar-foreground truncate leading-tight">
+            <p className="text-xs font-semibold text-sidebar-foreground truncate leading-tight mlj-display">
               Mavji Laxman
             </p>
-            <p className="text-[10px] text-muted-foreground truncate">Jewellers</p>
+            <p className="text-[10px] text-muted-foreground truncate tracking-wide">Jewellers</p>
           </div>
         </div>
       </SidebarHeader>
@@ -43,7 +61,7 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {items.map((item) => {
+              {mainItems.map((item) => {
                 const active = isNavItemActive(item, location);
                 const Icon = item.icon;
                 return (
@@ -64,6 +82,35 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter className="border-t border-sidebar-border p-2 shrink-0">
+        <SidebarMenu>
+          {profileItem && ProfileIcon && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                isActive={isNavItemActive(profileItem, location)}
+                tooltip={t(profileItem.labelKey)}
+                onClick={() => navigate(profileItem.href)}
+                className="h-10"
+              >
+                <ProfileIcon />
+                <span>{t(profileItem.labelKey)}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip={t("logout")}
+              onClick={handleLogout}
+              disabled={logout.isPending}
+              className="h-10"
+              data-testid="button-logout"
+            >
+              <LogOut />
+              <span>{t("logout")}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );

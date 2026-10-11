@@ -17,7 +17,15 @@ import {
   parseWeight,
   statusFromQuantity,
 } from "../lib/productHelpers";
-import { getJewelleryItemType, validateMetalPurity, type ProductMetal } from "@workspace/jewellery-items";
+import {
+  allocateMaterialLotCode,
+  allocateProductDisplayCode,
+  allocatePurchaseNumber,
+  getJewelleryItemType,
+  validateMetalPurity,
+  type ProductMetal,
+} from "@workspace/jewellery-items";
+import { createPostgresBusinessRefCounterAdapter } from "../lib/businessRefCounter";
 import { computeTotalMaterialConsumption, weightToDbString } from "../lib/weightMath";
 import { insertAuditLog } from "../lib/auditLog";
 import { insertStockMovement } from "../lib/stockLedger";
@@ -90,10 +98,12 @@ async function enrichPurchase(p: typeof purchasesTable.$inferSelect) {
       productName: productsTable.name,
       productItemTypeKey: productsTable.itemTypeKey,
       productBarcode: productsTable.barcode,
+      productDisplayCode: productsTable.displayCode,
       productCategory: productsTable.category,
       materialLotId: materialStockLotsTable.id,
       materialLotStatus: materialStockLotsTable.status,
       materialLotName: materialStockLotsTable.materialName,
+      materialLotCode: materialStockLotsTable.lotCode,
     })
     .from(purchaseItemsTable)
     .leftJoin(productsTable, eq(purchaseItemsTable.productId, productsTable.id))
@@ -113,6 +123,7 @@ async function enrichPurchase(p: typeof purchasesTable.$inferSelect) {
     supplier_address: p.supplierAddress,
     supplier_city: p.supplierCity,
     bill_number: p.billNumber,
+    purchase_number: p.purchaseNumber,
     purchase_date: p.purchaseDate,
     total_amount: p.totalAmount,
     gst_amount: p.gstAmount,
@@ -128,9 +139,11 @@ async function enrichPurchase(p: typeof purchasesTable.$inferSelect) {
       item_type_key: it.itemTypeKey ?? it.productItemTypeKey,
       product_id: it.productId,
       product_barcode: it.productBarcode,
+      product_display_code: it.productDisplayCode,
       material_lot_id: it.materialLotId,
       material_lot_status: it.materialLotStatus,
       material_lot_name: it.materialLotName,
+      material_lot_code: it.materialLotCode,
     })),
   };
 }
@@ -147,6 +160,7 @@ router.get("/purchases", requireStaff, async (req, res) => {
         ilike(purchasesTable.supplierName, term),
         ilike(purchasesTable.supplierMobile, term),
         ilike(purchasesTable.billNumber, term),
+        ilike(purchasesTable.purchaseNumber, term),
       ));
     }
     if (status && ["pending", "partial", "completed"].includes(status)) {
@@ -178,6 +192,7 @@ router.get("/purchases", requireStaff, async (req, res) => {
       ...p,
       supplier_name: p.supplierName,
       bill_number: p.billNumber,
+      purchase_number: p.purchaseNumber,
       purchase_date: p.purchaseDate,
       total_amount: p.totalAmount,
       amount_paid: p.amountPaid,
@@ -379,8 +394,12 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
         }
       }
 
+      const refCounter = createPostgresBusinessRefCounterAdapter(tx);
+      const purchaseNumber = await allocatePurchaseNumber(refCounter);
+
       const [created] = await tx.insert(purchasesTable).values({
         billNumber: autoBill,
+        purchaseNumber,
         purchaseDate,
         supplierName: supplierName.trim(),
         supplierMobile: supplierMobile?.trim() || null,
@@ -425,10 +444,17 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
             throw new Error("Finished item requires name and category");
           }
 
+          const { displayCode } = await allocateProductDisplayCode(refCounter, {
+            itemTypeKey,
+            metalType: metal,
+            legacyCategory: np.category,
+          });
+
           const [product] = await tx.insert(productsTable).values({
             name: productName,
             itemTypeKey,
             category: np.category,
+            displayCode,
             weight: String(netWeight),
             purity,
             quantity: 0,
@@ -492,6 +518,8 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
             totalLotWeight != null && Number.isFinite(totalLotWeight)
               ? weightToDbString(totalLotWeight)
               : "0";
+          const { lotCode } = await allocateMaterialLotCode(refCounter, { purchaseNumber });
+
           const [materialLot] = await tx.insert(materialStockLotsTable).values({
             purchaseId: created.id,
             purchaseItemId: purchaseItem.id,
@@ -504,6 +532,7 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
             pcs,
             costBasis: String(computed.lineTotal),
             lotOrigin: "purchase",
+            lotCode,
             remainingNetWeight: totalLotWeightStr,
             originalNetWeight: totalLotWeightStr,
             status: "available",
@@ -518,7 +547,7 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
             weightBefore: 0,
             weightAfter: totalWeight,
             pcsDelta: pcs,
-            reference: autoBill,
+            reference: purchaseNumber,
             userId: recordedBy,
             userName: req.session.user?.name ?? null,
           });
@@ -545,7 +574,7 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
           quantityDelta: addQty,
           quantityBefore: beforeQty,
           quantityAfter: newQty,
-          reference: autoBill,
+          reference: purchaseNumber,
           userId: recordedBy,
           userName: req.session.user?.name ?? null,
         });

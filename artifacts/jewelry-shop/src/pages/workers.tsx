@@ -11,8 +11,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { LogoutButton } from "@/components/LogoutButton";
 import { docTypeLabel, DOC_TYPE_OPTIONS } from "@/lib/docTypeLabels";
+import { pickUserAvatarUrl, resolveAvatarDisplaySrc } from "@/lib/userAvatar";
 
 const ROLE_COLORS: Record<string, { bg: string; text: string; border: string }> = {
   owner:    { bg: "bg-primary/20",     text: "text-primary",     border: "border-primary/30" },
@@ -21,12 +21,25 @@ const ROLE_COLORS: Record<string, { bg: string; text: string; border: string }> 
   customer: { bg: "bg-emerald-500/20", text: "text-emerald-400", border: "border-emerald-500/30" },
 };
 
-function UserAvatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
+function UserAvatar({
+  name,
+  user,
+  size = "md",
+}: {
+  name: string;
+  user?: { id?: number; avatarUrl?: string | null; avatar_url?: string | null };
+  size?: "sm" | "md" | "lg";
+}) {
   const dim = size === "sm" ? "w-9 h-9 text-base" : size === "lg" ? "w-16 h-16 text-2xl" : "w-11 h-11 text-lg";
   const initial = (name ?? "?")[0].toUpperCase();
+  const src = resolveAvatarDisplaySrc(pickUserAvatarUrl(user), user?.id);
   return (
-    <div className={`${dim} rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center flex-shrink-0`}>
-      <span className="font-bold text-primary">{initial}</span>
+    <div className={`${dim} rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center flex-shrink-0 overflow-hidden`}>
+      {src ? (
+        <img src={src} alt="" className="w-full h-full object-cover" loading="lazy" />
+      ) : (
+        <span className="font-bold text-primary">{initial}</span>
+      )}
     </div>
   );
 }
@@ -180,6 +193,15 @@ export default function WorkersPage() {
     );
   };
 
+  const staffDeleteErrorMessage = (err: unknown) => {
+    if (err && typeof err === "object" && "data" in err) {
+      const data = (err as { data?: { error?: string } }).data;
+      if (typeof data?.error === "string" && data.error.trim()) return data.error;
+    }
+    if (err instanceof Error && err.message.trim()) return err.message;
+    return t("failedRemoveStaff");
+  };
+
   const handleDelete = (id: number) => {
     deleteUser.mutate({ id }, {
       onSuccess: () => {
@@ -188,15 +210,23 @@ export default function WorkersPage() {
         setShowDeleteConfirm(false);
         setSelectedUser(null);
       },
-      onError: () => toast({ title: t("failedRemoveStaff"), variant: "destructive" }),
+      onError: (err) => toast({ title: staffDeleteErrorMessage(err), variant: "destructive" }),
     });
   };
 
   const staffUsers = (users as any[] ?? []).filter((u: any) => u.role !== "customer");
 
+  const canRemoveStaff = (target: { id?: number; role?: string }) => {
+    if (!currentUser || target.id === currentUser.id) return false;
+    if (target.role === "owner") return false;
+    if (currentUser.role === "owner") return true;
+    if (currentUser.role === "manager") return target.role === "worker";
+    return false;
+  };
+
   return (
-    <div className="min-h-screen bg-background pb-28">
-      <div className="px-5 pt-12 pb-4">
+    <div className="mlj-page-canvas">
+      <div className="mlj-page-inner">
         {/* Header */}
         <div className="flex items-center gap-3 mb-6">
           <button onClick={() => navigate("/")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-card border border-border hover:bg-secondary transition-all active:scale-95">
@@ -208,7 +238,6 @@ export default function WorkersPage() {
             <button onClick={() => setShowAdd(true)} className="w-11 h-11 bg-primary rounded-xl flex items-center justify-center active:scale-90 transition-all">
               <Plus size={22} className="text-primary-foreground" />
             </button>
-            <LogoutButton />
           </div>
         </div>
 
@@ -228,7 +257,7 @@ export default function WorkersPage() {
                   onClick={() => openProfile(u)}
                   className={`flex items-center gap-3 bg-card border rounded-2xl p-4 text-left hover:border-primary/40 hover:bg-primary/5 transition-all active:scale-[0.99] ${isInactive ? "opacity-60" : ""} border-border`}>
                   <div className="relative">
-                    <UserAvatar name={u.name} />
+                    <UserAvatar name={u.name} user={u} />
                     <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-card ${isInactive ? "bg-rose-500" : "bg-emerald-500"}`} />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -267,7 +296,7 @@ export default function WorkersPage() {
 
               {/* Sheet header */}
               <div className="flex items-center gap-3 px-5 pt-5 pb-4 border-b border-border shrink-0">
-                <UserAvatar name={selectedUser.name} size="lg" />
+                <UserAvatar name={selectedUser.name} user={selectedUser} size="lg" />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="font-bold text-foreground text-lg truncate">{selectedUser.name}</p>
@@ -463,7 +492,7 @@ export default function WorkersPage() {
                     className="w-full py-4 bg-primary text-primary-foreground rounded-2xl font-bold text-base disabled:opacity-40 active:scale-95 transition-all">
                     {saving ? t("saving") : t("saveChanges")}
                   </button>
-                  {selectedUser.role !== "owner" && (
+                  {canRemoveStaff(selectedUser) && (
                     <button onClick={() => setShowDeleteConfirm(true)}
                       className="w-full h-11 bg-destructive/15 border border-destructive/30 text-destructive rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-all">
                       <Trash2 size={15} /> {t("removeStaffMember")}

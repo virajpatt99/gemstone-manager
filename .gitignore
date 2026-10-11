@@ -79,3 +79,13 @@ scripts/reports/*-execution.md
 scripts/reports/6G-product-to-invoice-workflow-audit.md
 scripts/reports/6H-product-inventory-functional-fix-report.md
 scripts/reports/6J-universal-scanner.md
+
+# operator execution output (may contain business/personal data)
+scripts/output/
+
+# local scratch probes and label preview temp dirs
+scripts/.tmp-*.mjs
+scripts/tmp-josh-label-preview/
+scripts/measuretext-diagnostic-result.json
+scripts/supervised-dtpweb-print-diagnostics.json
+scripts/reports/_release-audit-*.txt

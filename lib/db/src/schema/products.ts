@@ -15,6 +15,8 @@ export const productsTable = pgTable("products", {
   notes: text("notes"),
   metalType: text("metal_type").default("gold"),
   barcode: text("barcode"),
+  /** Shop display code (GR0001, …). Nullable until allocated or backfilled; does not replace barcode/QR. */
+  displayCode: text("display_code"),
   /** Optional link to @workspace/jewellery-items master key (e.g. jhumka). */
   itemTypeKey: text("item_type_key"),
   grossWeight: text("gross_weight"),

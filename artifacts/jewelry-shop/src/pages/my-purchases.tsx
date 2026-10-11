@@ -42,7 +42,7 @@ export default function MyPurchasesPage() {
   function formatDate(d: string) { return new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }); }
 
   return (
-    <div className={`min-h-screen bg-background ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
+    <div className={`mlj-page-canvas ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
       <div className="px-5 pt-12 pb-4">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">

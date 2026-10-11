@@ -93,10 +93,17 @@ function startProbeServer(nodeEnv) {
       return false;
     }
 
+    const TUNNEL_SUFFIXES = [".trycloudflare.com", ".ngrok-free.app", ".ngrok.io", ".ngrok.app", ".loca.lt"];
+
+    function isDevTunnel(hostname) {
+      const host = hostname.toLowerCase();
+      return TUNNEL_SUFFIXES.some((s) => host.endsWith(s));
+    }
+
     function allowedDev(origin) {
       try {
         const hostname = new URL(origin).hostname;
-        return DEV_HOSTS.has(hostname) || isPrivateLanHostname(hostname);
+        return DEV_HOSTS.has(hostname) || isPrivateLanHostname(hostname) || isDevTunnel(hostname);
       } catch {
         return false;
       }
@@ -283,6 +290,13 @@ try {
     "Content-Type": "application/json",
   }, "{}");
   check("K_dev_public_ip_origin_403", devPublicIp.status === 403, `status=${devPublicIp.status}`);
+
+  const devTunnel = await request("POST", port, "/api/probe", {
+    Origin: "https://example-dev-host.trycloudflare.com",
+    Host: `127.0.0.1:${port}`,
+    "Content-Type": "application/json",
+  }, "{}");
+  check("L_dev_https_tunnel_origin_ok", devTunnel.status === 200, `status=${devTunnel.status}`);
 } finally {
   await stopChild(devProbe?.child);
 }

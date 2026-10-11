@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AnimatePresence } from "framer-motion";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { LangProvider } from "@/contexts/LangContext";
+import { LabelPrinterProvider } from "@/contexts/LabelPrinterContext";
 import { AppLayout } from "@/components/AppLayout";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 
@@ -154,7 +155,7 @@ function AppRoutes() {
           </Route>
 
           <Route path="/workers">
-            <ProtectedRoute roles={["owner"]}>
+            <ProtectedRoute roles={["owner", "manager"]}>
               <WorkersPage />
             </ProtectedRoute>
           </Route>
@@ -315,7 +316,9 @@ function App() {
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <AuthProvider>
             <LangProvider>
-              <AppRoutes />
+              <LabelPrinterProvider>
+                <AppRoutes />
+              </LabelPrinterProvider>
             </LangProvider>
           </AuthProvider>
         </WouterRouter>

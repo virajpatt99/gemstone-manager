@@ -1,0 +1,25 @@
+{
+  "description": "Sanitized synthetic rows for business-reference planner tests only. No real shop or customer data.",
+  "products": [
+    { "id": 1001, "name": "Synthetic Gold Ring A", "barcode": "MLJ00001001", "item_type_key": "vinti", "metal_type": "gold", "category": "rings" },
+    { "id": 1002, "name": "Synthetic Chain A", "barcode": "MLJ00001002", "item_type_key": "chain", "metal_type": "gold", "category": "chains" },
+    { "id": 1003, "name": "Synthetic Pendant A", "barcode": "MLJ00001003", "item_type_key": "pendant", "metal_type": "gold", "category": "pendants" },
+    { "id": 1004, "name": "Synthetic Religious Pendant", "barcode": "MLJ00001004", "item_type_key": "religious_pendant", "metal_type": "gold", "category": "pendants" },
+    { "id": 1005, "name": "Synthetic Om Pendant", "barcode": "MLJ00001005", "item_type_key": "om_pendant", "metal_type": "gold", "category": "pendants" },
+    { "id": 1006, "name": "Synthetic Silver Pendant", "barcode": "MLJ00001006", "item_type_key": "silver_pendant", "metal_type": "silver", "category": "pendants" },
+    { "id": 1007, "name": "Synthetic Pendant B", "barcode": "MLJ00001007", "item_type_key": "pendant", "metal_type": "gold", "category": "pendants" },
+    { "id": 1008, "name": "Synthetic No Barcode", "barcode": null, "item_type_key": "vinti", "metal_type": "gold", "category": "rings" },
+    { "id": 1009, "name": "Synthetic Has Display Code", "barcode": "MLJ00001009", "display_code": "GR9999", "item_type_key": "vinti", "metal_type": "gold", "category": "rings" },
+    { "id": 1010, "name": "Synthetic Gold Ring B", "barcode": "MLJ00001010", "item_type_key": "vinti", "metal_type": "gold", "category": "rings" }
+  ],
+  "purchases": [
+    { "id": 501, "bill_number": "SUP-INV-SYN-001" },
+    { "id": 502, "bill_number": "PUR-87282006" },
+    { "id": 503, "bill_number": "SUP-INV-SYN-001" }
+  ],
+  "materialLots": [
+    { "id": 601, "purchase_id": 501, "material_name": "Synthetic Material A" },
+    { "id": 602, "purchase_id": 501, "material_name": "Synthetic Material B" },
+    { "id": 603, "purchase_id": null, "material_name": "Synthetic Orphan Lot" }
+  ]
+}

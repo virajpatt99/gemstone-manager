@@ -31,7 +31,7 @@ export type Translations = {
   // Dashboard
   dashboard: string; totalSales: string; totalProducts: string; totalCustomers: string; pendingAmount: string;
   pendingPayments: string; recentSales: string; lowStock: string; noPendingPayments: string; noRecentSales: string;
-  addProduct: string; newSale: string; viewProducts: string; goodDay: string; welcome: string; tapToAddSale: string; left: string;
+  addProduct: string; newSale: string; createBill: string; viewProducts: string; goodDay: string; welcome: string; tapToAddSale: string; left: string;
   // Customers
   addCustomer: string; noCustomersYet: string; addFirstCustomer: string; searchByNameOrMobile: string;
   genderLabel: string; genderMale: string; genderFemale: string;
@@ -74,6 +74,7 @@ export type Translations = {
   newCustomer: string; addNewCustomer: string; customerNamePlaceholder: string;
   addAndSelectCustomer: string; searchCustomerPlaceholder: string;
   listening: string; tapMicSpeak: string; recordingSale: string; voiceNotSupported: string;
+  voiceSelectFieldFirst: string; speechLanguageLabel: string; stopListening: string;
   selectCustomerProduct: string; searchCustomerTitle: string;
   // Nav extras
   exchanges: string; reports: string; navMore: string;
@@ -142,7 +143,15 @@ export type Translations = {
   // Barcodes
   printAll: string; searchBarcodePh: string; sold: string; printTag: string; qtyLabel: string;
   selectAll: string; clearSelection: string; printSelected: string; printNow: string; stickerPageOf: string;
-  printJoshTag: string; printAllJosh: string; printSelectedJosh: string; joshTagOf: string;
+  connectPrinter: string; disconnectPrinter: string; printerConnected: string; connectingPrinter: string;
+  printerStatusLabel: string; printerNotConnected: string; printerNoDeviceFound: string;
+  printerUnsupported: string; printerCancelled: string; printerPermissionDenied: string;
+  printerConnectFailed: string; printerPrintFailed: string; printerPrintPending: string;
+  tagPrinted: string; tagsPrinted: string;
+  tagPrintSection: string; sheetPrintSection: string; tagPreviewHint: string;
+  exportJoshSvg: string;
+  exportJoshPdf: string;
+  exportWePrintCsv: string;
   // Reports wizard
   revenue: string; percentOfTotal: string; exportExcel: string; stepCategory: string; stepPeriod: string;
   stepDates: string; stepSummary: string; customRange: string; month: string; fromDate: string; toDate: string;
@@ -157,8 +166,18 @@ export type Translations = {
   invSummaryProducts: string; invSummaryPieces: string; invSummaryFinishedWeight: string; invSummaryMaterial: string;
   invSummaryPendingPurchases: string; invSummaryRecentMovements: string;
   invStockMovementsGramHint: string;
+  invCol_sr_no: string; invCol_system_id: string; invCol_product_code: string; invCol_material_lot_code: string;
+  invCol_movement_ref: string; invCol_id: string; invCol_name: string; invCol_barcode: string;
+  invCol_created_at: string; invCol_movement_type: string; invCol_reference: string; invCol_product_name: string;
+  invCol_material_name: string; invCol_purchase_reference: string; invCol_quantity: string; invCol_total_weight: string;
+  invCol_metal_type: string; invCol_purity: string; invCol_status: string; invCol_category: string;
+  invCol_item_type_key: string; invCol_user_name: string; invCol_reason: string; invCol_purchase_id: string;
+  invCol_purchase_date: string; invCol_seller_source: string; invCol_remaining_weight: string;
+  invCol_original_weight: string; invCol_weight_delta: string; invCol_pcs_delta: string;
   invCol_quantity_delta: string; invCol_quantity_before: string; invCol_quantity_after: string;
   invCol_weight_per_piece: string; invCol_movement_weight_grams: string;
+  invCol_display_code: string; invCol_purchase_number: string; invCol_lot_code: string;
+  productBarcodeLabel: string; systemIdFootnote: string; materialLotRefLabel: string; movementRefLabel: string;
   invMovementTypeFilter: string; invApplyFilters: string; invRows: string;
   invReconciliationTitle: string; invReconciliationHint: string;
   invReconciliationProducts: string; invReconciliationMaterial: string;
@@ -230,7 +249,7 @@ export type Translations = {
   barcodeManagementDesc: string; welcomeBack: string; managerBadge: string;
   myAttendance: string; staffToday: string; notIn: string;
   // Products extended
-  photoUploaded: string; photoUploadFailedFormat: string; fillRequiredFields: string;
+  photoUploaded: string; photoUploadFailedFormat: string; photoOptimizing: string; fillRequiredFields: string;
   qtyZeroOrGreater: string; netWeightRequired: string; productAdded: string;
   productAddedBarcode: string; failedAddProduct: string; editPurities: string;
   doneEditingPurities: string; autoBarcodePh: string; barcodeAssigned: string;
@@ -316,7 +335,7 @@ const en: Translations = {
   totalCustomers: "Customers", pendingAmount: "Pending",
   pendingPayments: "Pending Payments", recentSales: "Recent Sales", lowStock: "Low Stock",
   noPendingPayments: "No pending payments", noRecentSales: "No sales yet",
-  addProduct: "Add Product", newSale: "New Sale", viewProducts: "View Products",
+  addProduct: "Add Product", newSale: "New Sale", createBill: "Create a Bill", viewProducts: "View Products",
   goodDay: "Good day,", welcome: "Welcome", tapToAddSale: "Tap + to record a sale",
   addCustomer: "Add Customer", noCustomersYet: "No customers yet", addFirstCustomer: "Add your first customer",
   searchByNameOrMobile: "Search by name or mobile…",
@@ -350,8 +369,11 @@ const en: Translations = {
   newCustomer: "New Customer", addNewCustomer: "Add New Customer",
   customerNamePlaceholder: "Customer name *", addAndSelectCustomer: "Add & Select Customer",
   searchCustomerPlaceholder: "Search customer…", listening: "Listening…",
-  tapMicSpeak: "Tap mic to say name", recordingSale: "Recording Sale…",
+  tapMicSpeak: "Tap mic to speak", recordingSale: "Recording Sale…",
   voiceNotSupported: "Voice input not supported on this browser",
+  voiceSelectFieldFirst: "Tap a text field first, then use the microphone.",
+  speechLanguageLabel: "Speech language",
+  stopListening: "Stop listening",
   selectCustomerProduct: "Please select a product and customer, and ensure price is calculated",
   searchCustomerTitle: "Select Customer",
   exchanges: "Exchange", reports: "Reports", navMore: "More",
@@ -369,7 +391,7 @@ const en: Translations = {
   pageNotFound: "Page not found", goHome: "Go Home",
   newPurchase: "New Purchase", supplier: "Seller / Source", supplierNamePh: "Seller / source name *",
   itemsSection: "Items", paymentSection: "Payment", savePurchase: "Save Purchase",
-  recordPurchase: "Record Purchase", searchSupplierPh: "Search seller / source, bill no…",
+  recordPurchase: "Record Purchase", searchSupplierPh: "Search seller, bill no., purchase no…",
   searchProductRestock: "Search existing product to restock…", newProductLine: "New product line",
   newProduct: "New Product", attachPurchaseBill: "Attach bill/photo (optional)",
   attachBillOptional: "Supporting document only — not required for individual sellers.",
@@ -444,8 +466,22 @@ const en: Translations = {
   sold: "Sold", printTag: "Print Tag", qtyLabel: "Qty",
   selectAll: "Select All", clearSelection: "Clear Selection", printSelected: "Print Selected",
   printNow: "Print", stickerPageOf: "Page {current} of {total}",
-  printJoshTag: "Print JOSH Tag", printAllJosh: "Print All JOSH Tags",
-  printSelectedJosh: "Print Selected JOSH Tags", joshTagOf: "JOSH tag {current} of {total}",
+  connectPrinter: "Connect Printer", disconnectPrinter: "Disconnect",
+  printerConnected: "Connected", connectingPrinter: "Connecting…",
+  printerStatusLabel: "Status", printerNotConnected: "Not connected",
+  printerNoDeviceFound: "No compatible printer found.",
+  printerUnsupported: "Printing is not available on this device.",
+  printerCancelled: "Printer connection was cancelled.",
+  printerPermissionDenied: "Printer permission was denied.",
+  printerConnectFailed: "Unable to connect to the printer.",
+  printerPrintFailed: "Printing failed. Please check the printer and try again.",
+  printerPrintPending: "Printer connected. Physical tag printing via dtpweb is not enabled yet.",
+  tagPrinted: "Tag printed", tagsPrinted: "{count} tags printed",
+  tagPrintSection: "Print tag", sheetPrintSection: "A4 sheet stickers",
+  tagPreviewHint: "Tag preview (actual size ratio)",
+  exportJoshSvg: "Export SVG",
+  exportJoshPdf: "Export PDF",
+  exportWePrintCsv: "Export WePrint CSV",
   revenue: "Revenue", percentOfTotal: "% of total", exportExcel: "Export to Excel",
   stepCategory: "Select Category", stepPeriod: "Export Period", stepDates: "Select Month & Year",
   stepSummary: "Confirm & Download", customRange: "Custom Date Range", month: "Month",
@@ -468,8 +504,21 @@ const en: Translations = {
   invSummaryPendingPurchases: "Pending purchase balance",
   invSummaryRecentMovements: "Recent stock movements (7d)",
   invStockMovementsGramHint: "Quantity columns are in pieces (pcs). Gram columns use the product's current weight per piece — not a historical snapshot.",
+  invCol_sr_no: "Sr. No.", invCol_system_id: "System ID", invCol_product_code: "Product code / barcode",
+  invCol_material_lot_code: "Material lot", invCol_movement_ref: "Movement ref.",
+  invCol_id: "System ID", invCol_name: "Name", invCol_barcode: "Barcode", invCol_created_at: "Date & time",
+  invCol_movement_type: "Movement type", invCol_reference: "Reference", invCol_product_name: "Product",
+  invCol_material_name: "Material", invCol_purchase_reference: "Purchase bill", invCol_quantity: "Qty (pcs)",
+  invCol_total_weight: "Total weight (g)", invCol_metal_type: "Metal", invCol_purity: "Purity", invCol_status: "Status",
+  invCol_category: "Category", invCol_item_type_key: "Item type", invCol_user_name: "User", invCol_reason: "Reason",
+  invCol_purchase_id: "Purchase ID", invCol_purchase_date: "Purchase date", invCol_seller_source: "Supplier",
+  invCol_remaining_weight: "Remaining (g)", invCol_original_weight: "Original (g)", invCol_weight_delta: "Weight change (g)",
+  invCol_pcs_delta: "Pcs change",
   invCol_quantity_delta: "Qty change (pcs)", invCol_quantity_before: "Qty before (pcs)", invCol_quantity_after: "Qty after (pcs)",
   invCol_weight_per_piece: "Weight/pc (g)", invCol_movement_weight_grams: "Est. weight change (g)",
+  invCol_display_code: "Display code", invCol_purchase_number: "Purchase no.", invCol_lot_code: "Lot code",
+  productBarcodeLabel: "Barcode / product code", systemIdFootnote: "Internal system ID (not shown on labels)",
+  materialLotRefLabel: "Material lot", movementRefLabel: "Movement reference",
   invMovementTypeFilter: "Movement type", invApplyFilters: "Apply filters", invRows: "rows",
   invReconciliationTitle: "Reconciliation warnings", invReconciliationHint: "Operational quantity/weight should match ledger history. Discrepancies are shown for review only.",
   invReconciliationProducts: "Product quantity mismatches", invReconciliationMaterial: "Material weight mismatches",
@@ -580,6 +629,7 @@ const en: Translations = {
   welcomeBack: "Welcome back", managerBadge: "Manager",
   myAttendance: "My Attendance", staffToday: "Staff Today", notIn: "Not in",
   photoUploaded: "Photo uploaded", photoUploadFailedFormat: "Photo upload failed — check file size and format",
+  photoOptimizing: "optimizing",
   fillRequiredFields: "Please fill all required fields",
   qtyZeroOrGreater: "Quantity must be zero or greater",
   netWeightRequired: "Net weight must be greater than zero",
@@ -594,7 +644,7 @@ const en: Translations = {
   productQuantityInvalid: "Quantity must be a whole number (0 or greater).",
   makingChargeLabel: "Making Charge",
   salesHistory: "Sales History", saleRef: "Sale #{id}", productIdLabel: "Product ID",
-  assignBarcode: "Assign Barcode", searchByNameBarcode: "Search by name or barcode…",
+  assignBarcode: "Assign Barcode", searchByNameBarcode: "Search by name, barcode, or display code…",
   outShort: "Out",
   purityMismatchWarning: "Please correct the metal type or purity before saving.",
   correctMetalPurity: "Metal type and purity do not match",
@@ -690,7 +740,7 @@ const gu: Translations = {
   totalCustomers: "ગ્રાહક", pendingAmount: "બાકી",
   pendingPayments: "બાકી ચૂકવણી", recentSales: "તાજેતરના વેચાણ", lowStock: "ઓછો સ્ટૉક",
   noPendingPayments: "કોઈ બાકી ચૂકવણી નથી", noRecentSales: "હજૂ કોઈ વેચાણ નથી",
-  addProduct: "ઉત્પાદન ઉમેરો", newSale: "નવું વેચાણ", viewProducts: "ઉત્પાદન જુઓ",
+  addProduct: "ઉત્પાદન ઉમેરો", newSale: "નવું વેચાણ", createBill: "બિલ બનાવો", viewProducts: "ઉત્પાદન જુઓ",
   goodDay: "નમસ્તે,", welcome: "સ્વાગત", tapToAddSale: "+ દબાવો",
   addCustomer: "ગ્રાહક ઉમેરો", noCustomersYet: "હજૂ કોઈ ગ્રાહક નથી", addFirstCustomer: "પ્રથમ ગ્રાહક ઉમેરો",
   genderLabel: "જાતિ", genderMale: "ભાઈ (પુરુષ)", genderFemale: "બેન (સ્ત્રી)",
@@ -724,8 +774,11 @@ const gu: Translations = {
   newCustomer: "નવો ગ્રાહક", addNewCustomer: "નવો ગ્રાહક ઉમેરો",
   customerNamePlaceholder: "ગ્રાહકનું નામ *", addAndSelectCustomer: "ઉમેરો & પસંદ કરો",
   searchCustomerPlaceholder: "ગ્રાહક શોધો…", listening: "સાંભળી રહ્યો…",
-  tapMicSpeak: "નામ બોલવા માટે માઇક દબાવો", recordingSale: "વેચાણ નોંધી રહ્યા…",
+  tapMicSpeak: "બોલવા માટે માઇક દબાવો", recordingSale: "વેચાણ નોંધી રહ્યા…",
   voiceNotSupported: "આ ડિવાઇસ પર વૉઇસ ઇનપુટ ઉપલબ્ધ નથી",
+  voiceSelectFieldFirst: "પહેલા ટેક્સ્ટ ફીલ્ડ પસંદ કરો, પછી માઇક વાપરો.",
+  speechLanguageLabel: "ભાષણ ભાષા",
+  stopListening: "સાંભળવું બંધ કરો",
   selectCustomerProduct: "ઉત્પાદન અને ગ્રાહક પસંદ કરો અને ભાવ ગણો",
   searchCustomerTitle: "ગ્રાહક પસંદ કરો",
   exchanges: "એક્સચેન્જ", reports: "રિપોર્ટ", navMore: "વધુ",
@@ -818,8 +871,22 @@ const gu: Translations = {
   sold: "વેચાયું", printTag: "ટેગ પ્રિન્ટ", qtyLabel: "જથ્થો",
   selectAll: "બધા પસંદ", clearSelection: "પસંદગી સાફ", printSelected: "પસંદ પ્રિન્ટ",
   printNow: "પ્રિન્ટ", stickerPageOf: "પૃષ્ઠ {current} / {total}",
-  printJoshTag: "JOSH ટેગ પ્રિન્ટ", printAllJosh: "બધા JOSH ટેગ",
-  printSelectedJosh: "પસંદ JOSH ટેગ", joshTagOf: "JOSH ટેગ {current} / {total}",
+  connectPrinter: "પ્રિન્ટર કનેક્ટ કરો", disconnectPrinter: "ડિસ્કનેક્ટ",
+  printerConnected: "કનેક્ટેડ", connectingPrinter: "કનેક્ટ થઈ રહ્યું છે…",
+  printerStatusLabel: "સ્થિતિ", printerNotConnected: "કનેક્ટ નથી",
+  printerNoDeviceFound: "સુસંગત પ્રિન્ટર મળ્યો નહીં.",
+  printerUnsupported: "આ ઉપકરણ પર પ્રિન્ટિંગ ઉપલબ્ધ નથી.",
+  printerCancelled: "પ્રિન્ટર કનેક્શન રદ થયું.",
+  printerPermissionDenied: "પ્રિન્ટર પરવાનગી નકારવામાં આવી.",
+  printerConnectFailed: "પ્રિન્ટર સાથે કનેક્ટ થઈ શક્યું નહીં.",
+  printerPrintFailed: "પ્રિન્ટ થયું નહીં. પ્રિન્ટર તપાસી ફરી પ્રયાસ કરો.",
+  printerPrintPending: "પ્રિન્ટર કનેક્ટ થયો. dtpweb ટેગ પ્રિન્ટ હજુ સક્ષમ નથી.",
+  tagPrinted: "ટેગ પ્રિન્ટ થયો", tagsPrinted: "{count} ટેગ પ્રિન્ટ થયા",
+  tagPrintSection: "ટેગ પ્રિન્ટ", sheetPrintSection: "A4 શીટ સ્ટિકર",
+  tagPreviewHint: "ટેગ પ્રિવ્યૂ (વાસ્તવિક પ્રમાણ)",
+  exportJoshSvg: "SVG એક્સપોર્ટ",
+  exportJoshPdf: "PDF એક્સપોર્ટ",
+  exportWePrintCsv: "WePrint CSV એક્સપોર્ટ",
   revenue: "આવક", percentOfTotal: "કુલનો %", exportExcel: "Excel નિકાસ",
   stepCategory: "શ્રેણી પસંદ", stepPeriod: "નિકાસ અવધિ", stepDates: "મહિનો અને વર્ષ",
   stepSummary: "પુષ્ટિ અને ડાઉનલોડ", customRange: "કસ્ટમ તારીખ શ્રેણી", month: "મહિનો",
@@ -841,8 +908,21 @@ const gu: Translations = {
   invSummaryFinishedWeight: "તૈયાર સ્ટોક (ગ્રામ)", invSummaryMaterial: "ઉપલબ્ધ મટીરિયલ (ગ્રામ)",
   invSummaryPendingPurchases: "બાકી ખરીદી રકમ", invSummaryRecentMovements: "તાજેતરની સ્ટોક હલનચલન (7 દિ.)",
   invStockMovementsGramHint: "જથ્થા કૉલમ pcs માં છે. ગ્રામ કૉલમ ઉત્પાદનના વર્તમાન prati-nag vajan par adharit che — ઐતિહાસિક snapshot નહીં.",
+  invCol_sr_no: "ક્રમ", invCol_system_id: "સિસ્ટમ ID", invCol_product_code: "ઉત્પાદન કોડ / બારકોડ",
+  invCol_material_lot_code: "મટીરિયલ લોટ", invCol_movement_ref: "મૂવમેન્ટ ref.",
+  invCol_id: "સિસ્ટમ ID", invCol_name: "નામ", invCol_barcode: "બારકોડ", invCol_created_at: "તારીખ અને સમય",
+  invCol_movement_type: "મૂવમેન્ટ પ્રકાર", invCol_reference: "સંદર્ભ", invCol_product_name: "ઉત્પાદન",
+  invCol_material_name: "મટીરિયલ", invCol_purchase_reference: "ખરીદી બિલ", invCol_quantity: "જથ્થો (pcs)",
+  invCol_total_weight: "કુલ વજન (g)", invCol_metal_type: "ધાતુ", invCol_purity: "શુદ્ધતા", invCol_status: "સ્થિતિ",
+  invCol_category: "શ્રેણી", invCol_item_type_key: "વસ્તુ પ્રકાર", invCol_user_name: "યુઝર", invCol_reason: "કારણ",
+  invCol_purchase_id: "ખરીદી ID", invCol_purchase_date: "ખરીદી તારીખ", invCol_seller_source: "સપ્લાયર",
+  invCol_remaining_weight: "બાકી (g)", invCol_original_weight: "મૂળ (g)", invCol_weight_delta: "વજન ફેર (g)",
+  invCol_pcs_delta: "pcs ફેર",
   invCol_quantity_delta: "ફેરફાર (pcs)", invCol_quantity_before: "પહેલાં (pcs)", invCol_quantity_after: "પછી (pcs)",
   invCol_weight_per_piece: "વજન/pc (g)", invCol_movement_weight_grams: "અંદાજિત વજન ફેર (g)",
+  invCol_display_code: "Display code", invCol_purchase_number: "Purchase no.", invCol_lot_code: "Lot code",
+  productBarcodeLabel: "બારકોડ / ઉત્પાદન કોડ", systemIdFootnote: "આંતરિક સિસ્ટમ ID (લેબલ પર નહીં)",
+  materialLotRefLabel: "મટીરિયલ લોટ", movementRefLabel: "મૂવમેન્ટ સંદર્ભ",
   invMovementTypeFilter: "હલનચલન પ્રકાર", invApplyFilters: "ફિલ્ટર લાગુ કરો", invRows: "પંક્તિઓ",
   invReconciliationTitle: "સુમેળ ચેતવણી", invReconciliationHint: "ઓપરેશનલ માત્રા/વજન લેજર ઇતિહાસ સાથે મેળ ખાવું જોઈએ. તફાવત માત્ર સમીક્ષા માટે.",
   invReconciliationProducts: "ઉત્પાદન માત્રા તફાવત", invReconciliationMaterial: "મટીરિયલ વજન તફાવત",
@@ -953,6 +1033,7 @@ const gu: Translations = {
   welcomeBack: "પાછા આવ્યા", managerBadge: "મેનેજર",
   myAttendance: "મારી હાજરી", staffToday: "આજના સ્ટાફ", notIn: "હાજર નથી",
   photoUploaded: "ફોટો અપલોડ", photoUploadFailedFormat: "ફોટો અપલોડ નિષ્ફળ — ફાઈલ તપાસો",
+  photoOptimizing: "ઑપ્ટિમાઇઝ",
   fillRequiredFields: "બધા જરૂરી ક્ષેત્ર ભરો",
   qtyZeroOrGreater: "જથ્થો શૂન્ય અથવા વધુ હોવો જોઈએ",
   netWeightRequired: "નેટ વજન શૂન્ય કરતાં વધુ હોવું જોઈએ",
@@ -1063,7 +1144,7 @@ const hi: Translations = {
   totalCustomers: "ग्राहक", pendingAmount: "बकाया",
   pendingPayments: "बकाया भुगतान", recentSales: "हाल की बिक्री", lowStock: "कम स्टॉक",
   noPendingPayments: "कोई बकाया भुगतान नहीं", noRecentSales: "अभी कोई बिक्री नहीं",
-  addProduct: "उत्पाद जोड़ें", newSale: "नई बिक्री", viewProducts: "उत्पाद देखें",
+  addProduct: "उत्पाद जोड़ें", newSale: "नई बिक्री", createBill: "बिल बनाएं", viewProducts: "उत्पाद देखें",
   goodDay: "नमस्ते,", welcome: "स्वागत", tapToAddSale: "+ दबाएं",
   addCustomer: "ग्राहक जोड़ें", noCustomersYet: "अभी कोई ग्राहक नहीं", addFirstCustomer: "पहला ग्राहक जोड़ें",
   genderLabel: "लिंग", genderMale: "पुरुष (वो)", genderFemale: "महिला (वो)",
@@ -1097,8 +1178,11 @@ const hi: Translations = {
   newCustomer: "नया ग्राहक", addNewCustomer: "नया ग्राहक जोड़ें",
   customerNamePlaceholder: "ग्राहक का नाम *", addAndSelectCustomer: "जोड़ें और चुनें",
   searchCustomerPlaceholder: "ग्राहक खोजें…", listening: "सुन रहा हूं…",
-  tapMicSpeak: "नाम बोलने के लिए माइक दबाएं", recordingSale: "बिक्री दर्ज हो रही है…",
+  tapMicSpeak: "बोलने के लिए माइक दबाएं", recordingSale: "बिक्री दर्ज हो रही है…",
   voiceNotSupported: "इस डिवाइस पर वॉइस इनपुट उपलब्ध नहीं",
+  voiceSelectFieldFirst: "पहले टेक्स्ट फ़ील्ड चुनें, फिर माइक का उपयोग करें।",
+  speechLanguageLabel: "बोली की भाषा",
+  stopListening: "सुनना बंद करें",
   selectCustomerProduct: "उत्पाद और ग्राहक चुनें और कीमत की गणना करें",
   searchCustomerTitle: "ग्राहक चुनें",
   exchanges: "एक्सचेंज", reports: "रिपोर्ट", navMore: "और",
@@ -1191,8 +1275,22 @@ const hi: Translations = {
   sold: "बिका", printTag: "टैग प्रिंट", qtyLabel: "मात्रा",
   selectAll: "सभी चुनें", clearSelection: "चयन साफ़", printSelected: "चयनित प्रिंट",
   printNow: "प्रिंट", stickerPageOf: "पृष्ठ {current} / {total}",
-  printJoshTag: "JOSH टैग प्रिंट", printAllJosh: "सभी JOSH टैग",
-  printSelectedJosh: "चयनित JOSH टैग", joshTagOf: "JOSH टैग {current} / {total}",
+  connectPrinter: "प्रिंटर कनेक्ट करें", disconnectPrinter: "डिस्कनेक्ट",
+  printerConnected: "कनेक्टेड", connectingPrinter: "कनेक्ट हो रहा है…",
+  printerStatusLabel: "स्थिति", printerNotConnected: "कनेक्ट नहीं",
+  printerNoDeviceFound: "कोई संगत प्रिंटर नहीं मिला।",
+  printerUnsupported: "इस उपकरण पर प्रिंटिंग उपलब्ध नहीं है।",
+  printerCancelled: "प्रिंटर कनेक्शन रद्द किया गया।",
+  printerPermissionDenied: "प्रिंटर अनुमति अस्वीकार की गई।",
+  printerConnectFailed: "प्रिंटर से कनेक्ट नहीं हो सका।",
+  printerPrintFailed: "प्रिंट विफल। प्रिंटर जाँचें और पुनः प्रयास करें।",
+  printerPrintPending: "प्रिंटर कनेक्ट है। dtpweb टैग प्रिंट अभी सक्षम नहीं है।",
+  tagPrinted: "टैग प्रिंट हुआ", tagsPrinted: "{count} टैग प्रिंट हुए",
+  tagPrintSection: "टैग प्रिंट", sheetPrintSection: "A4 शीट स्टिकर",
+  tagPreviewHint: "टैग पूर्वावलोकन (वास्तविक अनुपात)",
+  exportJoshSvg: "SVG निर्यात",
+  exportJoshPdf: "PDF निर्यात",
+  exportWePrintCsv: "WePrint CSV निर्यात",
   revenue: "आय", percentOfTotal: "कुल का %", exportExcel: "Excel निर्यात",
   stepCategory: "श्रेणी चुनें", stepPeriod: "निर्यात अवधि", stepDates: "महीना और वर्ष",
   stepSummary: "पुष्टि और डाउनलोड", customRange: "कस्टम तारीख श्रेणी", month: "महीना",
@@ -1214,8 +1312,21 @@ const hi: Translations = {
   invSummaryFinishedWeight: "तैयार स्टॉक (ग्राम)", invSummaryMaterial: "उपलब्ध सामग्री (ग्राम)",
   invSummaryPendingPurchases: "बकाया खरीद राशि", invSummaryRecentMovements: "हाल की स्टॉक गतिविधि (7 दिन)",
   invStockMovementsGramHint: "मात्रा कॉलम pcs में हैं। ग्राम कॉलम वर्तमान प्रति-नग वजन का उपयोग करते हैं — ऐतिहासिक स्नैपशॉट नहीं।",
+  invCol_sr_no: "क्रम", invCol_system_id: "सिस्टम ID", invCol_product_code: "उत्पाद कोड / बारकोड",
+  invCol_material_lot_code: "मटीरियल लॉट", invCol_movement_ref: "मूवमेंट ref.",
+  invCol_id: "सिस्टम ID", invCol_name: "नाम", invCol_barcode: "बारकोड", invCol_created_at: "दिनांक और समय",
+  invCol_movement_type: "मूवमेंट प्रकार", invCol_reference: "संदर्भ", invCol_product_name: "उत्पाद",
+  invCol_material_name: "मटीरियल", invCol_purchase_reference: "खरीद बिल", invCol_quantity: "मात्रा (pcs)",
+  invCol_total_weight: "कुल वजन (g)", invCol_metal_type: "धातु", invCol_purity: "शुद्धता", invCol_status: "स्थिति",
+  invCol_category: "श्रेणी", invCol_item_type_key: "वस्तु प्रकार", invCol_user_name: "उपयोगकर्ता", invCol_reason: "कारण",
+  invCol_purchase_id: "खरीद ID", invCol_purchase_date: "खरीद तिथि", invCol_seller_source: "आपूर्तिकर्ता",
+  invCol_remaining_weight: "शेष (g)", invCol_original_weight: "मूल (g)", invCol_weight_delta: "वजन परिवर्तन (g)",
+  invCol_pcs_delta: "pcs परिवर्तन",
   invCol_quantity_delta: "परिवर्तन (pcs)", invCol_quantity_before: "पहले (pcs)", invCol_quantity_after: "बाद (pcs)",
   invCol_weight_per_piece: "वजन/pc (g)", invCol_movement_weight_grams: "अनुमानित वजन परिवर्तन (g)",
+  invCol_display_code: "Display code", invCol_purchase_number: "Purchase no.", invCol_lot_code: "Lot code",
+  productBarcodeLabel: "बारकोड / उत्पाद कोड", systemIdFootnote: "आंतरिक सिस्टम ID (लेबल पर नहीं)",
+  materialLotRefLabel: "मटीरियल लॉट", movementRefLabel: "मूवमेंट संदर्भ",
   invMovementTypeFilter: "गतिविधि प्रकार", invApplyFilters: "फ़िल्टर लागू करें", invRows: "पंक्तियाँ",
   invReconciliationTitle: "मेल-जोड़ चेतावनी", invReconciliationHint: "ऑपरेशनल मात्रा/वजन लेजर इतिहास से मेल खाना चाहिए। अंतर केवल समीक्षा के लिए।",
   invReconciliationProducts: "उत्पाद मात्रा अंतर", invReconciliationMaterial: "सामग्री वजन अंतर",
@@ -1326,6 +1437,7 @@ const hi: Translations = {
   welcomeBack: "वापसी पर स्वागत", managerBadge: "मैनेजर",
   myAttendance: "मेरी उपस्थिति", staffToday: "आज के स्टाफ", notIn: "उपस्थित नहीं",
   photoUploaded: "फ़ोटो अपलोड", photoUploadFailedFormat: "फ़ोटो अपलोड विफल — फ़ाइल जांचें",
+  photoOptimizing: "अनुकूलन",
   fillRequiredFields: "सभी आवश्यक फ़ील्ड भरें",
   qtyZeroOrGreater: "मात्रा शून्य या अधिक हो",
   netWeightRequired: "शुद्ध वजन शून्य से अधिक हो",
@@ -1411,5 +1523,73 @@ export function resolveLanguage(value: unknown): Language {
 
 export function t(lang: Language, key: keyof Translations): string {
   const table = translations[resolveLanguage(lang)];
-  return table[key] ?? translations.en[key] ?? key;
+  const value = table[key] ?? translations.en[key];
+  if (value != null && value !== "") return value;
+  if (import.meta.env?.DEV) {
+    console.warn(`[i18n] missing translation: ${String(key)} (${lang})`);
+  }
+  return String(key);
+}
+
+/** Maps inventory report / export column keys to translation keys. */
+const INVENTORY_COLUMN_KEYS: Record<string, keyof Translations> = {
+  sr_no: "invCol_sr_no",
+  id: "invCol_system_id",
+  product_code: "invCol_product_code",
+  material_lot_code: "invCol_material_lot_code",
+  movement_ref: "invCol_movement_ref",
+  name: "invCol_name",
+  barcode: "invCol_barcode",
+  created_at: "invCol_created_at",
+  movement_type: "invCol_movement_type",
+  reference: "invCol_reference",
+  product_name: "invCol_product_name",
+  material_name: "invCol_material_name",
+  purchase_reference: "invCol_purchase_reference",
+  quantity: "invCol_quantity",
+  total_weight: "invCol_total_weight",
+  metal_type: "invCol_metal_type",
+  purity: "invCol_purity",
+  status: "invCol_status",
+  category: "invCol_category",
+  item_type_key: "invCol_item_type_key",
+  user_name: "invCol_user_name",
+  reason: "invCol_reason",
+  purchase_id: "invCol_purchase_id",
+  purchase_date: "invCol_purchase_date",
+  seller_source: "invCol_seller_source",
+  remaining_weight: "invCol_remaining_weight",
+  original_weight: "invCol_original_weight",
+  weight_delta: "invCol_weight_delta",
+  pcs_delta: "invCol_pcs_delta",
+  quantity_delta: "invCol_quantity_delta",
+  quantity_before: "invCol_quantity_before",
+  quantity_after: "invCol_quantity_after",
+  weight_per_piece: "invCol_weight_per_piece",
+  movement_weight_grams: "invCol_movement_weight_grams",
+  display_code: "invCol_display_code",
+  purchase_number: "invCol_purchase_number",
+  lot_code: "invCol_lot_code",
+};
+
+export function inventoryColumnLabel(lang: Language, column: string): string {
+  const i18nKey = INVENTORY_COLUMN_KEYS[column];
+  if (i18nKey) {
+    const label = t(lang, i18nKey);
+    if (label !== String(i18nKey)) return label;
+  }
+  return column.replace(/_/g, " ");
+}
+
+export function assertTranslationParity(): string[] {
+  const enKeys = Object.keys(translations.en) as (keyof Translations)[];
+  const missing: string[] = [];
+  for (const lang of ["gu", "hi"] as const) {
+    for (const key of enKeys) {
+      if (translations[lang][key] == null || translations[lang][key] === "") {
+        missing.push(`${lang}.${String(key)}`);
+      }
+    }
+  }
+  return missing;
 }

@@ -2,7 +2,9 @@
 import { loadWorkspaceEnv } from "./load-workspace-env.mjs";
 
 loadWorkspaceEnv();
-process.env.PORT = "8080";
+if (!process.env.PORT?.trim()) {
+  process.env.PORT = "8080";
+}
 process.env.NODE_ENV = "development";
 
 await import("../dist/index.mjs");

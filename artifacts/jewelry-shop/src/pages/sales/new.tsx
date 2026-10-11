@@ -26,6 +26,7 @@ import {
   findExactSaleProduct,
 } from "@/lib/saleProductSelection";
 import { normalizeScannedProductCode } from "@/lib/scannedProductCode";
+import { VoiceAwareInput, VoiceAwareTextarea } from "@/components/VoiceAwareField";
 
 const fmt = (v: number) => "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -548,7 +549,7 @@ export default function NewSalePage() {
   if (completedSale) {
     const snap = invoiceSnapshot;
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center px-4 py-8 pb-28">
+      <div className="mlj-page-canvas flex flex-col items-center px-4 py-8 pb-28">
         <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex flex-col items-center gap-5 w-full max-w-3xl">
           <div className="w-20 h-20 bg-emerald-500/20 rounded-full flex items-center justify-center">
             <CheckCircle2 size={48} className="text-emerald-400" />
@@ -636,7 +637,7 @@ export default function NewSalePage() {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-32">
+    <div className="mlj-page-canvas pb-32">
       <div className="px-5 pt-12 pb-4 flex items-center gap-3">
         <button onClick={() => navigate("/sales")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-card border border-border hover:bg-secondary transition-all active:scale-95">
           <ArrowLeft size={18} className="text-foreground" />
@@ -699,18 +700,18 @@ export default function NewSalePage() {
           )}
           <div className="flex gap-2">
             <div className="relative flex-1 min-w-0">
-              <input
+              <VoiceAwareInput
                 value={nameSearchQuery}
                 onChange={(e) => setNameSearchQuery(e.target.value)}
                 onKeyDown={handleNameSearchKeyDown}
                 placeholder={t("saleSearchByNamePh")}
-                className="w-full h-12 bg-background border border-border rounded-xl px-4 pr-10 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary text-sm"
+                className="w-full h-12 bg-background border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary text-sm"
               />
               {nameSearchQuery && (
                 <button
                   type="button"
                   onClick={() => setNameSearchQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2"
+                  className="absolute right-11 top-1/2 -translate-y-1/2 z-[3]"
                   aria-label={t("cancelEdit")}
                 >
                   <X size={14} className="text-muted-foreground" />
@@ -745,16 +746,6 @@ export default function NewSalePage() {
               </>
             )}
           </div>
-        </div>
-
-        {/* Metal rate — shared across all items on the bill */}
-        <div className="bg-card border border-border rounded-2xl p-4">
-          <label className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
-            <Calculator size={16} className="text-primary" /> {t("metalRateLabel")}
-            <span className="text-xs text-muted-foreground font-normal ml-1">{t("applyToAllItems")}</span>
-          </label>
-          <input type="number" value={metalRate} onChange={(e) => setMetalRate(e.target.value)} placeholder={t("metalRateExample")}
-            className="w-full h-11 bg-background border border-primary/40 rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm font-semibold" />
         </div>
 
         {/* Line items */}
@@ -796,7 +787,7 @@ export default function NewSalePage() {
 
                 <div className="mb-3">
                   <label className="block text-[10px] text-muted-foreground mb-1 font-medium">{t("itemNameOverride")}</label>
-                  <input
+                  <VoiceAwareInput
                     type="text"
                     value={it.displayNameOverride}
                     onChange={(e) => updateItem(it.key, { displayNameOverride: e.target.value })}
@@ -852,6 +843,23 @@ export default function NewSalePage() {
           </button>
         )}
 
+        {/* Metal rate — below product selection / line items; shared across the bill */}
+        {hasItems && (
+          <div className="bg-card border border-border rounded-2xl p-4">
+            <label className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2 flex-wrap">
+              <Calculator size={16} className="text-primary shrink-0" /> {t("metalRateLabel")}
+              <span className="text-xs text-muted-foreground font-normal">{t("applyToAllItems")}</span>
+            </label>
+            <input
+              type="number"
+              value={metalRate}
+              onChange={(e) => setMetalRate(e.target.value)}
+              placeholder={t("metalRateExample")}
+              className="w-full h-11 bg-background border border-primary/40 rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm font-semibold"
+            />
+          </div>
+        )}
+
         {/* Bill totals */}
         {hasItems && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="bg-card border border-border rounded-2xl p-4">
@@ -889,8 +897,8 @@ export default function NewSalePage() {
           ) : (
             <div>
               <div className="relative">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                <input
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none z-[1]" />
+                <VoiceAwareInput
                   value={customerSearch}
                   onChange={(e) => setCustomerSearch(e.target.value)}
                   placeholder={t("searchCustomerPlaceholder")}
@@ -1046,7 +1054,7 @@ export default function NewSalePage() {
             </div>
             <div>
               <label className="block text-xs text-muted-foreground mb-1.5 font-medium">{t("saleNotes")}</label>
-              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("saleNotes")} rows={2}
+              <VoiceAwareTextarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("saleNotes")} rows={2}
                 className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-foreground focus:outline-none focus:border-primary text-sm resize-none" />
             </div>
           </motion.div>
@@ -1175,8 +1183,8 @@ export default function NewSalePage() {
 
               {!showAddCustomer && (
                 <div className="relative mb-3">
-                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <input value={customerSearch} onChange={(e) => setCustomerSearch(e.target.value)}
+                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground z-[1]" />
+                  <VoiceAwareInput value={customerSearch} onChange={(e) => setCustomerSearch(e.target.value)}
                     placeholder={t("searchCustomerPlaceholder")}
                     className="w-full h-11 bg-background border border-border rounded-xl pl-9 pr-4 text-sm focus:outline-none focus:border-primary text-foreground" />
                 </div>

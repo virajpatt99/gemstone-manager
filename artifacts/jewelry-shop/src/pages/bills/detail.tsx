@@ -162,7 +162,7 @@ export default function BillDetailPage({ id }: Props) {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="mlj-page-canvas flex items-center justify-center">
         <Loader2 size={28} className="text-primary animate-spin" />
       </div>
     );
@@ -170,7 +170,7 @@ export default function BillDetailPage({ id }: Props) {
 
   if (!bill) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4">
+      <div className="mlj-page-canvas flex flex-col items-center justify-center gap-4">
         <FileText size={40} className="text-muted-foreground" />
         <p className="text-muted-foreground">{t("billNotFound")}</p>
         <button onClick={() => navigate("/bills")} className="text-primary text-sm underline">{t("back")}</button>
@@ -179,7 +179,7 @@ export default function BillDetailPage({ id }: Props) {
   }
 
   return (
-    <div className={`min-h-screen bg-background ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
+    <div className={`mlj-page-canvas ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
       <div className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border px-4 py-3 flex items-center justify-between">
         <button
           onClick={() => navigate("/bills")}

@@ -143,7 +143,7 @@ export default function ReportsPage() {
   const stepIdx = WIZARD_STEPS.indexOf(wizardStep);
 
   return (
-    <div className="min-h-screen bg-background pb-28">
+    <div className="mlj-page-canvas">
       <div className="px-5 pt-12 pb-4">
         <div className="flex items-center gap-3 mb-6">
           <button onClick={() => navigate("/")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-card border border-border hover:bg-secondary transition-all active:scale-95">

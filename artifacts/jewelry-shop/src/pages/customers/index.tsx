@@ -7,6 +7,7 @@ import { useLang } from "@/contexts/LangContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { getCustomerDisplayName } from "@/lib/customerName";
+import { VoiceAwareInput } from "@/components/VoiceAwareField";
 
 export default function CustomersPage() {
   const [, navigate] = useLocation();
@@ -43,10 +44,10 @@ export default function CustomersPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-28">
-      <div className="px-5 pt-12 pb-4">
-        <div className="flex items-center justify-between mb-5">
-          <h1 className="text-2xl font-bold text-foreground">{t("customers")}</h1>
+    <div className="mlj-page-canvas">
+      <div className="mlj-page-inner">
+        <div className="flex items-center justify-between mb-5 border-b border-border/80 pb-4 mlj-subtle-divider">
+          <h1 className="mlj-page-title">{t("customers")}</h1>
           <div className="flex items-center gap-2">
             <button
               onClick={handleSync}
@@ -75,16 +76,20 @@ export default function CustomersPage() {
         </div>
 
         <div className="relative mb-5">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-          <input
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none z-[1]" />
+          <VoiceAwareInput
             data-testid="input-search-customers"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t("searchByNameOrMobile")}
-            className="w-full h-11 bg-card border border-border rounded-xl pl-9 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors"
+            className="w-full h-11 bg-card border border-border rounded-xl pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors"
           />
           {search && (
-            <button onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground">
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="absolute right-11 top-1/2 -translate-y-1/2 z-[3] w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground"
+            >
               <X size={13} />
             </button>
           )}

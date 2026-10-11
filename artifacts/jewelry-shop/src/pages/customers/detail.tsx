@@ -113,7 +113,7 @@ export default function CustomerDetailPage({ id }: { id: number }) {
 
   if (isLoading || !customer) {
     return (
-      <div className="min-h-screen bg-background p-5 pt-12">
+      <div className="mlj-page-canvas p-5 pt-12">
         <div className="h-6 w-40 bg-card rounded-xl animate-pulse mb-4" />
         <div className="h-32 rounded-2xl bg-card animate-pulse" />
       </div>
@@ -129,7 +129,7 @@ export default function CustomerDetailPage({ id }: { id: number }) {
     : null;
 
   return (
-    <div className="min-h-screen bg-background pb-28">
+    <div className="mlj-page-canvas pb-28">
       <div className="px-5 pt-12 pb-4">
         <div className="flex items-center gap-3 mb-5">
           <button onClick={() => navigate("/customers")} data-testid="button-back" className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-card border border-border hover:bg-secondary hover:border-primary/40 transition-all active:scale-95">
@@ -202,19 +202,20 @@ export default function CustomerDetailPage({ id }: { id: number }) {
             {(c.userId ?? c.user_id) ? (
               <p className="text-sm text-emerald-400">{t("linkedLoginAccount").replace("#{id}", String(c.userId ?? c.user_id))}</p>
             ) : (
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2 min-w-0">
                 <input
                   type="password"
                   value={accountPin}
                   onChange={(e) => setAccountPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
                   placeholder={t("pin4Placeholder")}
                   maxLength={6}
-                  className="flex-1 h-11 bg-background border border-border rounded-xl px-3 text-sm tracking-widest text-center"
+                  className="flex-1 min-w-0 h-11 bg-background border border-border rounded-xl px-3 text-sm tracking-widest text-center"
                 />
                 <button
+                  type="button"
                   onClick={handleCreateAccount}
                   disabled={creatingAccount || !c.mobile}
-                  className="px-4 h-11 bg-primary text-primary-foreground rounded-xl text-sm font-semibold disabled:opacity-40"
+                  className="w-full sm:w-auto shrink-0 px-4 h-11 bg-primary text-primary-foreground rounded-xl text-sm font-semibold disabled:opacity-40 whitespace-nowrap"
                 >
                   {creatingAccount ? t("creatingLogin") : t("createLogin")}
                 </button>

@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { Delete } from "lucide-react";
 import logoUrl from "/logo.jpeg";
-import { useLogin } from "@workspace/api-client-react";
+import { useLogin, getGetDashboardSummaryQueryKey, getListProductsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -23,7 +23,7 @@ function WelcomeSplash({ onDone }: { onDone: () => void }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.5 }}
-      className="fixed inset-0 bg-background flex flex-col items-center justify-center z-50 gap-5"
+      className="fixed inset-0 bg-[hsl(28_22%_3%/0.88)] backdrop-blur-sm flex flex-col items-center justify-center z-50 gap-5"
     >
       <motion.div
         initial={{ scale: 0.7, opacity: 0 }}
@@ -89,6 +89,8 @@ export default function LoginPage() {
       {
         onSuccess: (user: any) => {
           queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
           navigate(user.role === "customer" ? "/my-purchases" : "/");
         },
         onError: () => {
@@ -111,7 +113,7 @@ export default function LoginPage() {
         {showSplash && <WelcomeSplash onDone={() => setShowSplash(false)} />}
       </AnimatePresence>
 
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6 py-8">
+      <div className="relative z-[1] min-h-screen flex flex-col items-center justify-center px-6 py-8">
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -127,7 +129,7 @@ export default function LoginPage() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="w-full max-w-sm"
+          className="w-full max-w-sm mlj-card p-6 md:p-8"
         >
           {step === "mobile" ? (
             <div className="flex flex-col gap-5">

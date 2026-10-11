@@ -14,3 +14,4 @@ export * from "./opening-stock-records";
 export * from "./stock-adjustments";
 export * from "./material-opening-records";
 export * from "./material-adjustments";
+export * from "./business-ref-counters";

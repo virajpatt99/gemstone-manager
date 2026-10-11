@@ -1,5 +1,7 @@
 import { useLocation } from "wouter";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, LogOut } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useLogout, getGetMeQueryKey } from "@workspace/api-client-react";
 import {
   Sheet,
   SheetContent,
@@ -23,11 +25,23 @@ interface NavMoreMenuProps {
 export function NavMoreMenu({ open, onOpenChange, role }: NavMoreMenuProps) {
   const [location, navigate] = useLocation();
   const { t } = useLang();
+  const queryClient = useQueryClient();
+  const logout = useLogout();
   const items = getStaffMobileSecondaryItems(role);
 
   const handleSelect = (item: NavItemConfig) => {
     navigate(item.href);
     onOpenChange(false);
+  };
+
+  const handleLogout = () => {
+    logout.mutate(undefined, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+        onOpenChange(false);
+        navigate("/login");
+      },
+    });
   };
 
   return (
@@ -63,6 +77,19 @@ export function NavMoreMenu({ open, onOpenChange, role }: NavMoreMenuProps) {
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={logout.isPending}
+            data-testid="button-logout"
+            className="flex items-center gap-3 w-full px-3 py-3.5 rounded-xl text-left transition-all active:scale-[0.98] bg-card border border-border text-foreground hover:bg-primary/5 disabled:opacity-50 mt-1"
+          >
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-secondary">
+              <LogOut size={20} className="text-muted-foreground" />
+            </div>
+            <span className="flex-1 font-semibold text-sm">{t("logout")}</span>
+            <ChevronRight size={16} className="text-muted-foreground shrink-0" />
+          </button>
         </div>
       </SheetContent>
     </Sheet>

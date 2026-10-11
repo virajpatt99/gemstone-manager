@@ -6,7 +6,7 @@ import multer from "multer";
 import { db, usersTable, customersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { sql } from "drizzle-orm";
-import { requireRole } from "../middlewares/auth";
+import { requireManagement, requireRole, type SessionUser, type UserRole } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { invalidateUserSessions, shouldInvalidateSessionsForUserUpdate } from "../lib/sessionAuth";
 import { linkCustomerToUser } from "../lib/customerAccess";
@@ -26,7 +26,15 @@ import { formatSupabaseStorageRef, isLegacyLocalUploadUrl, parseSupabaseStorageR
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 
-router.get("/users", requireRole("owner"), async (_req, res) => {
+function assertStaffDeletionAllowed(actor: SessionUser, targetRole: UserRole): string | null {
+  if (targetRole === "owner") return "Cannot delete the owner account";
+  if (actor.role === "manager") {
+    if (targetRole !== "worker") return "Managers can only remove worker accounts";
+  }
+  return null;
+}
+
+router.get("/users", requireManagement, async (_req, res) => {
   try {
     const users = await db.execute(sql`
       SELECT id, name, mobile, role, avatar_url, email, address, notes, joining_date, status, created_at
@@ -178,14 +186,25 @@ router.patch("/users/:id", requireRole("owner"), async (req, res) => {
   }
 });
 
-router.delete("/users/:id", requireRole("owner"), async (req, res) => {
+router.delete("/users/:id", requireManagement, async (req, res) => {
   try {
+    const actor = req.session.user;
+    if (!actor) {
+      res.status(401).json({ error: "Not authenticated" });
+      return;
+    }
     const id = parseInt(req.params.id as string);
+    if (id === actor.id) {
+      res.status(400).json({ error: "Cannot delete your own account" });
+      return;
+    }
     const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
     if (!target) { res.status(404).json({ error: "Not found" }); return; }
-    if (target.role === "owner") { res.status(400).json({ error: "Cannot delete the owner account" }); return; }
+    const deny = assertStaffDeletionAllowed(actor, target.role as UserRole);
+    if (deny) { res.status(400).json({ error: deny }); return; }
     await db.transaction(async (tx) => {
       await invalidateUserSessions(tx, id);
+      await tx.execute(sql`DELETE FROM attendance WHERE user_id = ${id}`);
       await tx.delete(usersTable).where(eq(usersTable.id, id));
     });
     res.json({ success: true });

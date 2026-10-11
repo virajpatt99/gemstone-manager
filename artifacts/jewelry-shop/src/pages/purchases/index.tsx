@@ -3,6 +3,8 @@ import { useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { Plus, Truck, Search, Layers } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
+import { VoiceAwareInput } from "@/components/VoiceAwareField";
+import { purchaseListLabels } from "@/lib/businessRefDisplay";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
@@ -46,10 +48,10 @@ export default function PurchasesPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-background pb-28">
-      <div className="px-5 pt-12 pb-4">
-        <div className="flex items-center justify-between mb-5 gap-2">
-          <h1 className="text-2xl font-bold text-foreground">{t("purchases")}</h1>
+    <div className="mlj-page-canvas">
+      <div className="mlj-page-inner">
+        <div className="flex items-center justify-between mb-5 gap-2 border-b border-border/80 pb-4 mlj-subtle-divider">
+          <h1 className="mlj-page-title">{t("purchases")}</h1>
           <div className="flex gap-2">
             <button
               onClick={() => navigate("/material-stock")}
@@ -67,12 +69,12 @@ export default function PurchasesPage() {
         </div>
 
         <div className="relative mb-4">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground z-[1] pointer-events-none" />
+          <VoiceAwareInput
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t("searchSupplierPh")}
-            className="w-full pl-9 pr-4 py-3 rounded-xl bg-card border border-border text-sm"
+            className="w-full pl-9 py-3 rounded-xl bg-card border border-border text-sm"
           />
         </div>
 
@@ -111,6 +113,7 @@ export default function PurchasesPage() {
           <div className="flex flex-col gap-3">
             {purchases.map((p, i) => {
               const st = STATUS_STYLES[p.status] ?? STATUS_STYLES.pending;
+              const { primary, legacyBill } = purchaseListLabels(p);
               return (
                 <motion.button
                   key={p.id}
@@ -123,7 +126,10 @@ export default function PurchasesPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-semibold text-foreground truncate">{p.supplier_name ?? p.supplierName}</p>
-                      <p className="text-xs text-muted-foreground font-mono mt-0.5">{p.bill_number ?? p.billNumber}</p>
+                      <p className="text-xs text-muted-foreground font-mono mt-0.5">{primary}</p>
+                      {legacyBill && (
+                        <p className="text-[10px] text-muted-foreground/80 font-mono truncate">{legacyBill}</p>
+                      )}
                       <p className="text-xs text-muted-foreground mt-1">{formatDate(p.purchase_date ?? p.purchaseDate)}</p>
                       {(p.intake_types ?? []).length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-1.5">

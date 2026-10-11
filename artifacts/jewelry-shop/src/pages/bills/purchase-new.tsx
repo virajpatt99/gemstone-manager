@@ -290,7 +290,7 @@ export default function NewPurchaseBillPage() {
   };
 
   return (
-    <div className={`min-h-screen bg-background ${PAGE_PADDING_WITH_FIXED_FOOTER_CLASS}`}>
+    <div className={`mlj-page-canvas ${PAGE_PADDING_WITH_FIXED_FOOTER_CLASS}`}>
       <div className="px-5 pt-12 pb-4">
         <div className="flex items-center gap-3 mb-6">
           <button onClick={() => navigate("/bills")}

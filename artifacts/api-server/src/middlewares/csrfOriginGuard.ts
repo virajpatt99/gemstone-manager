@@ -1,10 +1,8 @@
 import type { Request, Response, NextFunction } from "express";
 import { isProductionEnvironment } from "../lib/config";
+import { isAllowedDevelopmentOriginHostname } from "../lib/devAllowedOrigins";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-
-/** Known local dev origins (Vite UI + API). */
-const DEV_ORIGIN_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 export function normalizeOriginUrl(raw: string): string | null {
   try {
@@ -23,35 +21,10 @@ export function getExpectedRequestOrigin(req: Request): string | null {
   return `${protocol}://${host}`;
 }
 
-function parseIpv4Octets(hostname: string): [number, number, number, number] | null {
-  const parts = hostname.split(".");
-  if (parts.length !== 4) return null;
-
-  const octets: number[] = [];
-  for (const part of parts) {
-    if (!/^(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])$/.test(part)) return null;
-    octets.push(Number(part));
-  }
-
-  return octets as [number, number, number, number];
-}
-
-/** RFC1918 private IPv4 ranges — allowed in development for LAN Vite access only. */
-function isPrivateLanHostname(hostname: string): boolean {
-  const octets = parseIpv4Octets(hostname);
-  if (!octets) return false;
-  const [a, b] = octets;
-  if (a === 10) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  return false;
-}
-
 function isAllowedDevelopmentOrigin(origin: string): boolean {
   try {
     const parsed = new URL(origin);
-    const { hostname } = parsed;
-    return DEV_ORIGIN_HOSTS.has(hostname) || isPrivateLanHostname(hostname);
+    return isAllowedDevelopmentOriginHostname(parsed.hostname);
   } catch {
     return false;
   }

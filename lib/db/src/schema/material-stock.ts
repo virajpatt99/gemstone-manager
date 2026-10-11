@@ -9,6 +9,8 @@ export const materialStockLotsTable = pgTable("material_stock_lots", {
   purchaseId: integer("purchase_id").references(() => purchasesTable.id, { onDelete: "cascade" }),
   purchaseItemId: integer("purchase_item_id").references(() => purchaseItemsTable.id, { onDelete: "cascade" }),
   materialName: text("material_name").notNull(),
+  /** Business lot code (LOT-PUR-0001-001). Nullable until allocated or backfilled. */
+  lotCode: text("lot_code"),
   itemTypeKey: text("item_type_key"),
   metalType: text("metal_type").notNull().default("gold"),
   purity: text("purity"),

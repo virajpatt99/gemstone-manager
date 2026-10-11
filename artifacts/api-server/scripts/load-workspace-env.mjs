@@ -13,6 +13,7 @@ export function loadWorkspaceEnv() {
     const i = line.indexOf("=");
     if (i === -1) continue;
     const key = line.slice(0, i).trim();
+    if (key === "DATABASE_URL" && process.env.GEMSTONE_LOCAL_API === "1") continue;
     if (process.env[key]) continue;
     let val = line.slice(i + 1).trim();
     if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {

@@ -8,7 +8,8 @@ import {
   usersTable,
 } from "@workspace/db";
 import { eq, desc, sql } from "drizzle-orm";
-import { validateMetalPurity, type ProductMetal } from "@workspace/jewellery-items";
+import { allocateMaterialLotCode, validateMetalPurity, type ProductMetal } from "@workspace/jewellery-items";
+import { createPostgresBusinessRefCounterAdapter } from "../lib/businessRefCounter";
 import { requireStaff } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import {
@@ -257,6 +258,20 @@ router.post("/material-refinements", requireStaff, async (req, res) => {
         metalType: metal,
       }).returning();
 
+      const refCounter = createPostgresBusinessRefCounterAdapter(tx);
+      let purchaseNumberForLot: string | null = null;
+      if (lotRow.purchase_id != null) {
+        const [linkedPurchase] = await tx
+          .select({ purchaseNumber: purchasesTable.purchaseNumber })
+          .from(purchasesTable)
+          .where(eq(purchasesTable.id, lotRow.purchase_id))
+          .limit(1);
+        purchaseNumberForLot = linkedPurchase?.purchaseNumber ?? null;
+      }
+      const { lotCode } = await allocateMaterialLotCode(refCounter, {
+        purchaseNumber: purchaseNumberForLot,
+      });
+
       const [resultingLot] = await tx.insert(materialStockLotsTable).values({
         purchaseId: lotRow.purchase_id ?? undefined,
         purchaseItemId: lotRow.purchase_item_id ?? undefined,
@@ -269,6 +284,7 @@ router.post("/material-refinements", requireStaff, async (req, res) => {
         pcs: 1,
         costBasis: null,
         lotOrigin: "refinement",
+        lotCode,
         parentMaterialLotId: lotRow.id,
         sourceRefinementId: created.id,
         remainingNetWeight: weightToDbString(outputWeight),

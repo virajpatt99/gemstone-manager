@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { db, materialOpeningRecordsTable, materialStockLotsTable } from "@workspace/db";
 import { desc, eq, sql } from "drizzle-orm";
-import { validateMetalPurity, type ProductMetal } from "@workspace/jewellery-items";
+import { allocateMaterialLotCode, validateMetalPurity, type ProductMetal } from "@workspace/jewellery-items";
+import { createPostgresBusinessRefCounterAdapter } from "../lib/businessRefCounter";
 import { requireManagement } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { insertAuditLog } from "../lib/auditLog";
@@ -46,6 +47,7 @@ async function enrichRecord(record: typeof materialOpeningRecordsTable.$inferSel
           material_name: lot.materialName,
           metal_type: lot.metalType,
           purity: lot.purity,
+          lot_code: lot.lotCode,
           lot_origin: lot.lotOrigin,
           remaining_net_weight: lot.remainingNetWeight,
         }
@@ -118,6 +120,8 @@ router.post("/material-opening", requireManagement, async (req, res) => {
     const result = await db.transaction(async (tx) => {
       const reference = await nextMaterialOpeningReference(tx);
       const weightStr = weightToDbString(weight);
+      const refCounter = createPostgresBusinessRefCounterAdapter(tx);
+      const { lotCode } = await allocateMaterialLotCode(refCounter, { purchaseNumber: null });
 
       const [lot] = await tx.insert(materialStockLotsTable).values({
         purchaseId: null,
@@ -130,6 +134,7 @@ router.post("/material-opening", requireManagement, async (req, res) => {
         pcs: 1,
         costBasis: null,
         lotOrigin: "opening",
+        lotCode,
         remainingNetWeight: weightStr,
         originalNetWeight: weightStr,
         status: "available",

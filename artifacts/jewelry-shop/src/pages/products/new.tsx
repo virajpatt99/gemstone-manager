@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useLocation } from "wouter";
 import { ArrowLeft, Upload, X } from "lucide-react";
 import { useCreateProduct, useAddProductImage, getListProductsQueryKey } from "@workspace/api-client-react";
@@ -11,6 +11,13 @@ import { ProductPurityPicker } from "@/components/ProductPurityPicker";
 import { validateMetalPurity } from "@/lib/purity";
 import { defaultPurityForMetal } from "@workspace/jewellery-items";
 import type { JewelleryItemType } from "@workspace/jewellery-items";
+import { VoiceAwareTextarea } from "@/components/VoiceAwareField";
+import {
+  ProductImageUploadError,
+  uploadProductImage,
+  type ProductImageUploadPhase,
+} from "@/lib/productImageUpload";
+import { revokePreparedPreview } from "@/lib/prepareProductImageUpload";
 
 const CATEGORIES = [
   { id: "chains", emoji: "⛓️" },
@@ -51,28 +58,34 @@ export default function NewProductPage() {
   const [notes, setNotes] = useState("");
   const [uploadedImages, setUploadedImages] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [uploadPhase, setUploadPhase] = useState<ProductImageUploadPhase | null>(null);
+  const uploadBusyRef = useRef(false);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    e.target.value = "";
+    if (!file || uploadBusyRef.current) return;
+
+    uploadBusyRef.current = true;
     setUploading(true);
+    setUploadPhase("preparing");
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await fetch("/api/upload/image", {
-        method: "POST",
-        credentials: "include",
-        body: formData,
-      });
-      if (!res.ok) throw new Error("Upload failed");
-      const { url } = await res.json();
+      const { url, prepared } = await uploadProductImage(file, setUploadPhase);
       setUploadedImages((prev) => [...prev, url]);
+      revokePreparedPreview(prepared);
       toast({ title: t("photoUploaded") });
-    } catch {
-      toast({ title: t("photoUploadFailedFormat"), variant: "destructive" });
+    } catch (err) {
+      const description =
+        err instanceof ProductImageUploadError ? err.message : undefined;
+      toast({
+        title: t("photoUploadFailedFormat"),
+        description,
+        variant: "destructive",
+      });
     } finally {
+      uploadBusyRef.current = false;
       setUploading(false);
-      e.target.value = "";
+      setUploadPhase(null);
     }
   };
 
@@ -118,11 +131,17 @@ export default function NewProductPage() {
       },
       {
         onSuccess: async (product: any) => {
-          for (const url of uploadedImages) {
-            await new Promise<void>((res) => {
-              addImage.mutate({ id: product.id, data: { url } }, { onSuccess: () => res(), onError: () => res() });
-            });
-          }
+          await Promise.all(
+            uploadedImages.map(
+              (url) =>
+                new Promise<void>((resolve) => {
+                  addImage.mutate(
+                    { id: product.id, data: { url } },
+                    { onSuccess: () => resolve(), onError: () => resolve() },
+                  );
+                }),
+            ),
+          );
           queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
           toast({
             title: t("productAdded"),
@@ -139,7 +158,7 @@ export default function NewProductPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-28">
+    <div className="mlj-page-canvas pb-28">
       <div className="px-5 pt-12 pb-4">
         <div className="flex items-center gap-3 mb-6">
           <button onClick={() => navigate("/products")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-card border border-border hover:bg-secondary hover:border-primary/40 transition-all active:scale-95">
@@ -233,7 +252,7 @@ export default function NewProductPage() {
             </div>
             <div>
               <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("barcodes")}</label>
-              <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder={t("autoBarcodePh")}
+              <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder={t("autoBarcodePh")} data-voice="off"
                 className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary font-mono text-sm" />
             </div>
             <p className="text-xs text-muted-foreground mt-2">{t("autoBarcodePh")}</p>
@@ -241,7 +260,7 @@ export default function NewProductPage() {
 
           <div>
             <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("notes")}</label>
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("notes")} rows={2}
+            <VoiceAwareTextarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("notes")} rows={2}
               className="w-full bg-card border border-border rounded-xl px-4 py-3 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary resize-none" />
           </div>
 
@@ -249,7 +268,13 @@ export default function NewProductPage() {
             <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("photos")}</label>
             <label className="flex flex-col items-center gap-2 p-6 bg-card border-2 border-dashed border-border rounded-2xl cursor-pointer hover:border-primary/50 transition-colors">
               <Upload size={24} className="text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">{uploading ? t("uploading") : t("tapToAddPhoto")}</span>
+              <span className="text-sm text-muted-foreground">
+                {uploading
+                  ? uploadPhase === "preparing"
+                    ? `${t("uploading")} (${t("photoOptimizing")})`
+                    : t("uploading")
+                  : t("tapToAddPhoto")}
+              </span>
               <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} disabled={uploading} />
             </label>
             {uploadedImages.length > 0 && (

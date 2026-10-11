@@ -57,8 +57,8 @@ export default function AttendancePage() {
   const isToday = filterDate === todayStr();
 
   return (
-    <div className="min-h-screen bg-background pb-28">
-      <div className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border px-4 pt-4 pb-3">
+    <div className="mlj-page-canvas">
+      <div className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border px-4 pt-4 pb-3 md:px-8">
         <div className="flex items-center gap-3 mb-1">
           <button onClick={() => navigate("/")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-secondary border border-border active:scale-95 transition-all">
             <ArrowLeft size={18} className="text-foreground" />

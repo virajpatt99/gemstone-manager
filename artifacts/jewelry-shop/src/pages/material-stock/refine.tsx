@@ -160,7 +160,7 @@ export default function MaterialStockRefinePage() {
   const originalWeight = selected?.original_net_weight ?? selected?.originalNetWeight ?? selected?.net_weight ?? selected?.netWeight;
 
   return (
-    <div className="min-h-screen bg-background pb-32">
+    <div className="mlj-page-canvas pb-32">
       <div className="px-5 pt-12 pb-4 max-w-lg mx-auto">
         <div className="flex items-center gap-3 mb-6">
           <button

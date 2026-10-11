@@ -81,7 +81,11 @@ export function findExactSaleProduct(
 
   if (mode === "barcode") {
     const lower = q.toLowerCase();
-    return products.find((p) => String(p.barcode ?? "").toLowerCase() === lower) ?? null;
+    return (
+      products.find((p) => String(p.barcode ?? "").toLowerCase() === lower) ??
+      products.find((p) => String(p.display_code ?? p.displayCode ?? "").toLowerCase() === lower) ??
+      null
+    );
   }
   if (mode === "id") {
     const id = parseInt(q, 10);

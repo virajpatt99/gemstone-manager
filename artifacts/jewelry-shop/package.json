@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node ./scripts/dev.mjs",
+    "dev:https-tunnel": "node ./scripts/dev-https-tunnel.mjs",
     "build": "vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit"
@@ -75,11 +76,14 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.106.1",
+    "@workspace/jewellery-items": "workspace:*",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
-    "@workspace/jewellery-items": "workspace:*",
-    "@supabase/supabase-js": "^2.106.1",
     "i18next": "^26.2.0",
+    "jspdf": "^2.5.2",
+    "lpapi-ble": "^1.7.260618",
+    "svg2pdf.js": "^2.5.0",
     "react-barcode": "^1.6.1",
     "react-i18next": "^17.0.8"
   }

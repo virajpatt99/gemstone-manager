@@ -1,7 +1,14 @@
 import { Router } from "express";
 import { db, productsTable, productImagesTable, saleItemsTable, salesTable, stockMovementsTable } from "@workspace/db";
 import { eq, ilike, and, or, desc, inArray, sql } from "drizzle-orm";
-import { getJewelleryItemType, searchItemTypeKeys, validateMetalPurity, type ProductMetal } from "@workspace/jewellery-items";
+import {
+  allocateProductDisplayCode,
+  getJewelleryItemType,
+  searchItemTypeKeys,
+  validateMetalPurity,
+  type ProductMetal,
+} from "@workspace/jewellery-items";
+import { createPostgresBusinessRefCounterAdapter } from "../lib/businessRefCounter";
 import { requireStaff, requireManagement } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import {
@@ -12,6 +19,7 @@ import {
   parseWeight,
   statusFromQuantity,
   withExtras,
+  invalidateVirtualDisplayCodeCache,
 } from "../lib/productHelpers";
 import {
   applyProductQuantityChange,
@@ -48,6 +56,8 @@ router.get("/products", requireStaff, async (req, res) => {
       const searchConds = [
         ilike(productsTable.name, `%${term}%`),
         eq(productsTable.barcode, term),
+        ilike(productsTable.displayCode, `%${term}%`),
+        eq(productsTable.displayCode, term),
       ];
       if (typeKeys.length > 0) {
         searchConds.push(inArray(productsTable.itemTypeKey, typeKeys));
@@ -111,33 +121,50 @@ router.post("/products", requireStaff, async (req, res) => {
       return;
     }
 
-    const [product] = await db.insert(productsTable).values({
-      name: resolvedName,
-      itemTypeKey,
-      category,
-      weight: String(netWeight),
-      purity: purityCheck.normalized,
-      quantity: qty,
-      notes: notes?.trim() || null,
-      metalType: metal,
-      grossWeight: grossWeight != null ? String(grossWeight) : null,
-      makingCharge: making_charge != null ? String(making_charge) : "0",
-      makingChargeType: making_charge_type === "percentage" ? "percentage" : "fixed",
-      status: statusFromQuantity(qty),
-    }).returning();
+    const updated = await db.transaction(async (tx) => {
+      const refCounter = createPostgresBusinessRefCounterAdapter(tx);
+      const { displayCode } = await allocateProductDisplayCode(refCounter, {
+        itemTypeKey,
+        metalType: metal,
+        legacyCategory: category,
+      });
 
-    let assignedBarcode = normalizeBarcode(barcode ?? "");
-    if (assignedBarcode) {
-      await ensureUniqueBarcode(assignedBarcode);
-    } else {
-      assignedBarcode = defaultBarcodeForId(product.id);
-    }
+      const [product] = await tx.insert(productsTable).values({
+        name: resolvedName,
+        itemTypeKey,
+        category,
+        displayCode,
+        weight: String(netWeight),
+        purity: purityCheck.normalized,
+        quantity: qty,
+        notes: notes?.trim() || null,
+        metalType: metal,
+        grossWeight: grossWeight != null ? String(grossWeight) : null,
+        makingCharge: making_charge != null ? String(making_charge) : "0",
+        makingChargeType: making_charge_type === "percentage" ? "percentage" : "fixed",
+        status: statusFromQuantity(qty),
+      }).returning();
 
-    const [updated] = await db.update(productsTable)
-      .set({ barcode: assignedBarcode })
-      .where(eq(productsTable.id, product.id))
-      .returning();
+      let assignedBarcode = normalizeBarcode(barcode ?? "");
+      if (assignedBarcode) {
+        const taken = await tx.select({ id: productsTable.id })
+          .from(productsTable)
+          .where(eq(productsTable.barcode, assignedBarcode))
+          .limit(1);
+        if (taken.length) throw new Error(`Barcode "${assignedBarcode}" is already assigned`);
+      } else {
+        assignedBarcode = defaultBarcodeForId(product.id);
+      }
 
+      const [withBarcode] = await tx
+        .update(productsTable)
+        .set({ barcode: assignedBarcode })
+        .where(eq(productsTable.id, product.id))
+        .returning();
+      return withBarcode;
+    });
+
+    invalidateVirtualDisplayCodeCache();
     res.status(201).json(await withExtras({ ...updated, images: [] }));
   } catch (err) {
     logger.error({ err }, "Create product error");
@@ -157,7 +184,10 @@ router.get("/products/barcode/:code", requireStaff, async (req, res) => {
       res.status(400).json({ error: "Barcode is required" });
       return;
     }
-    const [product] = await db.select().from(productsTable).where(eq(productsTable.barcode, code)).limit(1);
+    let [product] = await db.select().from(productsTable).where(eq(productsTable.barcode, code)).limit(1);
+    if (!product) {
+      [product] = await db.select().from(productsTable).where(eq(productsTable.displayCode, code)).limit(1);
+    }
     if (!product) {
       res.status(404).json({ error: "Product not found" });
       return;
@@ -382,12 +412,14 @@ router.patch("/products/:id", requireStaff, async (req, res) => {
       });
 
       const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
+      invalidateVirtualDisplayCodeCache();
       res.json(await withExtras({ ...product, images }));
       return;
     }
 
     const [product] = await db.update(productsTable).set(updateData).where(eq(productsTable.id, id)).returning();
     const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
+    invalidateVirtualDisplayCodeCache();
     res.json(await withExtras({ ...product, images }));
   } catch (err) {
     logger.error({ err }, "Update product error");
@@ -425,6 +457,7 @@ router.delete("/products/:id", requireManagement, async (req, res) => {
       await tx.delete(productImagesTable).where(eq(productImagesTable.productId, id));
       await tx.delete(productsTable).where(eq(productsTable.id, id));
     });
+    invalidateVirtualDisplayCodeCache();
     res.json({ success: true });
   } catch (err) {
     logger.error({ err }, "Delete product error");

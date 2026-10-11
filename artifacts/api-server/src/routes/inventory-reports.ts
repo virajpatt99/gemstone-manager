@@ -4,6 +4,7 @@ import { db } from "@workspace/db";
 import { requireRole } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { filtersFromQuery, parseReportRange } from "../lib/reportFilters";
+import { formatInventoryExportRows } from "../lib/inventoryExportFormat";
 import {
   queryExchangesReport,
   queryFinishedProductTrace,
@@ -159,8 +160,9 @@ router.get("/reports/inventory-export", mgmt, async (req, res) => {
         return;
     }
 
+    const exportRows = formatInventoryExportRows(type, rows);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, rowsToSheet(rows), sheetName.slice(0, 31));
+    XLSX.utils.book_append_sheet(wb, rowsToSheet(exportRows), sheetName.slice(0, 31));
     const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
     const label = filters.from && filters.to ? `${filters.from}_to_${filters.to}` : "all";
     const filename = `${type}_${label}.xlsx`;

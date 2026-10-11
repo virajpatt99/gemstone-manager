@@ -50,11 +50,11 @@ export default function ExchangeDetailPage({ id }: { id: number }) {
   };
 
   if (loading || !ex) {
-    return <div className="min-h-screen bg-background p-5 pt-12"><div className="h-40 rounded-2xl bg-card animate-pulse" /></div>;
+    return <div className="mlj-page-canvas p-5 pt-12"><div className="h-40 rounded-2xl bg-card animate-pulse" /></div>;
   }
 
   return (
-    <div className="min-h-screen bg-background pb-28">
+    <div className="mlj-page-canvas pb-28">
       <div className="px-5 pt-12 pb-4 max-w-3xl mx-auto">
         <button onClick={() => navigate("/exchanges")} className="flex items-center gap-2 text-muted-foreground mb-4">
           <ArrowLeft size={18} /> {t("back")}

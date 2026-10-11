@@ -4,12 +4,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Package, ShoppingBag, Users, AlertTriangle, TrendingUp, Plus, ChevronRight, LogOut, Gem, Clock, Delete, CalendarDays, ScanBarcode, Receipt, Wallet, UserCheck, UserX } from "lucide-react";
 import logoUrl from "/logo.jpeg";
 import {
-  useGetDashboardSummary, useGetRecentSales, useGetPendingPayments, useGetInventoryAlerts, useLogout,
+  useGetDashboardSummary, useGetRecentSales, useGetPendingPayments, useGetInventoryAlerts,
   getGetDashboardSummaryQueryKey, getGetRecentSalesQueryKey, getGetPendingPaymentsQueryKey, getGetInventoryAlertsQueryKey,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
-import { getGetMeQueryKey } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
 import { useToast } from "@/hooks/use-toast";
 import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
@@ -34,9 +32,6 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const { t } = useLang();
   const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const logout = useLogout();
-
   const { data: summary, isLoading: sumLoading } = useGetDashboardSummary({ query: { queryKey: getGetDashboardSummaryQueryKey() } });
   const { data: recentSales } = useGetRecentSales({ query: { queryKey: getGetRecentSalesQueryKey() } });
   const { data: pendingPayments } = useGetPendingPayments({ query: { queryKey: getGetPendingPaymentsQueryKey() } });
@@ -131,15 +126,6 @@ export default function DashboardPage() {
     }
   };
 
-  const handleLogout = () => {
-    logout.mutate(undefined, {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
-        navigate("/login");
-      },
-    });
-  };
-
   const saleStatusKey = (status: string) =>
     status === "completed" ? "paid" : status === "partial" ? "partial" : "pending";
 
@@ -155,7 +141,7 @@ export default function DashboardPage() {
     const hasClockedOut = !!todayRecord?.clock_out;
 
     return (
-      <div className={`min-h-screen bg-background ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
+      <div className={`mlj-page-canvas ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
         <div className="px-5 pt-12 pb-6">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
@@ -174,10 +160,6 @@ export default function DashboardPage() {
                 </div>
               </div>
             </div>
-            <button onClick={handleLogout} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary">
-              <LogOut size={16} className="text-muted-foreground" />
-              <span className="text-muted-foreground text-sm font-medium">{t("logout")}</span>
-            </button>
           </div>
 
           <div className="bg-card border border-border rounded-2xl p-4 mb-5">
@@ -219,7 +201,7 @@ export default function DashboardPage() {
           <div className="grid grid-cols-1 gap-4">
             {[
               { label: t("addProduct"), icon: Package, color: "bg-primary/20 border-primary/30", action: "/products/new" },
-              { label: t("newSale"), icon: ShoppingBag, color: "bg-emerald-500/20 border-emerald-500/30", action: "/sales/new" },
+              { label: t("createBill"), icon: ShoppingBag, color: "bg-emerald-500/20 border-emerald-500/30", action: "/sales/new" },
               { label: t("viewProducts"), icon: Gem, color: "bg-blue-500/20 border-blue-500/30", action: "/products" },
               { label: t("customers"), icon: Users, color: "bg-purple-500/20 border-purple-500/30", action: "/customers" },
               ...(isManager ? [
@@ -352,7 +334,7 @@ export default function DashboardPage() {
     const alertList = (alerts as any[] ?? []).slice(0, 3);
 
     return (
-      <div className="min-h-screen bg-background pb-28">
+      <div className="mlj-page-canvas pb-28">
         <div className="px-5 pt-12 pb-6">
 
           {/* Header */}
@@ -369,24 +351,30 @@ export default function DashboardPage() {
                 </div>
               </div>
             </div>
-            <button onClick={handleLogout} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary">
-              <LogOut size={16} className="text-muted-foreground" />
-              <span className="text-muted-foreground text-sm font-medium">{t("logout")}</span>
-            </button>
           </div>
 
-          {/* Quick actions */}
-          <motion.div custom={1} initial="hidden" animate="visible" variants={fadeIn}
+          <motion.button
+            custom={1}
+            initial="hidden"
+            animate="visible"
+            variants={fadeIn}
+            onClick={() => navigate("/sales/new")}
+            className="w-full h-16 mlj-gold-cta rounded-2xl text-lg flex items-center justify-center gap-3 mb-4"
+          >
+            <ShoppingBag size={24} /> {t("createBill")}
+          </motion.button>
+
+          <motion.div custom={2} initial="hidden" animate="visible" variants={fadeIn}
             className="grid grid-cols-2 gap-3 mb-4">
             {[
-              { label: t("newSale"), icon: ShoppingBag, color: "bg-violet-500/20 border-violet-500/30 text-violet-300", action: "/sales/new" },
-              { label: t("sales"), icon: Receipt, color: "bg-emerald-500/15 border-emerald-500/25 text-emerald-300", action: "/sales" },
-              { label: t("products"), icon: Gem, color: "bg-blue-500/15 border-blue-500/25 text-blue-300", action: "/products" },
-              { label: t("customers"), icon: Users, color: "bg-purple-500/15 border-purple-500/25 text-purple-300", action: "/customers" },
+              { label: t("sales"), icon: Receipt, color: "bg-card border-border hover:border-primary/35", action: "/sales" },
+              { label: t("products"), icon: Gem, color: "bg-card border-border hover:border-primary/35", action: "/products" },
+              { label: t("customers"), icon: Users, color: "bg-card border-border hover:border-primary/35", action: "/customers" },
+              { label: t("barcodeManagement"), icon: ScanBarcode, color: "bg-card border-border hover:border-primary/35", action: "/barcodes" },
             ].map((item) => (
               <button key={item.label} onClick={() => navigate(item.action)}
                 className={`flex items-center gap-3 p-4 rounded-2xl border ${item.color} active:scale-95 transition-all`}>
-                <item.icon size={20} />
+                <item.icon size={20} className="text-primary" />
                 <span className="font-semibold text-sm text-foreground">{item.label}</span>
               </button>
             ))}
@@ -613,31 +601,30 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-28">
-      <div className="px-5 pt-12 pb-4">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl overflow-hidden border border-primary/30 shadow flex-shrink-0">
-              <img src={logoUrl} alt="logo" className="w-full h-full object-cover" />
-            </div>
-            <div>
-              <p className="text-muted-foreground text-xs">{t("goodDay")}</p>
-              <h1 className="text-lg font-bold text-foreground">{user?.name}</h1>
+    <div className="mlj-page-canvas pb-28">
+      <div className="mlj-page-inner pb-4">
+        <section className="mlj-dashboard-hero relative z-[1] p-5 md:p-6 mb-6">
+          <div className="relative z-[1] flex items-center justify-between mb-5">
+            <div className="flex items-center gap-3">
+              <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-primary/45 shadow-lg flex-shrink-0 ring-2 ring-primary/15">
+                <img src={logoUrl} alt="logo" className="w-full h-full object-cover" />
+              </div>
+              <div>
+                <p className="text-primary/90 text-xs font-medium tracking-wide uppercase mlj-display">{t("goodDay")}</p>
+                <h1 className="text-xl md:text-2xl font-bold text-foreground mlj-display">{user?.name}</h1>
+                <p className="text-[11px] text-muted-foreground mt-0.5 tracking-wide">Mavji Laxmanbhai Jewellers</p>
+              </div>
             </div>
           </div>
-          <button onClick={handleLogout} data-testid="button-logout" className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary">
-            <LogOut size={16} className="text-muted-foreground" />
-            <span className="text-muted-foreground text-sm font-medium">{t("logout")}</span>
-          </button>
-        </div>
 
-        <motion.button
-          custom={0} initial="hidden" animate="visible" variants={fadeIn}
-          onClick={() => navigate("/sales/new")}
-          className="w-full h-16 bg-primary text-primary-foreground rounded-2xl text-lg font-bold flex items-center justify-center gap-3 mb-6 active:scale-95 transition-all shadow-lg shadow-primary/25"
-        >
-          <ShoppingBag size={24} /> 🧾 {t("newSale")}
-        </motion.button>
+          <motion.button
+            custom={0} initial="hidden" animate="visible" variants={fadeIn}
+            onClick={() => navigate("/sales/new")}
+            className="relative z-[1] w-full h-[4.25rem] mlj-gold-cta rounded-2xl text-lg flex items-center justify-center gap-3"
+          >
+            <ShoppingBag size={26} strokeWidth={2.25} /> {t("createBill")}
+          </motion.button>
+        </section>
 
         {sumLoading ? (
           <div className="grid grid-cols-2 gap-3 mb-6">
@@ -657,7 +644,7 @@ export default function DashboardPage() {
                 initial="hidden"
                 animate="visible"
                 variants={fadeIn}
-                className="bg-card border border-border rounded-2xl p-4"
+                className="mlj-stat-card"
                 data-testid={`stat-${stat.label.toLowerCase().replace(" ", "-")}`}
               >
                 <div className={`w-10 h-10 ${stat.bg} rounded-xl flex items-center justify-center mb-3`}>

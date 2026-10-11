@@ -787,3 +787,34 @@ CREATE TABLE IF NOT EXISTS public.purchase_bills (
   recorded_by INTEGER,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ---------------------------------------------------------------------------
+-- Business reference columns (Stage 2A) — idempotent fresh-setup supplement
+-- Canonical: scripts/schema-review/business-reference-stage-2a.sql
+-- Also applied on api-server boot via startupSchema.ts steps 105–111.
+-- Requires material_stock_lots (created by startupSchema / init scripts if absent here).
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS display_code TEXT;
+
+ALTER TABLE public.purchases ADD COLUMN IF NOT EXISTS purchase_number TEXT;
+
+ALTER TABLE public.material_stock_lots ADD COLUMN IF NOT EXISTS lot_code TEXT;
+
+CREATE TABLE IF NOT EXISTS public.business_ref_counters (
+  namespace TEXT PRIMARY KEY,
+  last_value INTEGER NOT NULL DEFAULT 0,
+  CONSTRAINT business_ref_counters_last_value_non_negative CHECK (last_value >= 0)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS products_display_code_unique
+  ON public.products (display_code)
+  WHERE display_code IS NOT NULL AND TRIM(display_code) <> '';
+
+CREATE UNIQUE INDEX IF NOT EXISTS purchases_purchase_number_unique
+  ON public.purchases (purchase_number)
+  WHERE purchase_number IS NOT NULL AND TRIM(purchase_number) <> '';
+
+CREATE UNIQUE INDEX IF NOT EXISTS material_stock_lots_lot_code_unique
+  ON public.material_stock_lots (lot_code)
+  WHERE lot_code IS NOT NULL AND TRIM(lot_code) <> '';

@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, Package, Layers, ArrowDownLeft, ArrowUpRight, AlertTriangle } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
+import { VoiceAwareInput } from "@/components/VoiceAwareField";
+import { inventoryColumnLabel } from "@/lib/i18n";
+import {
+  formatMaterialLotBusinessRef,
+  formatMovementBusinessRef,
+  formatProductBusinessRef,
+  formatPurchaseBusinessRef,
+  getJewelleryItemType,
+} from "@workspace/jewellery-items";
 import { useToast } from "@/hooks/use-toast";
 
 type ReportKey =
@@ -53,7 +62,7 @@ function deltaClass(v: unknown) {
 }
 
 export default function InventoryReportsPanel() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const { toast } = useToast();
   const [reportKey, setReportKey] = useState<ReportKey>("product-stock");
   const [from, setFrom] = useState("");
@@ -165,11 +174,145 @@ export default function InventoryReportsPanel() {
 
   const columnsForReport = (): string[] => {
     if (rows.length === 0) return [];
-    return Object.keys(rows[0]);
+    const keys = Object.keys(rows[0]);
+    const priority: Record<ReportKey, string[]> = {
+      "product-stock": [
+        "product_code",
+        "display_code",
+        "barcode",
+        "name",
+        "id",
+        "quantity",
+        "weight_per_piece",
+        "total_weight",
+        "purity",
+        "metal_type",
+        "status",
+        "category",
+        "item_type_key",
+      ],
+      "material-stock": ["material_lot_code", "lot_code", "material_name", "purchase_reference", "purchase_number", "remaining_weight", "metal_type", "purity", "status", "id"],
+      "stock-movements": [
+        "reference",
+        "created_at",
+        "movement_type",
+        "product_name",
+        "barcode",
+        "id",
+        "quantity_delta",
+        "quantity_before",
+        "quantity_after",
+        "movement_weight_grams",
+        "reference",
+        "user_name",
+      ],
+      "material-movements": ["id", "created_at", "movement_type", "material_name"],
+      purchases: keys,
+      "purchase-payables": keys,
+      refinements: keys,
+      "finished-product-trace": keys,
+      exchanges: keys,
+    };
+    const preferred = priority[reportKey] ?? [];
+    const ordered = [...preferred.filter((k) => keys.includes(k)), ...keys.filter((k) => !preferred.includes(k))];
+    return ordered.length ? ordered : keys;
   };
 
-  const renderCell = (col: string, row: Record<string, unknown>) => {
+  const cellClass = (col: string) => {
+    if (col === "sr_no") return "font-mono tabular-nums text-[11px] w-8 min-w-[2rem]";
+    if (col === "id") return "font-mono tabular-nums text-[11px] min-w-[3rem]";
+    if (col === "barcode" || col === "reference" || col === "display_code" || col === "lot_code" || col === "purchase_number" || col === "product_code" || col === "material_lot_code") {
+      return "font-mono min-w-[5rem] max-w-[9rem] text-[11px]";
+    }
+    if (col === "created_at") return "min-w-[8.5rem] max-w-[9.5rem] text-[11px] leading-snug whitespace-normal";
+    if (col === "movement_type") return "min-w-[5.5rem] max-w-[7.5rem] text-[11px] leading-snug whitespace-normal break-words";
+    if (col === "product_name" || col === "name" || col === "material_name") {
+      return "min-w-[6rem] max-w-[10rem] text-[11px] leading-snug whitespace-normal break-words";
+    }
+    if (col === "reference" || col === "reason") {
+      return "min-w-[4rem] max-w-[8rem] text-[11px] leading-snug whitespace-normal break-words";
+    }
+    return "min-w-[3rem] max-w-[8rem] truncate sm:whitespace-nowrap";
+  };
+
+  const formatTimestamp = (v: unknown) => {
+    const d = new Date(String(v));
+    if (Number.isNaN(d.getTime())) return String(v ?? "—");
+    return d.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  };
+
+  const displayColumns = (): string[] => {
+    const cols = columnsForReport().filter((c) => c !== "id");
+    const base = columnsForReport().includes("id") ? [...cols, "id"] : cols;
+    return ["sr_no", ...base];
+  };
+
+  const renderCell = (col: string, row: Record<string, unknown>, rowIndex: number) => {
     const v = row[col];
+    if (col === "sr_no") return rowIndex + 1;
+    if (col === "id") return <span className="text-muted-foreground font-mono text-[10px]">{String(v ?? "—")}</span>;
+    if ((col === "barcode" || col === "display_code" || col === "product_code") && (v || row.barcode || row.display_code)) {
+      const master = row.item_type_key ? getJewelleryItemType(String(row.item_type_key)) : undefined;
+      const ref = formatProductBusinessRef({
+        id: Number(row.id ?? 0),
+        barcode: (row.barcode ?? v) as string | null,
+        displayCode: row.display_code as string | null,
+        itemTypeKey: row.item_type_key as string | null,
+        category: row.category as string | null,
+        jewelleryCategory: master?.category ?? null,
+        metalType: row.metal_type as string | null,
+      });
+      return <span className="font-mono font-semibold">{ref.primary}</span>;
+    }
+    if ((col === "material_lot_code" || col === "lot_code") && (v || row.material_name)) {
+      return (
+        <span className="font-mono text-[11px]">
+          {formatMaterialLotBusinessRef({
+            id: Number(row.id ?? 0),
+            lotCode: (row.lot_code ?? v) as string | null,
+            materialName: row.material_name as string | null,
+            purchaseReference: (row.purchase_number ?? row.purchase_reference) as string | null,
+          }).primary}
+        </span>
+      );
+    }
+    if (col === "purchase_reference" || col === "purchase_number") {
+      return (
+        <span className="font-mono text-[11px]">
+          {formatPurchaseBusinessRef({
+            id: Number(row.purchase_id ?? row.id ?? 0),
+            purchaseNumber: (row.purchase_number ?? v) as string | null,
+            billNumber: (row.purchase_reference ?? row.bill_number) as string | null,
+          })}
+        </span>
+      );
+    }
+    if (col === "reference" && (v || row.movement_type)) {
+      return (
+        <span className="font-mono text-[11px]">
+          {formatMovementBusinessRef({
+            id: Number(row.id ?? 0),
+            reference: v as string | null,
+            movementType: row.movement_type as string | null,
+          })}
+        </span>
+      );
+    }
+    if (col === "material_name" && row.id != null) {
+      const lotRef = formatMaterialLotBusinessRef({
+        id: Number(row.id),
+        materialName: v as string | null,
+        purchaseReference: row.purchase_reference as string | null,
+      });
+      return (
+        <span className="leading-snug">
+          <span className="font-medium">{lotRef.primary}</span>
+          {lotRef.secondary ? <span className="block text-[10px] text-muted-foreground">{lotRef.secondary}</span> : null}
+        </span>
+      );
+    }
+    if (col === "created_at") return formatTimestamp(v);
+    if (col === "movement_type" && v) return String(v).replace(/_/g, " ");
     if (col === "quantity_delta" || col === "quantity_before" || col === "quantity_after") {
       const n = parseFloat(String(v ?? 0));
       const isDelta = col === "quantity_delta";
@@ -198,11 +341,7 @@ export default function InventoryReportsPanel() {
     return String(v ?? "—");
   };
 
-  const colLabel = (col: string) => {
-    const key = `invCol_${col}` as keyof import("@/lib/i18n").Translations;
-    const translated = t(key);
-    return translated !== key ? translated : col.replace(/_/g, " ");
-  };
+  const colLabel = (col: string) => inventoryColumnLabel(lang, col);
 
   const showMovementFilter = reportKey === "stock-movements" || reportKey === "material-movements";
   const showDateFilter = reportKey !== "product-stock" && reportKey !== "material-stock";
@@ -254,7 +393,7 @@ export default function InventoryReportsPanel() {
             <option value="gold">{t("goldMetal")}</option>
             <option value="silver">{t("silverMetal")}</option>
           </select>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("search")} className="h-10 bg-background border border-border rounded-lg px-2 text-sm col-span-2" />
+          <VoiceAwareInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("search")} className="h-10 bg-background border border-border rounded-lg px-2 text-sm col-span-2" />
           {showMovementFilter && (
             <input value={movementType} onChange={(e) => setMovementType(e.target.value)} placeholder={t("invMovementTypeFilter")} className="h-10 bg-background border border-border rounded-lg px-2 text-sm col-span-2" />
           )}
@@ -281,20 +420,25 @@ export default function InventoryReportsPanel() {
         ) : rows.length === 0 ? (
           <div className="py-10 text-center text-sm text-muted-foreground">{t("noResults")}</div>
         ) : (
-          <div className="overflow-x-auto max-h-[420px]">
-            <table className="w-full text-xs">
-              <thead className="bg-secondary/50 sticky top-0">
+          <div className="overflow-x-auto max-h-[420px] -mx-1 px-1 overscroll-x-contain">
+            <table className="w-full min-w-[640px] text-[11px] sm:text-xs border-separate border-spacing-0">
+              <thead className="bg-secondary/80 sticky top-0 z-10 backdrop-blur-sm">
                 <tr>
-                  {columnsForReport().map((c) => (
-                    <th key={c} className="text-left px-2 py-2 font-semibold text-muted-foreground whitespace-nowrap">{colLabel(c)}</th>
+                  {displayColumns().map((c) => (
+                    <th
+                      key={c}
+                      className={`text-left px-2 py-2.5 font-semibold text-muted-foreground align-bottom ${cellClass(c)}`}
+                    >
+                      {colLabel(c)}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row, i) => (
                   <tr key={i} className="border-t border-border/50 hover:bg-secondary/30">
-                    {columnsForReport().map((c) => (
-                      <td key={c} className="px-2 py-2 whitespace-nowrap max-w-[200px] truncate">{renderCell(c, row)}</td>
+                    {displayColumns().map((c) => (
+                      <td key={c} className={`px-2 py-2.5 align-top ${cellClass(c)}`}>{renderCell(c, row, i)}</td>
                     ))}
                   </tr>
                 ))}

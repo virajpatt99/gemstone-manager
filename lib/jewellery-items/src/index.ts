@@ -251,6 +251,82 @@ export function listItemTypes(options?: { metal?: "gold" | "silver"; query?: str
 }
 
 export {
+  formatMaterialLotBusinessRef,
+  formatMovementBusinessRef,
+  formatProductBusinessRef,
+  formatPurchaseBusinessRef,
+  formatSaleBusinessRef,
+  productBarcodeOrNull,
+} from "./businessReferences";
+
+export {
+  CATEGORY_DISPLAY_SUFFIX,
+  EXISTING_MOVEMENT_PREFIXES,
+  ITEM_TYPE_DISPLAY_PREFIX,
+  PROPOSED_REFERENCE_MAX_LENGTH,
+  formatMaterialLotDisplayCode,
+  formatProductDisplayCode,
+  formatPurchaseDisplayNumber,
+  formatSequenceNumber,
+  isTimestampPurchaseBillNumber,
+  itemTypesUsingCategoryPrefix,
+  metalPrefixLetter,
+  resolveProductDisplayPrefix,
+  sharedExplicitPrefixGroups,
+  type ProductDisplayPrefix,
+} from "./businessReferenceNumbering";
+
+export {
+  analyzeBackfillDryRun,
+  buildCounterNamespaceSeeds,
+  isMaterialLotEligibleForLotCodeBackfill,
+  isProductEligibleForDisplayCodeBackfill,
+  isPurchaseEligibleForPurchaseNumberBackfill,
+  partitionPurchasesForPurchaseNumberBackfill,
+  parseStoredMaterialLotCode,
+  parseStoredProductDisplayCode,
+  parseStoredPurchaseNumber,
+  partitionProductsForDisplayCodeBackfill,
+  proposeMaterialLotMappings,
+  proposeProductMappings,
+  proposePurchaseMappings,
+  type BackfillDryRunResult,
+  type ExistingAssignedRefs,
+  type MaterialLotMapping,
+  type ProductBackfillSkipReason,
+  type ProductMapping,
+  type PurchaseBackfillSkipReason,
+  type PurchaseMapping,
+} from "./businessReferenceBackfill";
+
+export {
+  BACKFILL_APPLY_ADVISORY_LOCK_KEY,
+  buildBackfillPlan,
+  collectExistingAssignedRefs,
+  counterSeedRows,
+  findExistingRefCollisions,
+  getBackfillAbortReasons,
+  normalizeNullableText,
+  sliceBackfillApplyUpdates,
+  validateBackfillPlanForApply,
+  type BackfillApplySlice,
+  type BackfillApplyValidation,
+  type BackfillInputRows,
+} from "./businessReferenceBackfillApply";
+
+export {
+  MATERIAL_LOT_ORPHAN_COUNTER_NAMESPACE,
+  PURCHASE_COUNTER_NAMESPACE,
+  allocateMaterialLotCode,
+  allocateProductDisplayCode,
+  allocatePurchaseNumber,
+  createInMemoryBusinessRefCounterAdapter,
+  materialLotCounterNamespace,
+  type AllocateProductDisplayCodeInput,
+  type BusinessRefCounterAdapter,
+} from "./businessReferenceAllocator";
+
+export {
   GOLD_KARAT_PURITIES,
   GOLD_FINENESS_PURITIES,
   SILVER_FINENESS_PURITIES,

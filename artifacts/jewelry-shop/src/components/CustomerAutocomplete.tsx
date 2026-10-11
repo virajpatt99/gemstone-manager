@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useListCustomers } from "@workspace/api-client-react";
+import { VoiceAwareInput } from "@/components/VoiceAwareField";
 
 interface Customer {
   id: number;
@@ -48,7 +49,7 @@ export function CustomerAutocomplete({ value, onChange, onSelect, placeholder = 
 
   return (
     <div ref={containerRef} className="relative">
-      <input
+      <VoiceAwareInput
         data-testid={dataTestId}
         value={value}
         onChange={(e) => { onChange(e.target.value); setOpen(true); }}

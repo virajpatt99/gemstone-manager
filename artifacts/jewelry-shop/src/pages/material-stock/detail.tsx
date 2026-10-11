@@ -4,6 +4,7 @@ import { ArrowLeft, FlaskConical, PackagePlus } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
 import { getItemDisplayName } from "@/lib/itemDisplay";
 import { formatPurityValue } from "@/lib/purity";
+import { materialLotStaffReference, purchaseListLabels } from "@/lib/businessRefDisplay";
 import {
   materialLotStatusLabel,
   lotOriginLabel,
@@ -42,7 +43,7 @@ export default function MaterialStockDetailPage({ id }: { id: number }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="mlj-page-canvas flex items-center justify-center">
         <div className="h-24 w-full max-w-lg mx-auto rounded-2xl bg-card animate-pulse mx-5" />
       </div>
     );
@@ -50,7 +51,7 @@ export default function MaterialStockDetailPage({ id }: { id: number }) {
 
   if (!lot) {
     return (
-      <div className="min-h-screen bg-background px-5 pt-12 max-w-lg mx-auto">
+      <div className="mlj-page-canvas px-5 pt-12 max-w-lg mx-auto">
         <button onClick={() => navigate("/material-stock")} className="p-2.5 rounded-xl bg-card border border-border mb-4">
           <ArrowLeft size={18} />
         </button>
@@ -74,14 +75,28 @@ export default function MaterialStockDetailPage({ id }: { id: number }) {
     (ref: any) => ref.is_legacy && canCreateFinishedProductFromRefinement(ref.resulting_product_id, true),
   );
 
+  const lotRef = materialLotStaffReference(lot);
+  const purchaseLabels = lot.purchase_id
+    ? purchaseListLabels({
+        id: lot.purchase_id,
+        purchase_number: lot.purchase_number,
+        bill_number: lot.bill_number,
+      })
+    : null;
+
   return (
-    <div className="min-h-screen bg-background pb-32">
+    <div className="mlj-page-canvas pb-32">
       <div className="px-5 pt-12 pb-4 max-w-lg mx-auto">
         <div className="flex items-center gap-3 mb-6">
           <button onClick={() => navigate("/material-stock")} className="p-2.5 rounded-xl bg-card border border-border">
             <ArrowLeft size={18} />
           </button>
-          <h1 className="text-xl font-bold flex-1">{t("materialStockLot")} #{lot.id}</h1>
+          <div className="flex-1 min-w-0">
+            <h1 className="text-xl font-bold truncate">{lotRef.primary}</h1>
+            {lotRef.secondary ? (
+              <p className="text-xs text-muted-foreground">{lotRef.secondary}</p>
+            ) : null}
+          </div>
         </div>
 
         <section className="mb-5 p-4 rounded-2xl bg-card border border-border space-y-2">
@@ -124,7 +139,10 @@ export default function MaterialStockDetailPage({ id }: { id: number }) {
         {lotOrigin !== "opening" && lot.purchase_id && (
           <section className="mb-5 p-4 rounded-2xl bg-card border border-border space-y-2 text-sm">
             <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t("purchaseReference")}</h2>
-            <p className="font-mono font-medium">{lot.bill_number ?? `#${lot.purchase_id}`}</p>
+            <p className="font-mono font-medium">{purchaseLabels?.primary ?? lot.bill_number ?? `#${lot.purchase_id}`}</p>
+            {purchaseLabels?.legacyBill && (
+              <p className="text-xs text-muted-foreground font-mono">{purchaseLabels.legacyBill}</p>
+            )}
             <p className="text-muted-foreground">{formatDate(lot.purchase_date ?? "")}</p>
             {lot.line_total != null && (
               <p>{t("lineTotal")}: {fmt(lot.line_total)}</p>

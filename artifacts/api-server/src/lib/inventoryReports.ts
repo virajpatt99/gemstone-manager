@@ -55,6 +55,7 @@ export async function queryProductStock(
       p.metal_type,
       p.purity,
       p.barcode,
+      p.display_code,
       p.quantity,
       CAST(p.weight AS DECIMAL) AS weight_per_piece,
       ROUND(CAST(p.quantity AS DECIMAL) * CAST(p.weight AS DECIMAL), 3) AS total_weight,
@@ -83,7 +84,7 @@ export async function queryProductStock(
       AND ${purityFilter(filters, "p.purity")}
       AND ${inStock}
       AND ${statusFilter}
-      AND ${searchFilter(filters, "p.name", "p.barcode")}
+      AND ${searchFilter(filters, "p.name", "p.barcode", "COALESCE(p.display_code, '')")}
     ORDER BY p.name ASC, p.id ASC
   `);
   return rows.rows as Record<string, unknown>[];
@@ -98,7 +99,10 @@ export async function queryMaterialStock(
     SELECT
       msl.id,
       msl.material_name,
-      p.bill_number AS purchase_reference,
+      msl.lot_code,
+      COALESCE(NULLIF(TRIM(p.purchase_number), ''), NULLIF(TRIM(p.bill_number), '')) AS purchase_reference,
+      p.purchase_number,
+      p.bill_number,
       p.purchase_date,
       p.supplier_name AS seller_source,
       msl.metal_type,
@@ -116,7 +120,14 @@ export async function queryMaterialStock(
     WHERE ${metalFilter(filters, "msl.metal_type")}
       AND ${purityFilter(filters, "msl.purity")}
       AND ${statusFilter}
-      AND ${searchFilter(filters, "msl.material_name", "COALESCE(p.bill_number, '')", "COALESCE(p.supplier_name, '')")}
+      AND ${searchFilter(
+        filters,
+        "msl.material_name",
+        "COALESCE(msl.lot_code, '')",
+        "COALESCE(p.purchase_number, '')",
+        "COALESCE(p.bill_number, '')",
+        "COALESCE(p.supplier_name, '')",
+      )}
     ORDER BY COALESCE(p.purchase_date, msl.created_at::date) DESC, msl.id DESC
   `);
   return rows.rows as Record<string, unknown>[];
@@ -146,6 +157,7 @@ export async function queryStockMovements(
       m.reason,
       p.name AS product_name,
       p.barcode,
+      p.display_code,
       p.metal_type,
       p.purity
     FROM stock_movements m
@@ -153,7 +165,14 @@ export async function queryStockMovements(
     WHERE ${movementDateWhere(range, "m.created_at")}
       AND ${typeFilter}
       AND ${metalFilter(filters, "p.metal_type")}
-      AND ${searchFilter(filters, "p.name", "p.barcode", "m.reference", "COALESCE(m.reference, '')")}
+      AND ${searchFilter(
+        filters,
+        "p.name",
+        "p.barcode",
+        "COALESCE(p.display_code, '')",
+        "m.reference",
+        "COALESCE(m.reference, '')",
+      )}
     ORDER BY m.created_at DESC, m.id DESC
     LIMIT 2000
   `);
@@ -182,9 +201,12 @@ export async function queryMaterialMovements(
       m.user_name,
       m.reason,
       lot.material_name,
+      lot.lot_code,
       lot.metal_type,
       lot.purity,
-      p.bill_number AS purchase_reference
+      COALESCE(NULLIF(TRIM(p.purchase_number), ''), NULLIF(TRIM(p.bill_number), '')) AS purchase_reference,
+      p.purchase_number,
+      p.bill_number
     FROM material_lot_movements m
     INNER JOIN material_stock_lots lot ON lot.id = m.material_lot_id
     LEFT JOIN purchases p ON p.id = lot.purchase_id
@@ -192,7 +214,14 @@ export async function queryMaterialMovements(
       AND ${typeFilter}
       AND ${metalFilter(filters, "lot.metal_type")}
       AND ${purityFilter(filters, "lot.purity")}
-      AND ${searchFilter(filters, "lot.material_name", "m.reference", "p.bill_number")}
+      AND ${searchFilter(
+        filters,
+        "lot.material_name",
+        "COALESCE(lot.lot_code, '')",
+        "m.reference",
+        "p.bill_number",
+        "COALESCE(p.purchase_number, '')",
+      )}
     ORDER BY m.created_at DESC, m.id DESC
     LIMIT 2000
   `);
@@ -211,7 +240,9 @@ export async function queryPurchasesReport(
   const rows = await db.execute(sql`
     SELECT
       p.id AS purchase_id,
-      p.bill_number AS purchase_reference,
+      COALESCE(NULLIF(TRIM(p.purchase_number), ''), NULLIF(TRIM(p.bill_number), '')) AS purchase_reference,
+      p.purchase_number,
+      p.bill_number,
       p.purchase_date,
       p.supplier_name AS seller_source,
       p.supplier_mobile,
@@ -242,7 +273,13 @@ export async function queryPurchasesReport(
     WHERE ${purchaseDateWhere(range, "p.purchase_date")}
       AND ${intakeFilter}
       AND ${metalFilter(filters, "pi.metal_type")}
-      AND ${searchFilter(filters, "p.bill_number", "p.supplier_name", "pi.description")}
+      AND ${searchFilter(
+        filters,
+        "p.bill_number",
+        "COALESCE(p.purchase_number, '')",
+        "p.supplier_name",
+        "pi.description",
+      )}
     ORDER BY p.purchase_date DESC, p.id DESC, pi.id ASC
     LIMIT 2000
   `);
@@ -257,7 +294,9 @@ export async function queryPurchasePayables(
   const rows = await db.execute(sql`
     SELECT
       p.id,
-      p.bill_number AS purchase_reference,
+      COALESCE(NULLIF(TRIM(p.purchase_number), ''), NULLIF(TRIM(p.bill_number), '')) AS purchase_reference,
+      p.purchase_number,
+      p.bill_number,
       p.purchase_date,
       p.supplier_name AS seller_source,
       CAST(p.total_amount AS DECIMAL) AS total_amount,
@@ -267,7 +306,7 @@ export async function queryPurchasePayables(
     FROM purchases p
     WHERE CAST(p.remaining_amount AS DECIMAL) > 0
       AND ${purchaseDateWhere(range, "p.purchase_date")}
-      AND ${searchFilter(filters, "p.bill_number", "p.supplier_name")}
+      AND ${searchFilter(filters, "p.bill_number", "COALESCE(p.purchase_number, '')", "p.supplier_name")}
     ORDER BY p.purchase_date DESC, p.id DESC
     LIMIT 1000
   `);
@@ -334,7 +373,9 @@ export async function queryFinishedProductTrace(
       lot.material_name AS source_lot_name,
       p.source_refinement_id,
       mr.refinement_number,
-      pur.bill_number AS purchase_reference,
+      COALESCE(NULLIF(TRIM(pur.purchase_number), ''), NULLIF(TRIM(pur.bill_number), '')) AS purchase_reference,
+      pur.purchase_number,
+      pur.bill_number,
       pur.purchase_date,
       p.origin_type,
       p.created_at

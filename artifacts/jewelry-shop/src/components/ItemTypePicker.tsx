@@ -7,6 +7,7 @@ import {
 } from "@workspace/jewellery-items";
 import type { Language } from "@/lib/i18n";
 import { useLang } from "@/contexts/LangContext";
+import { VoiceAwareInput } from "@/components/VoiceAwareField";
 
 export type ItemTypePickerVariant = "default" | "purchase-material" | "purchase-finished";
 
@@ -144,7 +145,7 @@ export function ItemTypePicker({
     <div className="space-y-3" ref={containerRef}>
       <div className="relative">
         <label className="text-sm font-medium text-muted-foreground">{t("itemType")}</label>
-        <input
+        <VoiceAwareInput
           type="text"
           role="combobox"
           aria-expanded={open}
@@ -200,7 +201,7 @@ export function ItemTypePicker({
           {variant === "purchase-material" && value && (
             <p className="text-xs text-muted-foreground mt-0.5">{t("customItemNameHint")}</p>
           )}
-          <input
+          <VoiceAwareInput
             type="text"
             value={customName}
             onChange={(e) => {

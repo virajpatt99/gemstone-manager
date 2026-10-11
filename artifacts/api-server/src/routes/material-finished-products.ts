@@ -8,7 +8,13 @@ import {
   purchasesTable,
 } from "@workspace/db";
 import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
-import { getJewelleryItemType, validateMetalPurity, type ProductMetal } from "@workspace/jewellery-items";
+import {
+  allocateProductDisplayCode,
+  getJewelleryItemType,
+  validateMetalPurity,
+  type ProductMetal,
+} from "@workspace/jewellery-items";
+import { createPostgresBusinessRefCounterAdapter } from "../lib/businessRefCounter";
 import { requireStaff } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import {
@@ -369,10 +375,18 @@ router.post("/material-finished-products", requireStaff, async (req, res) => {
 
       purchaseItemId = lotLocked.purchase_item_id ?? undefined;
 
+      const refCounter = createPostgresBusinessRefCounterAdapter(tx);
+      const { displayCode } = await allocateProductDisplayCode(refCounter, {
+        itemTypeKey,
+        metalType: metal,
+        legacyCategory: resolvedCategory,
+      });
+
       const [product] = await tx.insert(productsTable).values({
         name: resolvedName,
         itemTypeKey,
         category: resolvedCategory as ProductCategory | null,
+        displayCode,
         weight: String(weightPerPiece),
         purity: purityCheck.normalized ?? purity.trim(),
         quantity: qty,

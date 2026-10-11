@@ -8,6 +8,7 @@ import { useLocation } from "wouter";
 import { useLogout } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
 import { LANGUAGES } from "@/lib/i18n";
+import { pickUserAvatarUrl, resolveAvatarDisplaySrc } from "@/lib/userAvatar";
 
 export default function ProfilePage() {
   const { user, refetch } = useAuth();
@@ -84,6 +85,7 @@ export default function ProfilePage() {
       formData.append("avatar", file);
       const uploadRes = await fetch("/api/auth/upload-avatar", {
         method: "POST",
+        credentials: "include",
         body: formData,
       });
       if (!uploadRes.ok) throw new Error("Upload failed");
@@ -92,7 +94,10 @@ export default function ProfilePage() {
       updateProfile.mutate(
         { data: { avatarUrl } },
         {
-          onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() }); refetch(); },
+          onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+            refetch();
+          },
           onError: () => setPhotoError(t("uploadFailed")),
         }
       );
@@ -105,11 +110,11 @@ export default function ProfilePage() {
   };
 
   const initial = (user?.name ?? "?")[0].toUpperCase();
-  const avatarSrc = user?.avatarUrl ?? null;
+  const avatarSrc = resolveAvatarDisplaySrc(pickUserAvatarUrl(user), user?.id);
 
   return (
-    <div className="min-h-screen bg-background pb-28">
-      <div className="px-5 pt-12 pb-6">
+    <div className="mlj-page-canvas">
+      <div className="mlj-page-inner pb-6">
 
         <div className="flex items-center justify-between mb-8">
           <h1 className="text-xl font-bold text-foreground">{t("myProfile")}</h1>

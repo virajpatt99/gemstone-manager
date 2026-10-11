@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { getListCustomersQueryKey } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
+import { VoiceAwareInput, VoiceAwareTextarea } from "@/components/VoiceAwareField";
 
 export default function NewCustomerPage() {
   const [, navigate] = useLocation();
@@ -61,7 +62,7 @@ export default function NewCustomerPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-28">
+    <div className="mlj-page-canvas pb-28">
       <div className="px-5 pt-12 pb-4">
         <div className="flex items-center gap-3 mb-6">
           <button onClick={() => navigate("/customers")} data-testid="button-back" className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-card border border-border hover:bg-secondary hover:border-primary/40 transition-all active:scale-95">
@@ -141,7 +142,7 @@ export default function NewCustomerPage() {
           </div>
           <div>
             <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("cityAddress")}</label>
-            <input
+            <VoiceAwareInput
               data-testid="input-customer-address"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
@@ -151,7 +152,7 @@ export default function NewCustomerPage() {
           </div>
           <div>
             <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("notes")}</label>
-            <textarea
+            <VoiceAwareTextarea
               data-testid="input-customer-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}

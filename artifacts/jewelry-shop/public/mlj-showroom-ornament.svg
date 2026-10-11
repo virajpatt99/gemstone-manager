@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="mljGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E8D5A3" stop-opacity="0.55"/>
+      <stop offset="45%" stop-color="#C9A962" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#8B6914" stop-opacity="0.12"/>
+    </linearGradient>
+    <radialGradient id="mljGlow" cx="50%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#F5E6BC" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#F5E6BC" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1440" height="900" fill="url(#mljGlow)"/>
+  <path d="M-40 120 C 280 40, 520 200, 720 80 S 1200 20, 1480 160" stroke="url(#mljGold)" stroke-width="1.2" opacity="0.45"/>
+  <path d="M-20 680 C 320 780, 580 620, 820 740 S 1180 820, 1500 700" stroke="url(#mljGold)" stroke-width="0.9" opacity="0.35"/>
+  <ellipse cx="720" cy="380" rx="420" ry="280" stroke="url(#mljGold)" stroke-width="0.75" opacity="0.28"/>
+  <ellipse cx="720" cy="380" rx="520" ry="340" stroke="url(#mljGold)" stroke-width="0.5" opacity="0.18"/>
+  <path d="M720 80 L740 140 L680 140 Z" stroke="#D4AF6A" stroke-width="0.6" opacity="0.25" fill="none"/>
+  <path d="M200 450 Q720 320 1240 450" stroke="url(#mljGold)" stroke-width="0.65" opacity="0.22"/>
+  <path d="M120 200 Q360 360 200 520 Q80 640 200 720" stroke="url(#mljGold)" stroke-width="0.5" opacity="0.2"/>
+  <path d="M1320 200 Q1080 360 1240 520 Q1360 640 1240 720" stroke="url(#mljGold)" stroke-width="0.5" opacity="0.2"/>
+</svg>

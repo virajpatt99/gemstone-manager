@@ -6,6 +6,7 @@ import { useLang } from "@/contexts/LangContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { lineItemDisplayName } from "@/lib/itemDisplay";
 import { formatPurityValue } from "@/lib/purity";
+import { productStaffReference, purchaseListLabels } from "@/lib/businessRefDisplay";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
@@ -72,6 +73,8 @@ export default function PurchaseDetailPage({ id }: { id: number }) {
 
   useEffect(() => { load(); }, [id]);
 
+  const purchaseLabels = purchase ? purchaseListLabels(purchase) : null;
+
   const handleAddPayment = async () => {
     const amount = parseFloat(paymentAmount);
     if (!amount || amount <= 0) return;
@@ -95,7 +98,7 @@ export default function PurchaseDetailPage({ id }: { id: number }) {
 
   if (loading || !purchase) {
     return (
-      <div className="min-h-screen bg-background p-5 pt-12">
+      <div className="mlj-page-canvas p-5 pt-12">
         <div className="h-8 w-40 bg-card rounded-xl animate-pulse mb-4" />
         {[0, 1, 2].map((i) => <div key={i} className="h-24 rounded-2xl bg-card animate-pulse mb-3" />)}
       </div>
@@ -107,7 +110,7 @@ export default function PurchaseDetailPage({ id }: { id: number }) {
   const docUrl = purchase.document_url ?? purchase.documentUrl;
 
   return (
-    <div className="min-h-screen bg-background pb-28">
+    <div className="mlj-page-canvas pb-28">
       <div className="px-5 pt-12 pb-4 max-w-lg mx-auto">
         <div className="flex items-center gap-3 mb-6">
           <button onClick={() => navigate("/purchases")} className="p-2.5 rounded-xl bg-card border border-border">
@@ -128,10 +131,15 @@ export default function PurchaseDetailPage({ id }: { id: number }) {
           {(purchase.supplier_city ?? purchase.supplierCity) && (
             <p className="text-sm text-muted-foreground">{purchase.supplier_city ?? purchase.supplierCity}</p>
           )}
-          <div className="flex justify-between text-sm pt-2 border-t border-border">
-            <span className="font-mono text-muted-foreground">{purchase.bill_number ?? purchase.billNumber}</span>
+          <div className="flex justify-between text-sm pt-2 border-t border-border gap-2">
+            <span className="font-mono text-muted-foreground">
+              {purchaseLabels?.primary ?? purchase.bill_number ?? purchase.billNumber}
+            </span>
             <span>{formatDate(purchase.purchase_date ?? purchase.purchaseDate)}</span>
           </div>
+          {purchaseLabels?.legacyBill && (
+            <p className="text-xs text-muted-foreground font-mono">{purchaseLabels.legacyBill}</p>
+          )}
         </div>
 
         <div className="p-4 rounded-2xl bg-card border border-border mb-4">
@@ -154,13 +162,28 @@ export default function PurchaseDetailPage({ id }: { id: number }) {
                       <p className="text-xs text-amber-400">{t("notRetailProduct")}</p>
                       {it.material_lot_id && (
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          {t("materialStockLot")} #{it.material_lot_id} · {lotStatusLabel(it.material_lot_status ?? "available", t)}
+                          {t("materialStockLot")}{" "}
+                          {it.material_lot_code ? (
+                            <span className="font-mono">{it.material_lot_code}</span>
+                          ) : (
+                            `#${it.material_lot_id}`
+                          )}{" "}
+                          · {lotStatusLabel(it.material_lot_status ?? "available", t)}
                         </p>
                       )}
                     </div>
                   )}
-                  {(intake === "finished" || intake === "restock") && it.product_barcode && (
-                    <p className="text-xs text-muted-foreground font-mono mt-0.5">{t("barcodes")}: {it.product_barcode}</p>
+                  {(intake === "finished" || intake === "restock") && it.product_id && (
+                    <p className="text-xs text-muted-foreground font-mono mt-0.5">
+                      {productStaffReference({
+                        id: it.product_id,
+                        barcode: it.product_barcode,
+                        display_code: it.product_display_code,
+                        item_type_key: it.item_type_key,
+                        category: it.productCategory,
+                        metal_type: it.metalType,
+                      }).primary}
+                    </p>
                   )}
                   {it.metalRate && (
                     <p className="text-xs text-muted-foreground">{t("rateLabel")}: ₹{Number(it.metalRate).toLocaleString("en-IN")}/g</p>

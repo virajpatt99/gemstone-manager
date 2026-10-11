@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { ArrowLeft, Trash2, Link, Gem, Star, Circle, CircleDot, Layers, Package, ChevronLeft, ChevronRight, Printer, Pencil, ScanBarcode } from "lucide-react";
+import { ArrowLeft, Trash2, Link, Gem, Star, Circle, CircleDot, Layers, Package, ChevronLeft, ChevronRight, Printer, Pencil, ScanBarcode, Loader2, Download } from "lucide-react";
 import { useGetProduct, useDeleteProduct, useUpdateProduct, getListProductsQueryKey, getGetProductQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -12,11 +12,15 @@ import { productDisplayName } from "@/lib/itemDisplay";
 import { formatPurityValue, validateMetalPurity } from "@/lib/purity";
 import { ProductPurityPicker } from "@/components/ProductPurityPicker";
 import { defaultPurityForMetal } from "@workspace/jewellery-items";
-import StickerPrintPreview, { JewellerySticker } from "@/components/StickerPrintPreview";
-import JoshStickerPrintPreview from "@/components/JoshStickerPrintPreview";
+import { LabelTagPreview } from "@/components/LabelTagPreview";
+import { downloadLabelTagPdf } from "@/lib/labelTagExportPdf";
+import { downloadLabelTagSvg } from "@/lib/labelTagExportSvg";
+import { useLabelPrinter } from "@/contexts/LabelPrinterContext";
+import { LabelPrinterControls } from "@/components/LabelPrinterControls";
 import { getApiErrorMessage } from "@/lib/apiErrorMessage";
 import { productStockBadgeKey } from "@/lib/productStockDisplay";
 import { parseProductQuantityInput } from "@/lib/productQuantityValidation";
+import { productStaffReference } from "@/lib/businessRefDisplay";
 
 const CATEGORY_ICONS: Record<string, any> = {
   chains: Link, earrings: Gem, pendants: Star, rings: Circle, bangles: CircleDot, necklaces: Layers,
@@ -34,8 +38,9 @@ export default function ProductDetailPage({ id }: { id: number }) {
   const [showDelete, setShowDelete] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [salesHistory, setSalesHistory] = useState<any[]>([]);
-  const [showStickerPrint, setShowStickerPrint] = useState(false);
-  const [showJoshStickerPrint, setShowJoshStickerPrint] = useState(false);
+  const { printTags, isBusy } = useLabelPrinter();
+  const [printingTag, setPrintingTag] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [assigningBarcode, setAssigningBarcode] = useState(false);
   const [editForm, setEditForm] = useState({
     name: "", quantity: "", weight: "", grossWeight: "", purity: "",
@@ -184,17 +189,40 @@ export default function ProductDetailPage({ id }: { id: number }) {
     );
   };
 
-  const handlePrintTag = () => {
-    setShowStickerPrint(true);
+  const handlePrintTag = async () => {
+    if (!product) return;
+    setPrintingTag(true);
+    try {
+      await printTags([product as any], lang);
+    } finally {
+      setPrintingTag(false);
+    }
   };
 
-  const handlePrintJoshTag = () => {
-    setShowJoshStickerPrint(true);
+  const handleExportJoshSvg = () => {
+    if (!product) return;
+    downloadLabelTagSvg(product as any, lang);
+  };
+
+  const handleExportJoshPdf = async () => {
+    if (!product) return;
+    setExportingPdf(true);
+    try {
+      await downloadLabelTagPdf(product as any, lang);
+    } catch (err) {
+      toast({
+        title: t("exportFailed"),
+        description: err instanceof Error ? err.message : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setExportingPdf(false);
+    }
   };
 
   if (isLoading && !product) {
     return (
-      <div className="min-h-screen bg-background">
+      <div className="mlj-page-canvas">
         <div className="aspect-square bg-card animate-pulse" />
         <div className="p-5 flex flex-col gap-3">
           <div className="h-6 w-48 bg-card rounded-xl animate-pulse" />
@@ -206,7 +234,7 @@ export default function ProductDetailPage({ id }: { id: number }) {
 
   if (isError || !product) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center px-5 pb-28">
+      <div className="mlj-page-canvas flex flex-col items-center justify-center px-5 pb-28">
         <p className="text-lg font-semibold text-foreground mb-2">{t("productLoadFailed")}</p>
         <p className="text-sm text-muted-foreground text-center mb-4">
           {getApiErrorMessage(error, t("failed"))}
@@ -240,7 +268,7 @@ export default function ProductDetailPage({ id }: { id: number }) {
       : "bg-rose-500/15 text-rose-400";
 
   return (
-    <div className="min-h-screen bg-background pb-28">
+    <div className="mlj-page-canvas pb-28">
       <div className="relative">
         <div className="aspect-square bg-secondary overflow-hidden relative">
           {images.length > 0 ? (
@@ -418,20 +446,53 @@ export default function ProductDetailPage({ id }: { id: number }) {
                     <ScanBarcode size={13} /> {assigningBarcode ? t("preparing") : t("assignBarcode")}
                   </button>
                 )}
-                <button onClick={handlePrintTag}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-primary/10 border border-primary/30 rounded-xl text-xs font-semibold text-primary active:scale-95 transition-all">
-                  <Printer size={13} /> {t("printTag")}
+                <button
+                  type="button"
+                  onClick={() => void handlePrintTag()}
+                  disabled={printingTag || isBusy}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-primary/10 border border-primary/30 rounded-xl text-xs font-semibold text-primary active:scale-95 transition-all disabled:opacity-50"
+                >
+                  {printingTag ? <Loader2 size={13} className="animate-spin" /> : <Printer size={13} />}
+                  {t("printTag")}
                 </button>
-                <button onClick={handlePrintJoshTag}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-secondary border border-primary/40 rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all">
-                  <Printer size={13} /> {t("printJoshTag")}
+                <button
+                  type="button"
+                  onClick={handleExportJoshSvg}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all"
+                >
+                  <Download size={13} />
+                  {t("exportJoshSvg")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExportJoshPdf()}
+                  disabled={exportingPdf}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all disabled:opacity-50"
+                >
+                  {exportingPdf ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+                  {t("exportJoshPdf")}
                 </button>
               </div>
             </div>
-            <div className="flex justify-center bg-white rounded-xl py-3 px-2 overflow-hidden mb-2">
-              <JewellerySticker product={p} lang={lang} />
+            <div className="mb-3">
+              <LabelPrinterControls embedded />
             </div>
-            <p className="text-center text-[10px] text-muted-foreground mt-0.5">{t("productIdLabel")}: #{p.id}</p>
+            <div className="flex flex-col items-start gap-1 mb-2">
+              <LabelTagPreview product={p} lang={lang} showSizeCaption={false} />
+              <p className="text-[10px] text-muted-foreground">{t("tagPreviewHint")}</p>
+            </div>
+            <p className="text-center text-[10px] text-muted-foreground mt-0.5">
+              {(() => {
+                const ref = productStaffReference(p);
+                const displayLine =
+                  ref.kind === "display_code" ? ref.primary : ref.kind === "category_code" ? ref.primary : null;
+                return displayLine ? (
+                  <span className="block font-mono font-semibold text-foreground">{displayLine}</span>
+                ) : null;
+              })()}
+              {t("productBarcodeLabel")}: <span className="font-mono font-medium text-foreground">{p.barcode || "—"}</span>
+              <span className="block opacity-70">{t("systemIdFootnote")} · {p.id}</span>
+            </p>
           </div>
         )}
 
@@ -460,28 +521,6 @@ export default function ProductDetailPage({ id }: { id: number }) {
           </div>
         )}
       </div>
-
-      <StickerPrintPreview
-        open={showStickerPrint}
-        onClose={() => setShowStickerPrint(false)}
-        products={[p]}
-        lang={lang}
-        title={t("printTag")}
-        printLabel={t("printTag")}
-        cancelLabel={t("cancel")}
-        pageLabel={(current, total) => `${current} / ${total}`}
-      />
-
-      <JoshStickerPrintPreview
-        open={showJoshStickerPrint}
-        onClose={() => setShowJoshStickerPrint(false)}
-        products={[p]}
-        lang={lang}
-        title={t("printJoshTag")}
-        printLabel={t("printNow")}
-        cancelLabel={t("cancel")}
-        tagLabel={(current, total) => t("joshTagOf").replace("{current}", String(current)).replace("{total}", String(total))}
-      />
 
       {showDelete && (
         <div className="fixed inset-0 bg-black/60 flex items-end z-50 p-4">

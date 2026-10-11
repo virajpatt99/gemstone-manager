@@ -187,7 +187,7 @@ export default function MaterialStockCreateProductPage() {
   const hasPreselect = preselectedLot != null || preselectedRefinement != null;
 
   return (
-    <div className="min-h-screen bg-background pb-32">
+    <div className="mlj-page-canvas pb-32">
       <div className="px-5 pt-12 pb-4 max-w-lg mx-auto">
         <div className="flex items-center gap-3 mb-6">
           <button

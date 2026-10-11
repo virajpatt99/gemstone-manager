@@ -67,7 +67,7 @@ export default function MaterialAdjustPage({ lotId }: { lotId: number }) {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-28">
+    <div className="mlj-page-canvas pb-28">
       <div className="px-5 pt-12 pb-4">
         <button onClick={() => navigate(`/material-stock/${lotId}`)} className="flex items-center gap-1.5 mb-4 text-sm font-medium">
           <ArrowLeft size={18} />{t("back")}

@@ -96,7 +96,7 @@ export default function ProductStockAdjustmentPage({ productId }: { productId: n
 
   if (isError || !p) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center px-5 pb-28">
+      <div className="mlj-page-canvas flex flex-col items-center justify-center px-5 pb-28">
         <p className="text-lg font-semibold text-foreground mb-2">{t("productLoadFailed")}</p>
         <p className="text-sm text-muted-foreground text-center mb-4">
           {getApiErrorMessage(error, t("failed"))}
@@ -114,7 +114,7 @@ export default function ProductStockAdjustmentPage({ productId }: { productId: n
   }
 
   return (
-    <div className="min-h-screen bg-background pb-28">
+    <div className="mlj-page-canvas pb-28">
       <div className="px-5 pt-12 pb-4">
         <button
           type="button"

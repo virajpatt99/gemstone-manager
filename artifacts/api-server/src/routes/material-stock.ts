@@ -20,6 +20,7 @@ async function lotProductsFromLot(lotId: number) {
       id: productsTable.id,
       name: productsTable.name,
       barcode: productsTable.barcode,
+      displayCode: productsTable.displayCode,
       weight: productsTable.weight,
       quantity: productsTable.quantity,
       sourceRefinementId: productsTable.sourceRefinementId,
@@ -31,6 +32,7 @@ async function lotProductsFromLot(lotId: number) {
     id: p.id,
     name: p.name,
     barcode: p.barcode,
+    display_code: p.displayCode,
     weight: p.weight,
     quantity: p.quantity,
     source_refinement_id: p.sourceRefinementId,
@@ -88,6 +90,8 @@ async function enrichLot(lot: typeof materialStockLotsTable.$inferSelect) {
     supplier_mobile: purchase?.supplierMobile ?? null,
     purchase_date: purchase?.purchaseDate ?? null,
     bill_number: purchase?.billNumber ?? null,
+    purchase_number: purchase?.purchaseNumber ?? null,
+    lot_code: lot.lotCode,
     purchase_total: purchase?.totalAmount ?? null,
     line_total: purchaseItem?.lineTotal ?? null,
     purchase_item_description: purchaseItem?.description ?? null,
@@ -132,6 +136,8 @@ async function enrichLot(lot: typeof materialStockLotsTable.$inferSelect) {
 
 function matchesSearch(lot: Awaited<ReturnType<typeof enrichLot>>, q: string): boolean {
   const terms = [
+    lot.lot_code,
+    lot.purchase_number,
     lot.bill_number,
     lot.material_name,
     lot.supplier_name,

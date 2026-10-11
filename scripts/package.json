@@ -7,10 +7,13 @@
     "hello": "tsx ./src/hello.ts",
     "seed": "tsx ./src/seed.ts",
     "create-manager": "tsx ./src/create-manager.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:label-tags": "tsx --tsconfig ../artifacts/jewelry-shop/tsconfig.json ./test-josh-sticker-print.mjs"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "jsdom": "^26.1.0",
+    "jspdf": "^2.5.2",
     "tsx": "catalog:"
   },
   "dependencies": {

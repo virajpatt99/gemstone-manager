@@ -13,6 +13,7 @@ import {
   isItemTypeApplicableToMetal,
 } from "@workspace/jewellery-items";
 import { getPaymentMethodLabel } from "@/lib/invoice-i18n";
+import { VoiceAwareInput, VoiceAwareTextarea } from "@/components/VoiceAwareField";
 
 const fmt = (v: number) => "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const CATEGORIES = ["rings", "chains", "earrings", "pendants", "bangles", "necklaces"];
@@ -369,7 +370,7 @@ export default function NewPurchasePage() {
   ];
 
   return (
-    <div className="min-h-screen bg-background pb-32">
+    <div className="mlj-page-canvas pb-32">
       <div className="px-5 pt-12 pb-4 max-w-lg mx-auto">
         <div className="flex items-center gap-3 mb-6">
           <button onClick={() => navigate("/purchases")} className="p-2.5 rounded-xl bg-card border border-border">
@@ -380,22 +381,22 @@ export default function NewPurchasePage() {
 
         <section className="mb-5 p-4 rounded-2xl bg-card border border-border space-y-3">
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{t("supplier")}</h2>
-          <input value={supplierName} onChange={(e) => setSupplierName(e.target.value)} placeholder={t("supplierNamePh")}
+          <VoiceAwareInput value={supplierName} onChange={(e) => setSupplierName(e.target.value)} placeholder={t("supplierNamePh")}
             className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
           <div className="grid grid-cols-2 gap-2">
-            <input value={supplierMobile} onChange={(e) => setSupplierMobile(e.target.value)} placeholder={t("mobile")}
+            <input type="tel" value={supplierMobile} onChange={(e) => setSupplierMobile(e.target.value)} placeholder={t("mobile")}
               className="px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
-            <input value={supplierCity} onChange={(e) => setSupplierCity(e.target.value)} placeholder={t("city")}
+            <VoiceAwareInput value={supplierCity} onChange={(e) => setSupplierCity(e.target.value)} placeholder={t("city")}
               className="px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
           </div>
-          <input value={supplierAddress} onChange={(e) => setSupplierAddress(e.target.value)} placeholder={t("address")}
+          <VoiceAwareInput value={supplierAddress} onChange={(e) => setSupplierAddress(e.target.value)} placeholder={t("address")}
             className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
         </section>
 
         <section className="mb-5 p-4 rounded-2xl bg-card border border-border space-y-3">
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{t("billDetails")}</h2>
           <div className="grid grid-cols-2 gap-2">
-            <input value={billNumber} onChange={(e) => setBillNumber(e.target.value)} placeholder={t("billNoAuto")}
+            <VoiceAwareInput value={billNumber} onChange={(e) => setBillNumber(e.target.value)} placeholder={t("billNoAuto")}
               className="px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
             <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)}
               className="px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
@@ -450,7 +451,7 @@ export default function NewPurchasePage() {
             <div className="mb-3 p-3 rounded-xl border border-border bg-card space-y-2">
               <p className="text-xs text-muted-foreground">{t("searchProductRestock")}</p>
               <div className="flex gap-2">
-                <input
+                <VoiceAwareInput
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleSearch())}
@@ -515,7 +516,7 @@ export default function NewPurchasePage() {
                     <div className="space-y-2">
                       <p className="text-xs text-muted-foreground">{t("searchProductRestock")}</p>
                       <div className="flex gap-2">
-                        <input
+                        <VoiceAwareInput
                           value={inlineRestockKey === it.key ? searchQuery : ""}
                           onChange={(e) => {
                             setInlineRestockKey(it.key);
@@ -721,7 +722,7 @@ export default function NewPurchasePage() {
             <span className="text-muted-foreground">{t("balanceDue")}</span>
             <span className={remaining > 0 ? "text-amber-400 font-semibold" : "text-emerald-400"}>{fmt(remaining)}</span>
           </div>
-          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("notes")}
+          <VoiceAwareTextarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("notes")}
             className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm min-h-[60px]" />
         </section>
 

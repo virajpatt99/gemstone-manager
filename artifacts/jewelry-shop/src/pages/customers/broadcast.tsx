@@ -169,7 +169,7 @@ export default function BroadcastPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-32">
+    <div className="mlj-page-canvas pb-32">
       <div className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border">
         <div className="px-4 pt-4 pb-3">
           <div className="flex items-center gap-3 mb-3">

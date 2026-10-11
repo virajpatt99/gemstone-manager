@@ -589,5 +589,31 @@ export async function initializeSchema(): Promise<void> {
     ON products (barcode) WHERE barcode IS NOT NULL AND TRIM(barcode) <> ''
   `);
 
-  logger.info({ steps: 104 }, "Schema initialization complete");
+  await runSchemaStep("step_105", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS display_code TEXT`);
+  await runSchemaStep("step_106", sql`ALTER TABLE purchases ADD COLUMN IF NOT EXISTS purchase_number TEXT`);
+  await runSchemaStep("step_107", sql`ALTER TABLE material_stock_lots ADD COLUMN IF NOT EXISTS lot_code TEXT`);
+  await runSchemaStep("step_108", sql`
+    CREATE TABLE IF NOT EXISTS business_ref_counters (
+      namespace TEXT PRIMARY KEY,
+      last_value INTEGER NOT NULL DEFAULT 0,
+      CONSTRAINT business_ref_counters_last_value_non_negative CHECK (last_value >= 0)
+    )
+  `);
+  await runSchemaStep("step_109", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS products_display_code_unique
+    ON products (display_code)
+    WHERE display_code IS NOT NULL AND TRIM(display_code) <> ''
+  `);
+  await runSchemaStep("step_110", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS purchases_purchase_number_unique
+    ON purchases (purchase_number)
+    WHERE purchase_number IS NOT NULL AND TRIM(purchase_number) <> ''
+  `);
+  await runSchemaStep("step_111", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS material_stock_lots_lot_code_unique
+    ON material_stock_lots (lot_code)
+    WHERE lot_code IS NOT NULL AND TRIM(lot_code) <> ''
+  `);
+
+  logger.info({ steps: 111 }, "Schema initialization complete");
 }

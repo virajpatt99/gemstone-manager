@@ -1,5 +1,58 @@
 import { db, productsTable } from "@workspace/db";
-import { eq, and, ne, sql } from "drizzle-orm";
+import { eq, and, ne } from "drizzle-orm";
+import { getJewelleryItemType, proposeProductMappings } from "@workspace/jewellery-items";
+
+/** In-memory planner cache: persisted display_code unchanged; null columns get proposed codes for API/UI only. */
+let virtualDisplayById: Map<number, string> | null = null;
+
+export function invalidateVirtualDisplayCodeCache(): void {
+  virtualDisplayById = null;
+}
+
+async function getVirtualDisplayCodeMap(): Promise<Map<number, string>> {
+  if (virtualDisplayById) return virtualDisplayById;
+
+  const rows = await db
+    .select({
+      id: productsTable.id,
+      name: productsTable.name,
+      barcode: productsTable.barcode,
+      displayCode: productsTable.displayCode,
+      itemTypeKey: productsTable.itemTypeKey,
+      metalType: productsTable.metalType,
+      category: productsTable.category,
+    })
+    .from(productsTable)
+    .orderBy(productsTable.id);
+
+  const backfillRows = rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    barcode: r.barcode,
+    display_code: r.displayCode,
+    item_type_key: r.itemTypeKey,
+    metal_type: r.metalType,
+    category: r.category,
+    jewelleryCategory: getJewelleryItemType(r.itemTypeKey ?? undefined)?.category ?? null,
+  }));
+
+  const mappings = proposeProductMappings(backfillRows, undefined, {
+    displayCodes: rows.map((r) => r.displayCode),
+  });
+
+  virtualDisplayById = new Map();
+  for (const r of rows) {
+    const stored = String(r.displayCode ?? "").trim();
+    if (stored) virtualDisplayById.set(r.id, stored);
+  }
+  for (const m of mappings) {
+    if (!virtualDisplayById.has(m.id)) {
+      virtualDisplayById.set(m.id, m.proposed_display_code);
+    }
+  }
+
+  return virtualDisplayById;
+}
 
 export function normalizeBarcode(raw: string): string {
   return raw.trim();
@@ -41,23 +94,34 @@ export async function ensureUniqueBarcode(barcode: string, excludeId?: number): 
   }
 }
 
+/** Normalize list/detail product rows to snake_case fields expected by the shop UI. */
 export async function withExtras(product: Record<string, unknown>) {
-  const id = product.id as number;
-  if (!id) return product;
-  const result = await db.execute(sql`
-    SELECT barcode, metal_type, item_type_key, gross_weight, making_charge, making_charge_type, status
-    FROM products WHERE id = ${id}
-  `);
-  const row = (result.rows[0] ?? {}) as Record<string, unknown>;
+  const p = product as Record<string, unknown> & {
+    displayCode?: string | null;
+    metalType?: string | null;
+    grossWeight?: string | null;
+    makingCharge?: string | null;
+    makingChargeType?: string | null;
+    itemTypeKey?: string | null;
+  };
+  let displayCode = (p.display_code ?? p.displayCode ?? null) as string | null;
+  if (!String(displayCode ?? "").trim()) {
+    const id = Number(p.id ?? product.id);
+    if (Number.isFinite(id)) {
+      const map = await getVirtualDisplayCodeMap();
+      displayCode = map.get(id) ?? null;
+    }
+  }
+
   return {
     ...product,
-    ...row,
-    metal_type: row.metal_type ?? product.metalType ?? "gold",
-    gross_weight: row.gross_weight ?? product.grossWeight ?? null,
-    making_charge: row.making_charge ?? product.makingCharge ?? "0",
-    making_charge_type: row.making_charge_type ?? product.makingChargeType ?? "fixed",
-    status: row.status ?? product.status ?? "in_stock",
-    barcode: row.barcode ?? product.barcode ?? null,
-    item_type_key: row.item_type_key ?? product.itemTypeKey ?? null,
+    display_code: displayCode,
+    metal_type: p.metal_type ?? p.metalType ?? "gold",
+    gross_weight: p.gross_weight ?? p.grossWeight ?? null,
+    making_charge: p.making_charge ?? p.makingCharge ?? "0",
+    making_charge_type: p.making_charge_type ?? p.makingChargeType ?? "fixed",
+    status: p.status ?? "in_stock",
+    barcode: p.barcode ?? null,
+    item_type_key: p.item_type_key ?? p.itemTypeKey ?? null,
   };
 }
