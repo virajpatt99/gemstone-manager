@@ -6,6 +6,8 @@ packages:
 
 allowBuilds:
   esbuild: true
+  sharp: false
+  core-js: false
 
 autoInstallPeers: false
 

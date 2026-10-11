@@ -7,7 +7,6 @@
     "dev": "node ./scripts/dev.mjs",
     "dev:https-tunnel": "node ./scripts/dev-https-tunnel.mjs",
     "generate:pwa-icons": "node ./scripts/generate-mlj-pwa-icons.mjs",
-    "prebuild": "node ./scripts/generate-mlj-pwa-icons.mjs",
     "build": "vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit"
