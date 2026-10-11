@@ -8,7 +8,8 @@
     "seed": "tsx ./src/seed.ts",
     "create-manager": "tsx ./src/create-manager.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:label-tags": "tsx --tsconfig ../artifacts/jewelry-shop/tsconfig.json ./test-josh-sticker-print.mjs"
+    "test:label-tags": "tsx --tsconfig ../artifacts/jewelry-shop/tsconfig.json ./test-josh-sticker-print.mjs",
+    "test:pwa-manifest": "node ./test-pwa-manifest.mjs"
   },
   "devDependencies": {
     "@types/node": "catalog:",

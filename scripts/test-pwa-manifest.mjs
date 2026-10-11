@@ -1,0 +1,74 @@
+/**
+ * PWA manifest and MLJ icon asset checks.
+ */
+import { readFileSync, existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const shopPublic = path.join(root, "artifacts/jewelry-shop/public");
+const indexHtml = readFileSync(path.join(root, "artifacts/jewelry-shop/index.html"), "utf8");
+
+let failed = 0;
+function check(name, ok, detail = "") {
+  console.log(`${name}: ${ok ? "PASS" : "FAIL"}${detail ? ` ${detail}` : ""}`);
+  if (!ok) failed++;
+}
+
+function isPng(filePath) {
+  if (!existsSync(filePath)) return false;
+  const buf = readFileSync(filePath);
+  return buf.length > 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+}
+
+const manifestPath = path.join(shopPublic, "manifest.webmanifest");
+check("manifest_file_exists", existsSync(manifestPath));
+
+let manifest;
+try {
+  manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  check("manifest_valid_json", true);
+} catch {
+  check("manifest_valid_json", false);
+  manifest = null;
+}
+
+if (manifest) {
+  check("manifest_name", manifest.name === "Mavji Laxman Jewellers");
+  check("manifest_start_url", manifest.start_url === "/");
+  check("manifest_scope", manifest.scope === "/");
+  check("manifest_id", manifest.id === "/");
+  check("manifest_display", manifest.display === "standalone");
+  check("manifest_icons_count", Array.isArray(manifest.icons) && manifest.icons.length >= 3);
+
+  for (const icon of manifest.icons ?? []) {
+    const rel = icon.src.replace(/^\//, "");
+    const filePath = path.join(shopPublic, rel);
+    check(`icon_reachable_${rel}`, existsSync(filePath) && isPng(filePath));
+    if (icon.purpose === "maskable") {
+      check(`maskable_icon_${rel}`, icon.sizes === "512x512");
+    }
+  }
+}
+
+const requiredPngs = [
+  "favicon-32.png",
+  "mlj-pwa-icon-192.png",
+  "mlj-pwa-icon-512.png",
+  "mlj-pwa-icon-512-maskable.png",
+];
+for (const name of requiredPngs) {
+  check(`png_${name}`, isPng(path.join(shopPublic, name)));
+}
+
+check("logo_source_exists", existsSync(path.join(shopPublic, "logo.jpeg")));
+check("html_manifest_link", indexHtml.includes('href="/manifest.webmanifest"'));
+check("html_favicon_png", indexHtml.includes("/favicon-32.png"));
+check("html_apple_touch", indexHtml.includes('rel="apple-touch-icon"'));
+check("html_no_orange_favicon_only", !indexHtml.includes('href="/favicon.svg"') || indexHtml.includes("favicon-32.png"));
+
+if (failed) {
+  console.error(`\n${failed} check(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll PWA manifest checks passed");

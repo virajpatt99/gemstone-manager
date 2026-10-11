@@ -1,3 +1,4 @@
-<svg width="180" height="180" viewBox="0 0 180 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="180" height="180" rx="36" fill="#FF3C00"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Mavji Laxman Jewellers">
+  <rect width="32" height="32" rx="6" fill="#0c0a08"/>
+  <image href="logo.jpeg" x="2" y="2" width="28" height="28" preserveAspectRatio="xMidYMid meet"/>
 </svg>
