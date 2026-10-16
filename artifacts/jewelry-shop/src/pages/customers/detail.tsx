@@ -32,7 +32,7 @@ export default function CustomerDetailPage({ id }: { id: number }) {
   const [showEdit, setShowEdit] = useState(false);
   const [editName, setEditName] = useState("");
   const [editMobile, setEditMobile] = useState("");
-  const [editAddress, setEditAddress] = useState("");
+  const [editCity, setEditCity] = useState("");
   const [editNotes, setEditNotes] = useState("");
   const [editGender, setEditGender] = useState<"male" | "female" | "unknown">("unknown");
   const [saving, setSaving] = useState(false);
@@ -49,7 +49,7 @@ export default function CustomerDetailPage({ id }: { id: number }) {
     const c = customer as any;
     setEditName(c?.name ?? "");
     setEditMobile(c?.mobile ?? "");
-    setEditAddress(c?.address ?? "");
+    setEditCity(c?.city ?? c?.address ?? "");
     setEditNotes(c?.notes ?? "");
     setEditGender(c?.gender ?? "unknown");
     setShowEdit(true);
@@ -94,7 +94,7 @@ export default function CustomerDetailPage({ id }: { id: number }) {
         body: JSON.stringify({
           name: editName,
           mobile: editMobile,
-          address: editAddress || undefined,
+          city: editCity.trim() || null,
           notes: editNotes || undefined,
           gender: editGender,
         }),
@@ -404,11 +404,11 @@ export default function CustomerDetailPage({ id }: { id: number }) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1.5">{t("cityAddress")}</label>
+                  <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1.5">{t("cityField")}</label>
                   <input
-                    value={editAddress}
-                    onChange={(e) => setEditAddress(e.target.value)}
-                    placeholder={t("cityAddress")}
+                    value={editCity}
+                    onChange={(e) => setEditCity(e.target.value)}
+                    placeholder={t("cityField")}
                     className="w-full h-12 bg-background border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
                   />
                 </div>

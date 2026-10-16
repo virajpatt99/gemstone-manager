@@ -52,7 +52,9 @@ import {
   wePrintItemCode,
   wePrintProductName,
   wePrintQrPayload,
+  wePrintHuid,
 } from "../artifacts/jewelry-shop/src/lib/wePrintLabelsCsvExport.ts";
+import { formatWePrintCsvWeight, formatStickerWeight } from "../artifacts/jewelry-shop/src/lib/stickerProduct.ts";
 import { productBarcodeValue } from "../artifacts/jewelry-shop/src/lib/stickerProduct.ts";
 
 const jsdom = new JSDOM("<!DOCTYPE html><html><body></body></html>");
@@ -313,7 +315,7 @@ const wePrintCsvExport = readFileSync(
   path.join(root, "artifacts/jewelry-shop/src/lib/wePrintLabelsCsvExport.ts"),
   "utf8",
 );
-const expectedWePrintHeader = "Brand,ItemCode,ProductName,Purity,Weight,Barcode,QRCode";
+const expectedWePrintHeader = "Brand,ItemCode,ProductName,Purity,Weight,HUID,Barcode,QRCode";
 check("weprint_csv_columns_order", WEPRINT_CSV_COLUMNS.join(",") === expectedWePrintHeader);
 check("weprint_csv_uses_tag_helpers", wePrintCsvExport.includes("buildLabelTagContent") && wePrintCsvExport.includes("stickerProductName"));
 check("weprint_csv_no_label_truncation_in_name", wePrintCsvExport.includes("wePrintProductName") && !wePrintCsvExport.includes("fitLabelText"));
@@ -385,6 +387,31 @@ check(
 
 const missingWeightRow = buildWePrintCsvRow({ id: 4001, name: "Test", purity: "22K", weight: null, metal_type: "gold" }, sampleLang);
 check("weprint_csv_missing_weight", missingWeightRow.Weight === "—");
+
+check("weprint_csv_weight_integer", formatWePrintCsvWeight(45) === "45.000g");
+check("weprint_csv_weight_one_decimal", formatWePrintCsvWeight("45.8") === "45.800g");
+check("weprint_csv_weight_two_decimal", formatWePrintCsvWeight("45.87") === "45.870g");
+check("weprint_csv_weight_three_decimal", formatWePrintCsvWeight("45.870") === "45.870g");
+check("weprint_csv_weight_invalid", formatWePrintCsvWeight("abc") === "—");
+check("weprint_csv_weight_empty", formatWePrintCsvWeight("") === "—");
+check("weprint_csv_weight_trailing_zero_in_text", formatWePrintCsvWeight("45.87").endsWith("870g"));
+check(
+  "weprint_sticker_weight_unchanged_trim",
+  formatStickerWeight("45.870") === "45.87g",
+);
+check("weprint_csv_row_weight_three_dp", buildWePrintCsvRow({ id: 1, name: "R", purity: "22K", weight: "45.87", metal_type: "gold" }, sampleLang).Weight === "45.870g");
+
+const huidA = { id: 5001, name: "Ring A", purity: "22K", weight: "4.5", metal_type: "gold", huid: "AB12CD" };
+const huidB = { id: 5002, name: "Ring B", purity: "22K", weight: "5", metal_type: "gold", huid: "XY99ZZ" };
+const huidBlank = { id: 5003, name: "Ring C", purity: "22K", weight: "6", metal_type: "gold", huid: null };
+check("weprint_huid_populated", wePrintHuid(huidA) === "AB12CD");
+check("weprint_huid_missing_blank", wePrintHuid(huidBlank) === "");
+check("weprint_csv_row_huid", buildWePrintCsvRow(huidA, sampleLang).HUID === "AB12CD");
+check("weprint_csv_row_huid_blank", buildWePrintCsvRow(huidBlank, sampleLang).HUID === "");
+const multiHuidCsv = buildWePrintLabelsCsv([huidA, huidB, huidBlank], sampleLang);
+check("weprint_csv_multi_huid_a", multiHuidCsv.includes("AB12CD"));
+check("weprint_csv_multi_huid_b", multiHuidCsv.includes("XY99ZZ"));
+check("weprint_csv_multi_no_borrow", !multiHuidCsv.split("\n")[3]?.includes("AB12CD"));
 
 check("weprint_csv_escape_newline", escapeWePrintCsvField("a\nb") === '"a\nb"');
 check(

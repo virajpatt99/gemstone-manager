@@ -152,7 +152,16 @@ export default function SaleDetailPage({ id }: { id: number }) {
             )}
             <button
               onClick={() => {
-                const ok = printGSTInvoice(invoiceFromSavedSale(s, undefined, lang), lang);
+                const ok = printGSTInvoice(
+                  invoiceFromSavedSale(s, {
+                    name: s.customerName,
+                    mobile: s.customerMobile,
+                    city: s.customerCity,
+                    address: s.customerAddress,
+                    id: s.customerId,
+                  }, lang),
+                  lang,
+                );
                 if (!ok) toast({ title: t("allowPopupsPrint"), variant: "destructive" });
               }}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary/15 text-primary text-sm font-semibold active:scale-95 transition-all"

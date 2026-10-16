@@ -278,6 +278,7 @@ CREATE TABLE public.products (
     notes text,
     metal_type text DEFAULT 'gold'::text,
     barcode text,
+    huid text,
     gross_weight text,
     making_charge text DEFAULT '0'::text,
     making_charge_type text DEFAULT 'fixed'::text,
@@ -328,6 +329,7 @@ CREATE TABLE public.sale_items (
     gst_amount text,
     line_total text,
     description text,
+    huid text,
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 

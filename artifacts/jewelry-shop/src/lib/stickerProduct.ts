@@ -14,6 +14,18 @@ export function formatStickerWeight(raw: string | number | null | undefined): st
   return `${trimmed}g`;
 }
 
+/**
+ * Label CSV weight only: always exactly three decimal places (e.g. 45.87 → 45.870g).
+ * Does not invent zero for missing/invalid values — returns "—" like sticker formatting.
+ * Trailing zeros are intentional in the CSV text; spreadsheet apps may hide them visually.
+ */
+export function formatWePrintCsvWeight(raw: string | number | null | undefined): string {
+  if (raw == null || String(raw).trim() === "") return "—";
+  const n = Number.parseFloat(String(raw).trim());
+  if (!Number.isFinite(n)) return "—";
+  return `${n.toFixed(3)}g`;
+}
+
 export function stickerMetalPurityLine(
   product: {
     metal_type?: string | null;
@@ -44,4 +56,6 @@ export type StickerProduct = {
   metalType?: string | null;
   item_type_key?: string | null;
   itemTypeKey?: string | null;
+  /** Optional Hallmark Unique ID for jewellery tag CSV. */
+  huid?: string | null;
 };

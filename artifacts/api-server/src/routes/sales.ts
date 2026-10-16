@@ -23,6 +23,7 @@ import {
 } from "../lib/saleCalculation";
 import { isRebillFulfilment, validateCustomOrderSaleLink } from "../lib/customOrderRules";
 import { productTracksInventoryStock } from "../lib/inventoryStock";
+import { normalizeHuid, validateHuidInput } from "../lib/huid";
 
 const router = Router();
 
@@ -71,6 +72,8 @@ async function enrichSale(s: any) {
     ...s,
     customerName: customer?.name ?? null,
     customerMobile: customer?.mobile ?? null,
+    customerCity: customer?.city ?? null,
+    customerAddress: customer?.address ?? null,
     productName: product?.name ?? items[0]?.productName ?? null,
     productCategory: product?.category ?? items[0]?.productCategory ?? null,
     ...extra,
@@ -275,6 +278,16 @@ router.post("/sales", requireStaff, async (req, res) => {
       return;
     }
 
+    const lineHuids: Array<string | null> = [];
+    for (const it of lineItems) {
+      const huidErr = validateHuidInput(it.huid);
+      if (huidErr) {
+        res.status(400).json({ error: huidErr });
+        return;
+      }
+      lineHuids.push(normalizeHuid(it.huid));
+    }
+
     const sale = await db.transaction(async (tx) => {
       const dup = await tx.execute(sql`
         SELECT id FROM sales WHERE idempotency_key = ${idemKey} LIMIT 1
@@ -357,6 +370,7 @@ router.post("/sales", requireStaff, async (req, res) => {
         const metalType = it.metalType || (prod.metalType === "silver" ? "silver" : "gold");
         if (idx === 0) headerMetalType = metalType === "silver" ? "silver" : "gold";
 
+        const lineHuid = lineHuids[idx] ?? null;
         await tx.insert(saleItemsTable).values({
           saleId: created.id,
           productId: it.productId,
@@ -373,14 +387,20 @@ router.post("/sales", requireStaff, async (req, res) => {
           gstAmount: String(computed.gstAmount),
           lineTotal: String(computed.lineTotal),
           description: it.description ?? prod.name ?? null,
+          huid: lineHuid,
         });
 
         const originType = prodRow.origin_type as string | null | undefined;
         const newQty = Math.max(0, prod.quantity - computed.pcs);
-        await tx.update(productsTable).set({
+        const productPatch: Partial<typeof productsTable.$inferInsert> = {
           quantity: newQty,
           status: originType === "bill_only" ? "bill_only" : newQty > 0 ? "in_stock" : "sold",
-        }).where(eq(productsTable.id, it.productId));
+        };
+        // Persist entered HUID on the product so label CSV export can include it.
+        if (lineHuid != null) {
+          productPatch.huid = lineHuid;
+        }
+        await tx.update(productsTable).set(productPatch).where(eq(productsTable.id, it.productId));
         const pid = it.productId as number;
         if (originType !== "bill_only") {
           const ledgerEntry = stockLedgerByProduct.get(pid);

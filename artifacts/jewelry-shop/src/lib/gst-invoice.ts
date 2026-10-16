@@ -73,6 +73,8 @@ export type InvoiceItem = {
   hsnCode?: string | null;
   barcode?: string | null;
   productId?: number | null;
+  /** Optional Hallmark Unique ID for this invoice line. */
+  huid?: string | null;
 };
 
 export type InvoiceCustomer = {
@@ -226,13 +228,17 @@ function buildItemRowValues(
 ): InvoiceItemRowValues {
   const lineRate = item.metalRate != null && item.metalRate > 0 ? item.metalRate : sale.metalRate;
   const hsn = item.hsnCode ?? DEFAULT_HSN_CODE;
-  const rawDescription = item.purity
+  let rawDescription = item.purity
     ? `${item.name} (${formatPurityLabel(item.metalType, item.purity, lang)})`
     : item.name;
+  const huid = item.huid != null ? String(item.huid).trim() : "";
+  if (huid) {
+    rawDescription = `${rawDescription} · HUID ${huid}`;
+  }
   return {
     sno: serial,
     barcode: truncateText(item.barcode ?? "", 24),
-    description: truncateText(rawDescription, 72),
+    description: truncateText(rawDescription, 96),
     hsn,
     pcs: item.pcs,
     grossWeight: item.grossWeight,
@@ -337,7 +343,8 @@ export function buildInvoiceFieldValues(sale: InvoiceSnapshot, lang: Language): 
     : new Date().toLocaleDateString("en-GB");
   const cgst = sale.gst / 2;
   const sgst = sale.gst / 2;
-  const addrParts = [sale.customer.address, sale.customer.city].filter(Boolean).join(", ");
+  // Invoice shows city only — never fall back to address when city is missing.
+  const cityOnly = sale.customer.city != null ? String(sale.customer.city).trim() : "";
   const paymentStatus = sale.paymentStatus?.trim() || derivePaymentStatus(sale);
 
   return {
@@ -346,7 +353,7 @@ export function buildInvoiceFieldValues(sale: InvoiceSnapshot, lang: Language): 
     invoiceState: SHOP.state,
     shopGstin: SHOP.gstin,
     customerName: truncateText(sale.customer.name, 48),
-    customerAddress: truncateText(addrParts, 120),
+    customerAddress: truncateText(cityOnly, 120),
     customerMobile: sale.customer.mobile ?? "",
     customerGstin: sale.customer.gstin ?? "",
     customerState: sale.customer.state ?? "",
@@ -430,7 +437,7 @@ function renderCustomerSection(fields: InvoiceFieldValues, L: ReturnType<typeof 
       rightFieldId: INVOICE_FIELD_ID.customerId,
     },
     {
-      leftLabel: L.address.replace(":", ""),
+      leftLabel: (L.city ?? L.address).replace(":", ""),
       leftValue: fields.customerAddress,
       leftFieldId: INVOICE_FIELD_ID.customerAddress,
       leftTall: true,
@@ -781,6 +788,7 @@ export function invoiceFromSavedSale(s: any, customer?: any, lang: Language = "e
     hsnCode: JEWELLERY_HSN_CODE,
     barcode: barcodeFromProductId(it.productId, it.barcode),
     productId: it.productId ?? null,
+    huid: it.huid ?? null,
   }));
   const subtotal = items.reduce((a: number, it: InvoiceItem) => a + it.taxableValue, 0);
   const gst = parseFloat(String(s.gst_amount ?? s.gstAmount)) || items.reduce((a: number, it: InvoiceItem) => a + (it.gstAmount ?? 0), 0);
@@ -793,7 +801,7 @@ export function invoiceFromSavedSale(s: any, customer?: any, lang: Language = "e
       name: customer?.name ?? s.customerName ?? L.customerFallback,
       mobile: customer?.mobile ?? s.customerMobile,
       address: customer?.address ?? null,
-      city: customer?.city ?? null,
+      city: customer?.city ?? s.customerCity ?? null,
       customerId: s.customerId ?? customer?.id ?? null,
     },
     items,

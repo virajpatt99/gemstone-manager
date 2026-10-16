@@ -6,6 +6,9 @@ import {
   canFulfilCustomOrder,
   canApproveRebill,
   validateCustomOrderSaleLink,
+  validateRetrospectiveSaleLink,
+  canRetrospectivelyLinkSale,
+  classifySaleLinkCandidates,
   isCustomOrderStatus,
 } from "../artifacts/api-server/src/lib/customOrderRules.ts";
 import { isInventoryCatalogProduct } from "../lib/jewellery-items/src/inventoryCatalog.ts";
@@ -66,6 +69,59 @@ check("delete_requires_management", customOrdersRoute.includes("requireManagemen
 check("approve_rebill_route", customOrdersRoute.includes("approve-rebill"));
 check("void_sets_fulfilment_review", readFileSync(path.join(root, "artifacts/api-server/src/routes/sales.ts"), "utf8").includes("fulfilment_review"));
 check("can_approve_rebill", canApproveRebill({ status: "fulfilment_review", replacementSaleId: null }));
+
+// Order-first then bill: existing validateCustomOrderSaleLink (create-sale path)
+check(
+  "order_first_link_ok",
+  validateCustomOrderSaleLink({ id: 1, customerId: 5, status: "ready", saleId: null }, 5) === null,
+);
+
+// Bill-first then order: retrospective explicit link
+check("retro_link_requested", canRetrospectivelyLinkSale({ status: "requested", saleId: null }));
+check("retro_link_ready", canRetrospectivelyLinkSale({ status: "ready", saleId: null }));
+check("retro_link_already_has_sale", !canRetrospectivelyLinkSale({ status: "ready", saleId: 9 }));
+check("retro_link_fulfilled_blocked", !canRetrospectivelyLinkSale({ status: "fulfilled", saleId: null }));
+check(
+  "retro_link_ok",
+  validateRetrospectiveSaleLink(
+    { id: 1, customerId: 5, status: "requested", saleId: null },
+    { id: 99, customerId: 5, status: "completed" },
+  ) === null,
+);
+check(
+  "retro_link_customer_mismatch",
+  validateRetrospectiveSaleLink(
+    { id: 1, customerId: 5, status: "requested", saleId: null },
+    { id: 99, customerId: 6, status: "completed" },
+  ) != null,
+);
+check(
+  "retro_link_voided_blocked",
+  validateRetrospectiveSaleLink(
+    { id: 1, customerId: 5, status: "requested", saleId: null },
+    { id: 99, customerId: 5, status: "voided" },
+  ) != null,
+);
+check(
+  "retro_link_duplicate_blocked",
+  validateRetrospectiveSaleLink(
+    { id: 1, customerId: 5, status: "requested", saleId: null },
+    { id: 99, customerId: 5, status: "completed" },
+    7,
+  ) != null,
+);
+
+// Ambiguous candidates must not auto-associate
+check("candidates_none", classifySaleLinkCandidates([]).kind === "none");
+check("candidates_unique", classifySaleLinkCandidates([{ id: 10 }]).kind === "unique");
+const amb = classifySaleLinkCandidates([{ id: 10 }, { id: 11 }]);
+check("candidates_ambiguous", amb.kind === "ambiguous" && amb.kind === "ambiguous" && amb.saleIds?.length === 2);
+
+check("link_sale_route_present", customOrdersRoute.includes("link-sale"));
+check(
+  "link_sale_requires_management",
+  customOrdersRoute.includes('"/custom-orders/:id/link-sale", requireManagement'),
+);
 
 if (failed) {
   console.error(`\n${failed} check(s) failed`);

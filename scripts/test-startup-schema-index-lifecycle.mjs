@@ -24,9 +24,17 @@ const steps = [...src.matchAll(/runSchemaStep\("(step_\d+)",\s*sql`([\s\S]*?)`\)
   body: norm(m[2]),
 }));
 
-check("steps_parsed", steps.length === 117, `steps=${steps.length}`);
+check("steps_parsed", steps.length === 119, `steps=${steps.length}`);
 check("steps_sequential", steps.every((s, i) => s.step === `step_${i + 1}`));
-check("completion_logs_117_steps", /logger\.info\(\{ steps: 117 \}, "Schema initialization complete"\)/.test(src));
+check("completion_logs_119_steps", /logger\.info\(\{ steps: 119 \}, "Schema initialization complete"\)/.test(src));
+check(
+  "step_118_products_huid",
+  steps.some((s) => s.step === "step_118" && s.body.includes("products") && s.body.includes("huid")),
+);
+check(
+  "step_119_sale_items_huid",
+  steps.some((s) => s.step === "step_119" && s.body.includes("sale_items") && s.body.includes("huid")),
+);
 
 const created = [];
 const dropped = [];

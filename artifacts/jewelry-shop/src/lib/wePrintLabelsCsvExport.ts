@@ -2,20 +2,21 @@ import type { AppLanguage } from "@workspace/jewellery-items";
 import { ACTIVE_LABEL_DESIGN } from "@/lib/labelDesignConfig";
 import { buildLabelTagContent } from "@/lib/labelDesignLayout";
 import {
-  formatStickerWeight,
+  formatWePrintCsvWeight,
   productBarcodeValue,
   stickerMetalPurityLine,
   stickerProductName,
   type StickerProduct,
 } from "@/lib/stickerProduct";
 
-/** SEZNIK WePrint batch import column order (see WePrint_CSV_Test_3_Batch.csv). */
+/** SEZNIK WePrint batch import column order (+ HUID for jewellery tags). */
 export const WEPRINT_CSV_COLUMNS = [
   "Brand",
   "ItemCode",
   "ProductName",
   "Purity",
   "Weight",
+  "HUID",
   "Barcode",
   "QRCode",
 ] as const;
@@ -59,6 +60,13 @@ export function wePrintQrPayload(product: StickerProduct, lang: AppLanguage): st
   return buildLabelTagContent(product, lang, ACTIVE_LABEL_DESIGN).qrValue;
 }
 
+/** Saved product HUID only — never invent or borrow another item's value. */
+export function wePrintHuid(product: Pick<StickerProduct, "huid">): string {
+  const raw = product.huid;
+  if (raw == null) return "";
+  return String(raw).trim();
+}
+
 export function buildWePrintCsvRow(product: StickerProduct, lang: AppLanguage): WePrintCsvRow {
   const tag = buildLabelTagContent(product, lang, ACTIVE_LABEL_DESIGN);
   const barcode = productBarcodeValue(product);
@@ -67,7 +75,8 @@ export function buildWePrintCsvRow(product: StickerProduct, lang: AppLanguage): 
     ItemCode: wePrintItemCode(product),
     ProductName: wePrintProductName(product, lang),
     Purity: stickerMetalPurityLine(product, lang),
-    Weight: formatStickerWeight(product.weight),
+    Weight: formatWePrintCsvWeight(product.weight),
+    HUID: wePrintHuid(product),
     Barcode: barcode,
     QRCode: tag.qrValue,
   };

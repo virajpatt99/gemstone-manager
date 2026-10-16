@@ -1,10 +1,13 @@
 # Render deployment — smoke checklist (no deploy from CI/agent)
 
+This checklist is for the **production** service (`gemstone-manager` in `render.yaml`). Staging is a separate, manually created Render Free service with its own Supabase Free project and masked data. See `scripts/reports/phase7-staging-deployment-plan.md` and `scripts/reports/render-staging-readiness-checklist.md`. Never point the production service at staging, or staging at production.
+
 ## Target verification
 
-- Confirm Render service uses **production** `DATABASE_URL` (Supabase pooler or managed Postgres), not `gemstone_bizref_verify`.
+- Production service: confirm it uses the **production** `DATABASE_URL` (Supabase pooler), not `gemstone_bizref_verify` and not the staging project.
 - Set `SESSION_SECRET`, storage buckets (if Supabase storage), and shop-specific env from Render dashboard — never commit secrets.
-- Run `startupSchema` via API boot on staging first; review logs for steps 105–111 (business refs) completing without error.
+- Boot the same commit on **staging** first. Staging logs must show `Schema initialization complete` with **`steps: 119`** (business refs 105–111, custom orders 112–117, HUID columns 118–119). `scripts/staging-schema-precheck-readonly.mjs` must exit 0 on the masked staging copy (11 boot-time unique indexes).
+- Production backup, production deploy, commit and push each need separate approval (plan section 10).
 
 ## Pre-deploy (staging clone recommended)
 

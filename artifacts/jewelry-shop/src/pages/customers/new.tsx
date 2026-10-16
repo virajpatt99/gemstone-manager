@@ -16,7 +16,8 @@ export default function NewCustomerPage() {
 
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
-  const [address, setAddress] = useState("");
+  /** City / Address UI writes to customers.city (invoice field). Does not invent address. */
+  const [city, setCity] = useState("");
   const [notes, setNotes] = useState("");
   const [gender, setGender] = useState<"male" | "female" | "unknown">("unknown");
   const [saving, setSaving] = useState(false);
@@ -26,7 +27,7 @@ export default function NewCustomerPage() {
     setExistingCustomer(customer);
     setName(customer.name);
     setMobile(customer.mobile);
-    setAddress(customer.address ?? "");
+    setCity(customer.city ?? customer.address ?? "");
     setGender(customer.gender ?? "unknown");
   };
 
@@ -41,7 +42,7 @@ export default function NewCustomerPage() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, mobile, address: address || undefined, notes: notes || undefined, gender }),
+        body: JSON.stringify({ name, mobile, city: city.trim() || undefined, notes: notes || undefined, gender }),
       });
       if (res.status === 409) {
         const data = await res.json();
@@ -141,12 +142,12 @@ export default function NewCustomerPage() {
             />
           </div>
           <div>
-            <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("cityAddress")}</label>
+            <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("cityField")}</label>
             <VoiceAwareInput
-              data-testid="input-customer-address"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder={t("cityAddress")}
+              data-testid="input-customer-city"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              placeholder={t("cityField")}
               className="w-full h-14 bg-card border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
             />
           </div>

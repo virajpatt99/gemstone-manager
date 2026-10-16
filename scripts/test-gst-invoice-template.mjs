@@ -40,7 +40,7 @@ function snapshot(itemCount = 2) {
     customer: {
       name: "Test Customer",
       mobile: "9876543210",
-      address: "MG Road",
+      address: "Customer Street 12",
       city: "Veraval",
       customerId: 99,
     },
@@ -72,6 +72,9 @@ check("invoice_no", html2.includes("MLJ-000042"));
 check("invoice_no_field", html2.includes('data-invoice-field="invoice-number"'));
 check("customer_name", html2.includes("Test Customer"));
 check("customer_name_field", html2.includes('data-invoice-field="customer-name"'));
+check("customer_city_shown", html2.includes("Veraval"));
+check("customer_city_label", html2.includes("City"));
+check("customer_address_not_substituted", !html2.includes("Customer Street 12"));
 check("product_rows", (html2.match(/Product 1/g) ?? []).length >= 1);
 check("product_two", html2.includes("Product 2"));
 check("barcode_col", html2.includes("MLJ00000001"));
@@ -130,6 +133,19 @@ check("plan_single_page", planFrontPages(snap2.items).length === 1);
 check("plan_two_front_pages", planFrontPages(snap12.items).length === 2);
 check("rows_per_page", ROWS_PER_PAGE === 10);
 check("payment_status_partial", derivePaymentStatus({ total: 1000, advancePaid: 400, remaining: 600 }) === "Partial");
+
+const snapHuid = snapshot(2);
+snapHuid.items[0].huid = "AB12CD";
+snapHuid.items[1].huid = "XY99ZZ";
+const htmlHuid = buildInvoiceHtml(snapHuid, "en");
+check("invoice_huid_line1", htmlHuid.includes("HUID AB12CD"));
+check("invoice_huid_line2", htmlHuid.includes("HUID XY99ZZ"));
+
+const snapCityMissing = snapshot(1);
+snapCityMissing.customer.city = null;
+snapCityMissing.customer.address = "Should Never Appear";
+const htmlNoCity = buildInvoiceHtml(snapCityMissing, "en");
+check("invoice_missing_city_blank", !htmlNoCity.includes("Should Never Appear"));
 
 if (failed) {
   process.exitCode = 1;

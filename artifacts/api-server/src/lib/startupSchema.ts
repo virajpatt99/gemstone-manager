@@ -659,6 +659,12 @@ export async function initializeSchema(): Promise<void> {
     ON custom_orders (replacement_sale_id)
     WHERE replacement_sale_id IS NOT NULL
   `);
+  await runSchemaStep("step_118", sql`
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS huid TEXT
+  `);
+  await runSchemaStep("step_119", sql`
+    ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS huid TEXT
+  `);
 
-  logger.info({ steps: 117 }, "Schema initialization complete");
+  logger.info({ steps: 119 }, "Schema initialization complete");
 }

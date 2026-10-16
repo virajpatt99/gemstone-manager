@@ -51,6 +51,9 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   const { t } = useLang();
   const { user } = useAuth();
   const [order, setOrder] = useState<any>(null);
+  const [linkSaleId, setLinkSaleId] = useState("");
+  const [linking, setLinking] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const isManager = user?.role === "owner" || user?.role === "manager";
 
   const reload = () =>
@@ -84,6 +87,40 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
       credentials: "include",
     });
     if (res.ok) await reload();
+  };
+
+  const canLinkExistingSale =
+    isManager
+    && order
+    && order.saleId == null
+    && order.replacementSaleId == null
+    && ["requested", "in_progress", "ready"].includes(order.status);
+
+  const linkExistingSale = async () => {
+    const saleId = parseInt(linkSaleId.trim(), 10);
+    if (!Number.isFinite(saleId) || saleId <= 0) {
+      setLinkError(t("customOrderSaleIdPlaceholder"));
+      return;
+    }
+    setLinking(true);
+    setLinkError(null);
+    try {
+      const res = await fetch(`/api/custom-orders/${id}/link-sale`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ saleId }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        setLinkError(body?.error ?? t("customOrderLinkSaleFailed"));
+        return;
+      }
+      setLinkSaleId("");
+      await reload();
+    } finally {
+      setLinking(false);
+    }
   };
 
   if (!order) {
@@ -149,6 +186,30 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
           >
             {order.status === "ready_for_rebill" ? t("customOrderCreateReplacementSale") : t("customOrderFulfilSale")}
           </button>
+        )}
+
+        {canLinkExistingSale && (
+          <div className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-3">
+            <p className="text-sm font-semibold">{t("customOrderLinkExistingSale")}</p>
+            <p className="text-xs text-muted-foreground">{t("customOrderLinkSaleHint")}</p>
+            <input
+              type="number"
+              min="1"
+              value={linkSaleId}
+              onChange={(e) => setLinkSaleId(e.target.value)}
+              placeholder={t("customOrderSaleIdPlaceholder")}
+              className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm"
+            />
+            {linkError && <p className="text-xs text-destructive">{linkError}</p>}
+            <button
+              type="button"
+              disabled={linking || !linkSaleId.trim()}
+              className="h-11 rounded-xl bg-secondary border border-border font-bold text-sm disabled:opacity-40"
+              onClick={() => void linkExistingSale()}
+            >
+              {t("customOrderLinkSaleButton")}
+            </button>
+          </div>
         )}
 
         {statusChoices.length > 0 && (

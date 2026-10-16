@@ -1,12 +1,13 @@
 import { Router } from "express";
 import { db, customOrdersTable, customersTable, salesTable } from "@workspace/db";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 import { requireStaff, requireManagement } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import {
   canApproveRebill,
   canTransitionCustomOrderStatus,
   isCustomOrderStatus,
+  validateRetrospectiveSaleLink,
 } from "../lib/customOrderRules";
 
 const router = Router();
@@ -207,6 +208,117 @@ router.patch("/custom-orders/:id", requireStaff, async (req, res) => {
     res.json(await enrichOrder(updated));
   } catch (err) {
     logger.error({ err }, "Update custom order error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/**
+ * Explicit retrospective link: bill already exists, custom order recorded later.
+ * Body: { saleId: number }. Never fuzzy-matches on description/amount.
+ */
+router.post("/custom-orders/:id/link-sale", requireManagement, async (req, res) => {
+  try {
+    const id = parseInt(String(req.params.id), 10);
+    const saleId = parseInt(String(req.body?.saleId), 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid custom order ID" });
+      return;
+    }
+    if (!Number.isFinite(saleId) || saleId <= 0) {
+      res.status(400).json({ error: "saleId is required" });
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const orderLocked = await tx.execute(
+        sql`SELECT id, customer_id, status, sale_id, replacement_sale_id
+            FROM custom_orders WHERE id = ${id} FOR UPDATE`,
+      );
+      const orderRow = orderLocked.rows[0] as {
+        id: number;
+        customer_id: number;
+        status: string;
+        sale_id: number | null;
+        replacement_sale_id: number | null;
+      } | undefined;
+      if (!orderRow) {
+        return { error: "Custom order not found", status: 404 as const };
+      }
+
+      const saleLocked = await tx.execute(
+        sql`SELECT id, customer_id, status, voided_at, sale_date FROM sales WHERE id = ${saleId} FOR UPDATE`,
+      );
+      const saleRow = saleLocked.rows[0] as {
+        id: number;
+        customer_id: number;
+        status: string;
+        voided_at: Date | string | null;
+        sale_date: string;
+      } | undefined;
+      if (!saleRow) {
+        return { error: "Sale not found", status: 404 as const };
+      }
+
+      const existingLink = await tx.execute(
+        sql`SELECT id FROM custom_orders
+            WHERE (sale_id = ${saleId} OR replacement_sale_id = ${saleId})
+              AND id <> ${id}
+            LIMIT 1`,
+      );
+      const alreadyLinkedId = (existingLink.rows[0] as { id: number } | undefined)?.id ?? null;
+
+      const orderSnapshot = {
+        id: orderRow.id,
+        customerId: orderRow.customer_id,
+        status: orderRow.status,
+        saleId: orderRow.sale_id,
+        replacementSaleId: orderRow.replacement_sale_id,
+      };
+      const linkErr = validateRetrospectiveSaleLink(
+        orderSnapshot,
+        {
+          id: saleRow.id,
+          customerId: saleRow.customer_id,
+          status: saleRow.status,
+          voidedAt: saleRow.voided_at,
+        },
+        alreadyLinkedId,
+      );
+      if (linkErr) {
+        return { error: linkErr, status: 409 as const };
+      }
+
+      const fulfilDate = saleRow.sale_date || new Date().toISOString().split("T")[0];
+      const linked = await tx.execute(sql`
+        UPDATE custom_orders
+        SET sale_id = ${saleId},
+            status = 'fulfilled',
+            fulfilled_date = ${fulfilDate}::date,
+            updated_at = now()
+        WHERE id = ${id}
+          AND sale_id IS NULL
+          AND replacement_sale_id IS NULL
+          AND status IN ('requested', 'in_progress', 'ready')
+        RETURNING id
+      `);
+      if (linked.rows.length === 0) {
+        return { error: "Custom order is no longer eligible for linking", status: 409 as const };
+      }
+      return { ok: true as const };
+    });
+
+    if ("error" in result) {
+      res.status(result.status ?? 400).json({ error: result.error });
+      return;
+    }
+    const [fresh] = await db.select().from(customOrdersTable).where(eq(customOrdersTable.id, id));
+    if (!fresh) {
+      res.status(404).json({ error: "Custom order not found" });
+      return;
+    }
+    res.json(await enrichOrder(fresh));
+  } catch (err) {
+    logger.error({ err }, "Link custom order to sale error");
     res.status(500).json({ error: "Internal server error" });
   }
 });

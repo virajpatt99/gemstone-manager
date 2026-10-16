@@ -82,6 +82,11 @@ export type Translations = {
   itemType: string; searchItemType: string; customItemName: string; customItemPlaceholder: string;
   useCustomItem: string; customItemNameHint: string;
   itemNameOverride: string; itemNameOverrideHint: string;
+  huidField: string; huidFieldPlaceholder: string; huidFieldHint: string;
+  cityField: string;
+  customOrderLinkExistingSale: string; customOrderLinkSaleHint: string;
+  customOrderSaleIdPlaceholder: string; customOrderLinkSaleButton: string;
+  customOrderLinkSaleSuccess: string; customOrderLinkSaleFailed: string;
   // Exchanges
   noExchangesYet: string; replacement: string; confirmed: string; draft: string;
   newExchange: string; exchangeDetails: string;
@@ -395,6 +400,15 @@ const en: Translations = {
   customItemPlaceholder: "Enter item name manually…",
   useCustomItem: "Use custom item", customItemNameHint: "Optional note for this purchase line only — does not change the master item type.",
   itemNameOverride: "Invoice item name", itemNameOverrideHint: "Optional — overrides name on this bill only",
+  huidField: "HUID", huidFieldPlaceholder: "Optional hallmark ID",
+  huidFieldHint: "Optional — saved on this bill and the product for jewellery tags",
+  cityField: "City",
+  customOrderLinkExistingSale: "Link existing bill",
+  customOrderLinkSaleHint: "Enter the exact sale/bill number. Do not guess from similar descriptions.",
+  customOrderSaleIdPlaceholder: "Sale ID",
+  customOrderLinkSaleButton: "Link bill to this order",
+  customOrderLinkSaleSuccess: "Bill linked to custom order",
+  customOrderLinkSaleFailed: "Could not link bill",
   noExchangesYet: "No exchanges yet", replacement: "Replacement", confirmed: "Confirmed", draft: "Draft",
   newExchange: "New Exchange", exchangeDetails: "Exchange Details",
   reportsTitle: "Reports", exportReport: "Export", auditLog: "Audit Log", allMetals: "All Metals",
@@ -832,6 +846,15 @@ const gu: Translations = {
   customItemPlaceholder: "નામ મેન્યુઅલી દાખલ કરો…",
   useCustomItem: "કસ્ટમ વસ્તુ વાપરો", customItemNameHint: "આ ખરીદી લાઇન માટે વૈકલ્પિક નોંધ — માસ્ટર વસ્તુ પ્રકાર બદલાતો નથી.",
   itemNameOverride: "બિલ વસ્તુ નામ", itemNameOverrideHint: "વૈકલ્પિક — ફક્ત આ બિલ માટે",
+  huidField: "HUID", huidFieldPlaceholder: "વૈકલ્પિક હોલમાર્ક ID",
+  huidFieldHint: "વૈકલ્પિક — આ બિલ અને પ્રોડક્ટ/ટેગ માટે સેવ થશે",
+  cityField: "શહેર",
+  customOrderLinkExistingSale: "મોજૂદ બિલ લિંક કરો",
+  customOrderLinkSaleHint: "ચોક્કસ વેચાણ/બિલ નંબર લખો. સમાન વર્ણનથી અનુમાન ન કરો.",
+  customOrderSaleIdPlaceholder: "વેચાણ ID",
+  customOrderLinkSaleButton: "બિલ આ ઓર્ડર સાથે લિંક કરો",
+  customOrderLinkSaleSuccess: "બિલ કસ્ટમ ઓર્ડર સાથે લિંક થયું",
+  customOrderLinkSaleFailed: "બિલ લિંક થઈ શક્યું નહીં",
   noExchangesYet: "હજૂ કોઈ એક્સચેન્જ નથી", replacement: "બદલી", confirmed: "પુષ્ટિ", draft: "ડ્રાફ્ટ",
   newExchange: "નવું એક્સચેન્જ", exchangeDetails: "એક્સચેન્જ વિગત",
   reportsTitle: "રિપોર્ટ", exportReport: "નિકાસ", auditLog: "ઑડિટ લોગ", allMetals: "બધા ધાતુ",
@@ -1268,6 +1291,15 @@ const hi: Translations = {
   customItemPlaceholder: "नाम मैन्युअल दर्ज करें…",
   useCustomItem: "कस्टम वस्तु उपयोग करें", customItemNameHint: "केवल इस खरीद पंक्ति के लिए वैकल्पिक नोट — मास्टर वस्तु प्रकार नहीं बदलता.",
   itemNameOverride: "बिल वस्तु नाम", itemNameOverrideHint: "वैकल्पिक — केवल इस बिल के लिए",
+  huidField: "HUID", huidFieldPlaceholder: "वैकल्पिक हॉलमार्क ID",
+  huidFieldHint: "वैकल्पिक — इस बिल और उत्पाद/टैग पर सेव होगा",
+  cityField: "शहर",
+  customOrderLinkExistingSale: "मौजूदा बिल लिंक करें",
+  customOrderLinkSaleHint: "सटीक बिक्री/बिल नंबर लिखें। मिलते-जुलते विवरण से अनुमान न लगाएँ।",
+  customOrderSaleIdPlaceholder: "बिक्री ID",
+  customOrderLinkSaleButton: "बिल इस ऑर्डर से लिंक करें",
+  customOrderLinkSaleSuccess: "बिल कस्टम ऑर्डर से लिंक हो गया",
+  customOrderLinkSaleFailed: "बिल लिंक नहीं हो सका",
   noExchangesYet: "अभी कोई एक्सचेंज नहीं", replacement: "प्रतिस्थापन", confirmed: "पुष्ट", draft: "ड्राफ्ट",
   newExchange: "नया एक्सचेंज", exchangeDetails: "एक्सचेंज विवरण",
   reportsTitle: "रिपोर्ट", exportReport: "निर्यात", auditLog: "ऑडिट लॉग", allMetals: "सभी धातु",

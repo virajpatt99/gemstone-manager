@@ -99,7 +99,7 @@ router.post("/customers/sync-from-bills", requireManagement, async (req, res) =>
 
 router.post("/customers", requireStaff, async (req, res) => {
   try {
-    const { name, mobile, address, notes, gender } = req.body;
+    const { name, mobile, address, city, notes, gender } = req.body;
     if (mobile) {
       const [existing] = await db.select().from(customersTable).where(eq(customersTable.mobile, mobile)).limit(1);
       if (existing) {
@@ -107,7 +107,14 @@ router.post("/customers", requireStaff, async (req, res) => {
         return;
       }
     }
-    const [customer] = await db.insert(customersTable).values({ name, mobile, address, notes, gender: gender ?? "unknown" }).returning();
+    const [customer] = await db.insert(customersTable).values({
+      name,
+      mobile,
+      address: address?.trim() || null,
+      city: city?.trim() || null,
+      notes,
+      gender: gender ?? "unknown",
+    }).returning();
     res.status(201).json(customer);
   } catch (err) {
     logger.error({ err }, "Create customer error");
@@ -138,11 +145,12 @@ router.get("/customers/:id", requireAuth, async (req, res) => {
 router.patch("/customers/:id", requireStaff, async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
-    const { name, mobile, address, notes, gender } = req.body;
+    const { name, mobile, address, city, notes, gender } = req.body;
     const updateData: Record<string, any> = {};
     if (name !== undefined) updateData.name = name;
     if (mobile !== undefined) updateData.mobile = mobile;
     if (address !== undefined) updateData.address = address;
+    if (city !== undefined) updateData.city = city?.trim() || null;
     if (notes !== undefined) updateData.notes = notes;
     if (gender !== undefined) updateData.gender = gender;
     const [customer] = await db.update(customersTable).set(updateData).where(eq(customersTable.id, id)).returning();

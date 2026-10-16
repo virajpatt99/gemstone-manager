@@ -9,6 +9,8 @@ export type InvoiceLabels = {
   detailsOfReceiver: string;
   name: string;
   address: string;
+  /** Invoice receiver location label (replaces address on printed invoices). */
+  city: string;
   mobile: string;
   productDescription: string;
   hsnCode: string;
@@ -82,6 +84,7 @@ const en: InvoiceLabels = {
   detailsOfReceiver: "Details of Receiver (Billed to) :",
   name: "Name :",
   address: "Address :",
+  city: "City :",
   mobile: "Mobile :",
   productDescription: "Item Description",
   hsnCode: "HSN Code",
@@ -135,6 +138,7 @@ const gu: InvoiceLabels = {
   detailsOfReceiver: "પ્રાપ્તકર્તાની વિગત (બિલ કરેલ) :",
   name: "નામ :",
   address: "સરનામું :",
+  city: "શહેર :",
   mobile: "મોબાઈલ :",
   productDescription: "વસ્તુ વર્ણન",
   hsnCode: "HSN કોડ",
@@ -188,6 +192,7 @@ const hi: InvoiceLabels = {
   detailsOfReceiver: "प्राप्तकर्ता का विवरण (बिल किया गया) :",
   name: "नाम :",
   address: "पता :",
+  city: "शहर :",
   mobile: "मोबाइल :",
   productDescription: "वस्तु विवरण",
   hsnCode: "HSN कोड",

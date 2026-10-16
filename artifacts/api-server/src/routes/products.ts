@@ -27,6 +27,7 @@ import {
   parseNonNegativeIntegerQuantity,
 } from "../lib/productQuantityEdit";
 import { quantityEditBlockedReason } from "../lib/inventoryEligibility";
+import { normalizeHuid, validateHuidInput } from "../lib/huid";
 
 const router = Router();
 
@@ -307,7 +308,7 @@ router.patch("/products/:id", requireStaff, async (req, res) => {
     }
     const {
       name, category, weight, purity, quantity, notes,
-      metal_type, gross_weight, making_charge, making_charge_type, status, barcode,
+      metal_type, gross_weight, making_charge, making_charge_type, status, barcode, huid,
       item_type_key, expectedQuantity,
     } = req.body;
 
@@ -394,6 +395,14 @@ router.patch("/products/:id", requireStaff, async (req, res) => {
       }
       await ensureUniqueBarcode(code, id);
       updateData.barcode = code;
+    }
+    if (huid !== undefined) {
+      const huidErr = validateHuidInput(huid);
+      if (huidErr) {
+        res.status(400).json({ error: huidErr });
+        return;
+      }
+      updateData.huid = normalizeHuid(huid);
     }
 
     if (Object.keys(updateData).length === 0 && newQuantity === undefined) {

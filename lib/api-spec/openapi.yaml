@@ -1025,6 +1025,9 @@ components:
           type: integer
         notes:
           type: ["string", "null"]
+        huid:
+          type: ["string", "null"]
+          description: Optional Hallmark Unique ID (HUID)
         images:
           type: array
           items:
@@ -1053,6 +1056,9 @@ components:
           type: integer
         notes:
           type: string
+        huid:
+          type: string
+          description: Optional Hallmark Unique ID (HUID)
 
     ProductUpdate:
       type: object
@@ -1070,6 +1076,8 @@ components:
           type: integer
         notes:
           type: string
+        huid:
+          type: ["string", "null"]
 
     Customer:
       type: object
@@ -1082,6 +1090,8 @@ components:
         mobile:
           type: string
         address:
+          type: ["string", "null"]
+        city:
           type: ["string", "null"]
         notes:
           type: ["string", "null"]
@@ -1099,6 +1109,8 @@ components:
           type: string
         address:
           type: string
+        city:
+          type: string
         notes:
           type: string
 
@@ -1110,6 +1122,8 @@ components:
         mobile:
           type: string
         address:
+          type: string
+        city:
           type: string
         notes:
           type: string
@@ -1194,6 +1208,9 @@ components:
           type: ["string", "null"]
         description:
           type: ["string", "null"]
+        huid:
+          type: ["string", "null"]
+          description: Optional Hallmark Unique ID for this sale line
 
     SaleInput:
       type: object

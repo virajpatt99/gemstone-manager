@@ -92,3 +92,62 @@ export function validateCustomOrderSaleLink(
 export function canApproveRebill(order: { status: string; replacementSaleId?: number | null }): boolean {
   return order.status === "fulfilment_review" && order.replacementSaleId == null;
 }
+
+/** Statuses eligible for explicit retrospective link (bill already exists). */
+export function canRetrospectivelyLinkSale(order: {
+  status: string;
+  saleId?: number | null;
+  replacementSaleId?: number | null;
+}): boolean {
+  if (order.saleId != null || order.replacementSaleId != null) return false;
+  if (order.status === "cancelled" || order.status === "fulfilled") return false;
+  if (order.status === "fulfilment_review" || order.status === "ready_for_rebill") return false;
+  return order.status === "requested" || order.status === "in_progress" || order.status === "ready";
+}
+
+/**
+ * Validate an explicit retrospective order↔sale link.
+ * Requires exact saleId — never fuzzy-match on description/amount.
+ */
+export function validateRetrospectiveSaleLink(
+  order: {
+    id: number;
+    customerId: number;
+    status: string;
+    saleId?: number | null;
+    replacementSaleId?: number | null;
+  },
+  sale: {
+    id: number;
+    customerId: number;
+    status?: string | null;
+    voidedAt?: Date | string | null;
+  },
+  alreadyLinkedOrderId?: number | null,
+): string | null {
+  if (!canRetrospectivelyLinkSale(order)) {
+    return "Custom order cannot be linked to an existing sale in its current status";
+  }
+  if (order.customerId !== sale.customerId) {
+    return "Sale customer must match the custom order customer";
+  }
+  if (sale.status === "voided" || sale.voidedAt != null) {
+    return "Cannot link a voided sale";
+  }
+  if (alreadyLinkedOrderId != null && alreadyLinkedOrderId !== order.id) {
+    return "Sale is already linked to another custom order";
+  }
+  return null;
+}
+
+/**
+ * Pure helper for UI/tests: classify candidate sales for a customer.
+ * Never auto-picks when more than one candidate exists.
+ */
+export function classifySaleLinkCandidates(
+  candidates: Array<{ id: number }>,
+): { kind: "none" } | { kind: "unique"; saleId: number } | { kind: "ambiguous"; saleIds: number[] } {
+  if (candidates.length === 0) return { kind: "none" };
+  if (candidates.length === 1) return { kind: "unique", saleId: candidates[0].id };
+  return { kind: "ambiguous", saleIds: candidates.map((c) => c.id) };
+}

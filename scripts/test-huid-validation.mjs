@@ -1,0 +1,49 @@
+/**
+ * HUID normalize/validate + invoice/CSV wiring (no DB).
+ * Run: node --experimental-strip-types scripts/test-huid-validation.mjs
+ * Or via tsx for jewelry-shop imports.
+ */
+import { normalizeHuid, validateHuidInput } from "../artifacts/api-server/src/lib/huid.ts";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+let failed = 0;
+function check(name, ok, detail = "") {
+  console.log(`${name}: ${ok ? "PASS" : "FAIL"}${detail ? ` ${detail}` : ""}`);
+  if (!ok) failed++;
+}
+
+check("normalize_empty", normalizeHuid("") === null);
+check("normalize_whitespace", normalizeHuid("  ") === null);
+check("normalize_upper", normalizeHuid("ab12cd") === "AB12CD");
+check("validate_ok", validateHuidInput("AB12CD") === null);
+check("validate_optional", validateHuidInput(null) === null);
+check("validate_bad_chars", validateHuidInput("AB 12") != null);
+check("validate_too_long", validateHuidInput("A".repeat(40)) != null);
+
+const salesRoute = readFileSync(path.join(root, "artifacts/api-server/src/routes/sales.ts"), "utf8");
+check("sale_persists_huid", salesRoute.includes("huid: lineHuid"));
+check("sale_updates_product_huid", salesRoute.includes("productPatch.huid = lineHuid"));
+check("sale_validates_huid", salesRoute.includes("validateHuidInput"));
+
+const newSale = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/sales/new.tsx"), "utf8");
+check("bill_ui_huid_field", newSale.includes("huidField") && newSale.includes("huid:"));
+check("bill_ui_city_persisted", newSale.includes("city: newCustCity.trim()"));
+check("bill_ui_not_address_for_city", !newSale.includes("address: newCustCity.trim()"));
+
+const gst = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/gst-invoice.ts"), "utf8");
+check("invoice_city_only", gst.includes("cityOnly") && gst.includes("never fall back to address"));
+check("invoice_huid_in_description", gst.includes("HUID ${huid}") || gst.includes("HUID "));
+
+const csv = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/wePrintLabelsCsvExport.ts"), "utf8");
+check("csv_huid_column", csv.includes('"HUID"') && csv.includes("wePrintHuid"));
+check("csv_weight_formatter", csv.includes("formatWePrintCsvWeight"));
+
+if (failed) {
+  console.error(`\n${failed} check(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll HUID validation checks passed");

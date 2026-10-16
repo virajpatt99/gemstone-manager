@@ -52,6 +52,8 @@ export const saleItemsTable = pgTable("sale_items", {
   gstAmount: text("gst_amount"),
   lineTotal: text("line_total"),
   description: text("description"),
+  /** Optional Hallmark Unique ID captured on this bill line (snapshot). */
+  huid: text("huid"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

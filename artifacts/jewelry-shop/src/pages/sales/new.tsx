@@ -22,6 +22,7 @@ import { STICKY_ABOVE_BOTTOM_NAV_CLASS } from "@/lib/layoutConstants";
 import { productNeedsStockBeforeSale } from "@/lib/saleStockIntake";
 import { SaleAddProductSheet } from "@/components/SaleAddProductSheet";
 import { parseFulfilmentOrderId, resolveSaleCustomOrderId } from "@/lib/customOrderFulfilment";
+import { normalizeHuid, validateHuidInput } from "@/lib/huid";
 import {
   filterSaleNameSearchProducts,
   findExactSaleProduct,
@@ -53,6 +54,8 @@ type LineItem = {
   makingChargeValue: string;
   /** Bill-only name override; does not change master product. */
   displayNameOverride: string;
+  /** Optional Hallmark Unique ID for this line (also saved on product when set). */
+  huid: string;
   /** Set when line came from Custom Orders workflow on this bill. */
   customOrderId?: number;
 };
@@ -310,6 +313,7 @@ export default function NewSalePage() {
       makingChargeType: product.making_charge_type === "percentage" ? "percentage" : "fixed",
       makingChargeValue: product.making_charge ? String(product.making_charge) : "",
       displayNameOverride: "",
+      huid: String(product.huid ?? "").trim(),
       ...(customOrderId != null ? { customOrderId } : {}),
     }]);
     setNameSearchQuery("");
@@ -491,6 +495,7 @@ export default function NewSalePage() {
       gstAmount: c.gst,
       lineTotal: c.lineTotal,
       description: it.displayNameOverride.trim() || undefined,
+      ...(normalizeHuid(it.huid) ? { huid: normalizeHuid(it.huid)! } : {}),
     };
   });
 
@@ -521,6 +526,7 @@ export default function NewSalePage() {
         lineTotal: it.lineTotal,
         barcode: it.barcode,
         productId: it.productId,
+        huid: it.huid ?? null,
       })),
       metalRate: rate,
       subtotal,
@@ -544,6 +550,8 @@ export default function NewSalePage() {
     lineItems.forEach((it, i) => {
       const c = computedItems[i];
       if (!c.valid) errors.push(`${t("validNetWeightRequired")} (${it.product.name})`);
+      const huidErr = validateHuidInput(it.huid);
+      if (huidErr) errors.push(`${t("huidField")}: ${huidErr}`);
     });
     if (total <= 0) errors.push(t("totalLabel"));
     const advance = resolveAdvancePaid();
@@ -882,6 +890,20 @@ export default function NewSalePage() {
                     className="w-full h-10 bg-background border border-border rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm"
                   />
                   <p className="text-[10px] text-muted-foreground mt-1">{t("itemNameOverrideHint")}</p>
+                </div>
+
+                <div className="mb-3">
+                  <label className="block text-[10px] text-muted-foreground mb-1 font-medium">{t("huidField")}</label>
+                  <input
+                    type="text"
+                    value={it.huid}
+                    onChange={(e) => updateItem(it.key, { huid: e.target.value.toUpperCase() })}
+                    placeholder={t("huidFieldPlaceholder")}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="w-full h-10 bg-background border border-border rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm tracking-wide"
+                  />
+                  <p className="text-[10px] text-muted-foreground mt-1">{t("huidFieldHint")}</p>
                 </div>
 
                 <div className="mb-3">
@@ -1240,7 +1262,7 @@ export default function NewSalePage() {
                         className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm text-foreground focus:outline-none focus:border-primary" />
                       <input
                         value={newCustCity} onChange={(e) => setNewCustCity(e.target.value)}
-                        placeholder={`${t("cityAddress")} ${t("billPhotoOptional")}`}
+                        placeholder={`${t("cityField")} ${t("billPhotoOptional")}`}
                         className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm text-foreground focus:outline-none focus:border-primary" />
                       <button
                         disabled={!newCustName.trim() || !newCustMobile.trim() || newCustSaving}
@@ -1253,7 +1275,7 @@ export default function NewSalePage() {
                               body: JSON.stringify({
                                 name: newCustName.trim(),
                                 mobile: newCustMobile.trim(),
-                                address: newCustCity.trim() || undefined,
+                                city: newCustCity.trim() || undefined,
                               }),
                             });
                             if (res.status === 409) {
