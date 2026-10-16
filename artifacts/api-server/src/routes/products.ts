@@ -6,6 +6,7 @@ import {
   getJewelleryItemType,
   searchItemTypeKeys,
   validateMetalPurity,
+  isInventoryCatalogProduct,
   type ProductMetal,
 } from "@workspace/jewellery-items";
 import { createPostgresBusinessRefCounterAdapter } from "../lib/businessRefCounter";
@@ -66,8 +67,11 @@ router.get("/products", requireStaff, async (req, res) => {
     }
     if (conditions.length) query = query.where(and(...conditions));
     const products = await query.orderBy(productsTable.createdAt);
+    const catalogOnly = req.query.catalog !== "all";
     const withImages = await Promise.all(
-      products.map(async (p) => {
+      products
+        .filter((p) => !catalogOnly || isInventoryCatalogProduct(p))
+        .map(async (p) => {
         const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, p.id));
         return withExtras({ ...p, images });
       }),
@@ -85,7 +89,10 @@ router.post("/products", requireStaff, async (req, res) => {
       name, category, weight, purity, quantity, notes,
       metal_type, gross_weight, making_charge, making_charge_type, barcode,
       item_type_key,
+      origin_type,
     } = req.body;
+
+    const originType = origin_type === "bill_only" || origin_type === "custom_order" ? origin_type : null;
 
     const itemTypeKey = item_type_key?.trim() || null;
     if (itemTypeKey && !getJewelleryItemType(itemTypeKey)) {
@@ -103,11 +110,19 @@ router.post("/products", requireStaff, async (req, res) => {
       res.status(400).json({ error: "Net weight must be greater than zero" });
       return;
     }
-    if (quantity !== undefined && quantity !== null && quantity !== "" && parseQuantity(quantity, 0) > 0) {
+    const requestedQty = quantity !== undefined && quantity !== null && quantity !== ""
+      ? parseQuantity(quantity, 0)
+      : 0;
+    if (originType === "bill_only") {
+      if (requestedQty !== 1) {
+        res.status(400).json({ error: "Bill-only lines must have quantity 1." });
+        return;
+      }
+    } else if (requestedQty > 0) {
       res.status(400).json({ error: "Use Opening Stock to add inventory." });
       return;
     }
-    const qty = 0;
+    const qty = originType === "bill_only" ? 1 : 0;
     const grossWeight = gross_weight != null ? parseWeight(gross_weight) : null;
     if (gross_weight != null && gross_weight !== "" && grossWeight == null) {
       res.status(400).json({ error: "Gross weight must be a non-negative number" });
@@ -142,7 +157,8 @@ router.post("/products", requireStaff, async (req, res) => {
         grossWeight: grossWeight != null ? String(grossWeight) : null,
         makingCharge: making_charge != null ? String(making_charge) : "0",
         makingChargeType: making_charge_type === "percentage" ? "percentage" : "fixed",
-        status: statusFromQuantity(qty),
+        originType,
+        status: originType === "bill_only" ? "bill_only" : statusFromQuantity(qty),
       }).returning();
 
       let assignedBarcode = normalizeBarcode(barcode ?? "");
@@ -189,6 +205,10 @@ router.get("/products/barcode/:code", requireStaff, async (req, res) => {
       [product] = await db.select().from(productsTable).where(eq(productsTable.displayCode, code)).limit(1);
     }
     if (!product) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+    if (!isInventoryCatalogProduct(product)) {
       res.status(404).json({ error: "Product not found" });
       return;
     }

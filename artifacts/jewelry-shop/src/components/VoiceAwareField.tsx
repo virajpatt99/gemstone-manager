@@ -156,8 +156,8 @@ const VoiceAwareInputWithMic = React.forwardRef<
   const voice = useFieldVoice(innerRef, onChange);
 
   return (
-    <div className="w-full voice-aware-field">
-      <div className="relative w-full">
+    <div className="w-full min-w-0 voice-aware-field">
+      <div className="relative w-full min-w-0">
         <input type={type} className={cn(className, "pr-10")} ref={innerRef} onChange={onChange} {...props} />
         <InFieldMic
           listening={voice.listening}
@@ -194,8 +194,8 @@ const VoiceAwareTextareaWithMic = React.forwardRef<
   const voice = useFieldVoice(innerRef, onChange);
 
   return (
-    <div className="w-full voice-aware-field">
-      <div className="relative w-full">
+    <div className="w-full min-w-0 voice-aware-field">
+      <div className="relative w-full min-w-0">
         <textarea className={cn(className, "pr-10")} ref={innerRef} onChange={onChange} {...props} />
         <button
           type="button"

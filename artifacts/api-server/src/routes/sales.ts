@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, salesTable, saleItemsTable, paymentsTable, customersTable, productsTable, historicalBillsTable } from "@workspace/db";
+import { db, salesTable, saleItemsTable, paymentsTable, customersTable, productsTable, historicalBillsTable, customOrdersTable } from "@workspace/db";
 import { eq, desc, sql, and, inArray } from "drizzle-orm";
 import { requireAuth, requireStaff, requireManagement } from "../middlewares/auth";
 import { logger } from "../lib/logger";
@@ -21,6 +21,8 @@ import {
   derivePaymentState,
   type ComputedSaleLine,
 } from "../lib/saleCalculation";
+import { isRebillFulfilment, validateCustomOrderSaleLink } from "../lib/customOrderRules";
+import { productTracksInventoryStock } from "../lib/inventoryStock";
 
 const router = Router();
 
@@ -140,7 +142,7 @@ router.post("/sales", requireStaff, async (req, res) => {
   try {
     const { customerId, productId, saleDate, totalAmount, advancePaid, notes,
       paymentMethod, metalRate, makingChargeType, makingChargeValue, gstAmount,
-      soldBy, billPhotoUrl, items, idempotencyKey } = req.body;
+      soldBy, billPhotoUrl, items, idempotencyKey, customOrderId } = req.body;
 
     const idemKey = String(idempotencyKey ?? "").trim();
     if (!idemKey) {
@@ -264,6 +266,15 @@ router.post("/sales", requireStaff, async (req, res) => {
     const aggMetalValue = roundMoney(computedLines.reduce((a, c) => a + c.metalValue, 0));
     const aggMaking = roundMoney(computedLines.reduce((a, c) => a + c.makingChargeAmount, 0));
 
+    const parsedCustomOrderId =
+      customOrderId != null && customOrderId !== ""
+        ? parseInt(String(customOrderId), 10)
+        : null;
+    if (parsedCustomOrderId != null && (!Number.isFinite(parsedCustomOrderId) || parsedCustomOrderId <= 0)) {
+      res.status(400).json({ error: "Invalid custom order ID" });
+      return;
+    }
+
     const sale = await db.transaction(async (tx) => {
       const dup = await tx.execute(sql`
         SELECT id FROM sales WHERE idempotency_key = ${idemKey} LIMIT 1
@@ -312,10 +323,11 @@ router.post("/sales", requireStaff, async (req, res) => {
 
       for (const [pid, needed] of pcsNeeded) {
         const locked = await tx.execute(
-          sql`SELECT id, name, quantity FROM products WHERE id = ${pid} FOR UPDATE`,
+          sql`SELECT id, name, quantity, origin_type FROM products WHERE id = ${pid} FOR UPDATE`,
         );
-        const row = locked.rows[0] as { id: number; name: string; quantity: number } | undefined;
+        const row = locked.rows[0] as { id: number; name: string; quantity: number; origin_type?: string | null } | undefined;
         if (!row) throw new DomainError("PRODUCT_NOT_FOUND", `Product ${pid} not found`);
+        if (row.origin_type === "bill_only") continue;
         if (row.quantity < needed) {
           throw new DomainError(
             "INSUFFICIENT_STOCK",
@@ -326,7 +338,7 @@ router.post("/sales", requireStaff, async (req, res) => {
 
       for (const [idx, it] of lineItems.entries()) {
         const locked = await tx.execute(
-          sql`SELECT id, name, quantity, weight, gross_weight, purity, metal_type FROM products WHERE id = ${it.productId} FOR UPDATE`,
+          sql`SELECT id, name, quantity, weight, gross_weight, purity, metal_type, origin_type FROM products WHERE id = ${it.productId} FOR UPDATE`,
         );
         const prodRow = locked.rows[0] as Record<string, unknown> | undefined;
         if (!prodRow) {
@@ -363,18 +375,21 @@ router.post("/sales", requireStaff, async (req, res) => {
           description: it.description ?? prod.name ?? null,
         });
 
+        const originType = prodRow.origin_type as string | null | undefined;
         const newQty = Math.max(0, prod.quantity - computed.pcs);
         await tx.update(productsTable).set({
           quantity: newQty,
-          status: newQty > 0 ? "in_stock" : "sold",
+          status: originType === "bill_only" ? "bill_only" : newQty > 0 ? "in_stock" : "sold",
         }).where(eq(productsTable.id, it.productId));
         const pid = it.productId as number;
-        const ledgerEntry = stockLedgerByProduct.get(pid);
-        if (!ledgerEntry) {
-          stockLedgerByProduct.set(pid, { before: prod.quantity, after: newQty, delta: -computed.pcs });
-        } else {
-          ledgerEntry.after = newQty;
-          ledgerEntry.delta -= computed.pcs;
+        if (originType !== "bill_only") {
+          const ledgerEntry = stockLedgerByProduct.get(pid);
+          if (!ledgerEntry) {
+            stockLedgerByProduct.set(pid, { before: prod.quantity, after: newQty, delta: -computed.pcs });
+          } else {
+            ledgerEntry.after = newQty;
+            ledgerEntry.delta -= computed.pcs;
+          }
         }
         itemDescParts.push(`${prod.name} · ${prod.purity ?? ""} · ${prod.weight}g`);
       }
@@ -438,6 +453,67 @@ router.post("/sales", requireStaff, async (req, res) => {
         created.id,
         { billNumber: billNum, totalAmount: String(serverTotal), itemCount: lineItems.length },
       );
+
+      if (parsedCustomOrderId != null) {
+        const orderLocked = await tx.execute(
+          sql`SELECT id, customer_id, status, sale_id, replacement_sale_id FROM custom_orders WHERE id = ${parsedCustomOrderId} FOR UPDATE`,
+        );
+        const orderRow = orderLocked.rows[0] as {
+          id: number;
+          customer_id: number;
+          status: string;
+          sale_id: number | null;
+          replacement_sale_id: number | null;
+        } | undefined;
+        if (!orderRow) {
+          throw new DomainError("CUSTOM_ORDER_NOT_FOUND", "Custom order not found");
+        }
+        const orderSnapshot = {
+          id: orderRow.id,
+          customerId: orderRow.customer_id,
+          status: orderRow.status,
+          saleId: orderRow.sale_id,
+          replacementSaleId: orderRow.replacement_sale_id,
+        };
+        const linkErr = validateCustomOrderSaleLink(orderSnapshot, customerId);
+        if (linkErr) {
+          throw new DomainError("CUSTOM_ORDER_INVALID", linkErr);
+        }
+        const fulfilDate = saleDate || new Date().toISOString().split("T")[0];
+        if (isRebillFulfilment(orderSnapshot)) {
+          const rebill = await tx.execute(sql`
+            UPDATE custom_orders
+            SET replacement_sale_id = ${created.id},
+                status = 'fulfilled',
+                fulfilled_date = ${fulfilDate}::date,
+                updated_at = now()
+            WHERE id = ${parsedCustomOrderId}
+              AND status = 'ready_for_rebill'
+              AND sale_id IS NOT NULL
+              AND replacement_sale_id IS NULL
+            RETURNING id
+          `);
+          if (rebill.rows.length === 0) {
+            throw new DomainError("CUSTOM_ORDER_INVALID", "Custom order is no longer eligible for rebill");
+          }
+        } else {
+          const linked = await tx.execute(sql`
+            UPDATE custom_orders
+            SET sale_id = ${created.id},
+                status = 'fulfilled',
+                fulfilled_date = ${fulfilDate}::date,
+                updated_at = now()
+            WHERE id = ${parsedCustomOrderId}
+              AND sale_id IS NULL
+              AND replacement_sale_id IS NULL
+              AND status IN ('ready', 'in_progress')
+            RETURNING id
+          `);
+          if (linked.rows.length === 0) {
+            throw new DomainError("CUSTOM_ORDER_INVALID", "Custom order is no longer eligible for fulfilment");
+          }
+        }
+      }
 
       return created;
     });
@@ -654,34 +730,46 @@ router.post("/sales/:id/void", requireManagement, async (req, res) => {
 
       for (const [productId, restoreQty] of restoreMap) {
         const prodLocked = await tx.execute(
-          sql`SELECT id, name, quantity FROM products WHERE id = ${productId} FOR UPDATE`,
+          sql`SELECT id, name, quantity, origin_type FROM products WHERE id = ${productId} FOR UPDATE`,
         );
-        const prod = prodLocked.rows[0] as { id: number; name: string; quantity: number } | undefined;
+        const prod = prodLocked.rows[0] as {
+          id: number;
+          name: string;
+          quantity: number;
+          origin_type?: string | null;
+        } | undefined;
         if (!prod) {
           throw new DomainError("PRODUCT_NOT_FOUND", `Product ${productId} not found`);
         }
-        const newQty = prod.quantity + restoreQty;
+        const tracksStock = productTracksInventoryStock(prod);
+        const newQty = tracksStock ? prod.quantity + restoreQty : prod.quantity;
         await tx.update(productsTable).set({
           quantity: newQty,
-          status: statusFromQuantity(newQty),
+          status: tracksStock
+            ? statusFromQuantity(newQty)
+            : prod.origin_type === "bill_only"
+              ? "bill_only"
+              : statusFromQuantity(prod.quantity),
         }).where(eq(productsTable.id, productId));
-        await insertStockMovement(tx, {
-          movementType: "sale_void",
-          entityType: "sale",
-          entityId: saleId,
-          productId,
-          quantityDelta: restoreQty,
-          quantityBefore: prod.quantity,
-          quantityAfter: newQty,
-          reference: `SALE-${String(saleId).padStart(6, "0")}`,
-          userId: sessionUser.id,
-          userName: sessionUser.name ?? null,
-          reason,
-        });
+        if (tracksStock) {
+          await insertStockMovement(tx, {
+            movementType: "sale_void",
+            entityType: "sale",
+            entityId: saleId,
+            productId,
+            quantityDelta: restoreQty,
+            quantityBefore: prod.quantity,
+            quantityAfter: newQty,
+            reference: `SALE-${String(saleId).padStart(6, "0")}`,
+            userId: sessionUser.id,
+            userName: sessionUser.name ?? null,
+            reason,
+          });
+        }
         restoredProducts.push({
           productId,
           productName: prod.name,
-          restoredQty: restoreQty,
+          restoredQty: tracksStock ? restoreQty : 0,
           newQty,
         });
       }
@@ -710,6 +798,13 @@ router.post("/sales/:id/void", requireManagement, async (req, res) => {
           remainingAmount: saleRow.remaining_amount,
         },
       );
+
+      await tx.execute(sql`
+        UPDATE custom_orders
+        SET status = 'fulfilment_review', updated_at = now()
+        WHERE (sale_id = ${saleId} OR replacement_sale_id = ${saleId})
+          AND status IN ('fulfilled', 'ready_for_rebill')
+      `);
     });
 
     const [updated] = await db.select().from(salesTable).where(eq(salesTable.id, saleId));

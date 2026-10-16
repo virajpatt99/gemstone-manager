@@ -10,6 +10,7 @@ import {
   BarChart2,
   Truck,
   Repeat,
+  ClipboardList,
 } from "lucide-react";
 import type { UserRole } from "@/contexts/AuthContext";
 import type { Translations } from "@/lib/i18n";
@@ -26,6 +27,7 @@ export type NavLabelKey = Extract<
   | "reports"
   | "workers"
   | "profile"
+  | "customOrders"
 >;
 
 export interface NavItemConfig {
@@ -89,6 +91,16 @@ export const NAV_ITEMS: NavItemConfig[] = [
     roles: ["owner", "manager", "worker"],
     staffMobileSecondary: true,
     sidebar: true,
+  },
+  {
+    id: "custom-orders",
+    href: "/custom-orders",
+    labelKey: "customOrders",
+    icon: ClipboardList,
+    roles: ["owner", "manager", "worker"],
+    staffMobileSecondary: true,
+    sidebar: true,
+    activePrefixes: ["/custom-orders"],
   },
   {
     id: "exchanges",

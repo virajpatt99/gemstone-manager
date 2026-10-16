@@ -30,6 +30,7 @@ import {
 import { roundWeight3 } from "../lib/weightMath";
 import { insertAuditLog } from "../lib/auditLog";
 import { insertStockMovement } from "../lib/stockLedger";
+import { productTracksInventoryStock } from "../lib/inventoryStock";
 import {
   sumReplacementLineTotal,
   sumReturnedExchangeValue,
@@ -716,10 +717,18 @@ router.post("/exchanges/:id/confirm", requireManagement, async (req, res) => {
       for (const it of replacement) {
         if (!it.productId) continue;
         const locked = await tx.execute(
-          sql`SELECT id, name, quantity FROM products WHERE id = ${it.productId} FOR UPDATE`,
+          sql`SELECT id, name, quantity, origin_type FROM products WHERE id = ${it.productId} FOR UPDATE`,
         );
-        const prod = locked.rows[0] as { id: number; name: string; quantity: number } | undefined;
+        const prod = locked.rows[0] as {
+          id: number;
+          name: string;
+          quantity: number;
+          origin_type?: string | null;
+        } | undefined;
         if (!prod) throw new DomainError("PRODUCT_NOT_FOUND", `Replacement product ${it.productId} not found`);
+        if (!productTracksInventoryStock(prod)) {
+          throw new DomainError("INSUFFICIENT_STOCK", `${prod.name} is not inventory stock`);
+        }
         const needed = Math.max(1, it.quantity);
         if (prod.quantity < needed) {
           throw new DomainError(
@@ -731,55 +740,77 @@ router.post("/exchanges/:id/confirm", requireManagement, async (req, res) => {
 
       for (const it of returned) {
         const locked = await tx.execute(
-          sql`SELECT id, quantity FROM products WHERE id = ${it.productId} FOR UPDATE`,
+          sql`SELECT id, quantity, origin_type FROM products WHERE id = ${it.productId} FOR UPDATE`,
         );
-        const prod = locked.rows[0] as { id: number; quantity: number } | undefined;
+        const prod = locked.rows[0] as { id: number; quantity: number; origin_type?: string | null } | undefined;
         if (!prod) throw new DomainError("PRODUCT_NOT_FOUND", `Returned product ${it.productId} not found`);
         const qty = Math.max(1, it.quantity);
+        const tracksStock = productTracksInventoryStock(prod);
         const beforeQty = prod.quantity;
-        const newQty = beforeQty + qty;
+        const newQty = tracksStock ? beforeQty + qty : beforeQty;
         await tx.update(productsTable).set({
           quantity: newQty,
-          status: newQty > 0 ? "in_stock" : "sold",
+          status: tracksStock
+            ? newQty > 0
+              ? "in_stock"
+              : "sold"
+            : prod.origin_type === "bill_only"
+              ? "bill_only"
+              : beforeQty > 0
+                ? "in_stock"
+                : "sold",
         }).where(eq(productsTable.id, it.productId));
-        await insertStockMovement(tx, {
-          movementType: "exchange_return",
-          entityType: "exchange",
-          entityId: id,
-          productId: it.productId,
-          quantityDelta: qty,
-          quantityBefore: beforeQty,
-          quantityAfter: newQty,
-          userId: sessionUser.id,
-          userName: sessionUser.name ?? null,
-        });
+        if (tracksStock) {
+          await insertStockMovement(tx, {
+            movementType: "exchange_return",
+            entityType: "exchange",
+            entityId: id,
+            productId: it.productId,
+            quantityDelta: qty,
+            quantityBefore: beforeQty,
+            quantityAfter: newQty,
+            userId: sessionUser.id,
+            userName: sessionUser.name ?? null,
+          });
+        }
       }
 
       for (const it of replacement) {
         if (!it.productId) continue;
         const locked = await tx.execute(
-          sql`SELECT id, quantity FROM products WHERE id = ${it.productId} FOR UPDATE`,
+          sql`SELECT id, quantity, origin_type FROM products WHERE id = ${it.productId} FOR UPDATE`,
         );
-        const prod = locked.rows[0] as { id: number; quantity: number } | undefined;
+        const prod = locked.rows[0] as { id: number; quantity: number; origin_type?: string | null } | undefined;
         if (!prod) continue;
+        const tracksStock = productTracksInventoryStock(prod);
         const needed = Math.max(1, it.quantity);
         const beforeQty = prod.quantity;
-        const newQty = Math.max(0, beforeQty - needed);
+        const newQty = tracksStock ? Math.max(0, beforeQty - needed) : beforeQty;
         await tx.update(productsTable).set({
           quantity: newQty,
-          status: newQty > 0 ? "in_stock" : "sold",
+          status: tracksStock
+            ? newQty > 0
+              ? "in_stock"
+              : "sold"
+            : prod.origin_type === "bill_only"
+              ? "bill_only"
+              : beforeQty > 0
+                ? "in_stock"
+                : "sold",
         }).where(eq(productsTable.id, it.productId));
-        await insertStockMovement(tx, {
-          movementType: "exchange_replacement",
-          entityType: "exchange",
-          entityId: id,
-          productId: it.productId,
-          quantityDelta: -needed,
-          quantityBefore: beforeQty,
-          quantityAfter: newQty,
-          userId: sessionUser.id,
-          userName: sessionUser.name ?? null,
-        });
+        if (tracksStock) {
+          await insertStockMovement(tx, {
+            movementType: "exchange_replacement",
+            entityType: "exchange",
+            entityId: id,
+            productId: it.productId,
+            quantityDelta: -needed,
+            quantityBefore: beforeQty,
+            quantityAfter: newQty,
+            userId: sessionUser.id,
+            userName: sessionUser.name ?? null,
+          });
+        }
       }
 
       const exchangeNumber = await allocateExchangeNumber(tx);

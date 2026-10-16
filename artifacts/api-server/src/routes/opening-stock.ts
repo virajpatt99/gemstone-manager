@@ -65,7 +65,7 @@ router.get("/opening-stock", requireManagement, async (req, res) => {
         WHERE p.quantity > 0
           AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.product_id = p.id)
           AND p.source_material_lot_id IS NULL
-          AND (p.origin_type IS NULL OR p.origin_type NOT IN ('material_lot', 'material_refinement'))
+          AND (p.origin_type IS NULL OR p.origin_type NOT IN ('material_lot', 'material_refinement', 'bill_only', 'custom_order'))
         ORDER BY p.id ASC
         LIMIT 500
       `);

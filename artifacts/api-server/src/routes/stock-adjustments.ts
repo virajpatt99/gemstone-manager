@@ -7,6 +7,7 @@ import { insertAuditLog } from "../lib/auditLog";
 import { insertStockMovement } from "../lib/stockLedger";
 import { statusFromQuantity } from "../lib/productHelpers";
 import { nextStockAdjustmentReference } from "../lib/inventoryReferences";
+import { productTracksInventoryStock } from "../lib/inventoryStock";
 
 const router = Router();
 
@@ -99,7 +100,7 @@ router.post("/stock-adjustments", requireManagement, async (req, res) => {
       }
 
       const locked = await tx.execute(
-        sql`SELECT id, quantity, barcode, name, weight FROM products WHERE id = ${pid} FOR UPDATE`,
+        sql`SELECT id, quantity, barcode, name, weight, origin_type FROM products WHERE id = ${pid} FOR UPDATE`,
       );
       const product = locked.rows[0] as {
         id: number;
@@ -107,9 +108,13 @@ router.post("/stock-adjustments", requireManagement, async (req, res) => {
         barcode: string | null;
         name: string;
         weight: string;
+        origin_type?: string | null;
       } | undefined;
 
       if (!product) throw new Error("NOT_FOUND");
+      if (!productTracksInventoryStock(product)) {
+        throw new Error("NON_INVENTORY_PRODUCT");
+      }
 
       const systemQty = product.quantity;
       if (expectedQuantity != null && Number(expectedQuantity) !== systemQty) {
@@ -172,6 +177,7 @@ router.post("/stock-adjustments", requireManagement, async (req, res) => {
         NOT_FOUND: [404, "Product not found"],
         NO_CHANGE: [400, "Physical count matches system quantity — no adjustment needed"],
         STALE_QUANTITY: [409, "Product quantity changed since preview. Refresh and try again."],
+        NON_INVENTORY_PRODUCT: [400, "This product is not tracked as shop inventory"],
       };
       const hit = map[err.message];
       if (hit) {

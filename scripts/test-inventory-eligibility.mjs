@@ -19,6 +19,7 @@ check("source_lot_id", hasMaterialOriginTraceability({ source_material_lot_id: 4
 
 check("ordinary_edit_allowed", quantityEditBlockedReason({ origin_type: null }) === null);
 check("material_edit_blocked", quantityEditBlockedReason({ origin_type: "material_lot" }) !== null);
+check("bill_only_edit_blocked", quantityEditBlockedReason({ origin_type: "bill_only" }) !== null);
 
 if (failed) {
   console.error(`FAILED: ${failed}`);

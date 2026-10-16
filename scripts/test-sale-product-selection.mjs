@@ -1,12 +1,24 @@
 /**
  * Sale product picker filtering (no DB).
+ * Uses a Node resolve hook so @workspace/jewellery-items does not load the full package barrel under plain node.
+ * Run: node scripts/test-sale-product-selection.mjs
  */
-import {
+import { register } from "node:module";
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const hooks = pathToFileURL(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), "lib", "jewellery-items-test-hooks.mjs"),
+).href;
+register(hooks);
+
+const {
   filterSalePickerProducts,
   filterSaleNameSearchProducts,
   findExactSaleProduct,
   isProductSelectableForSale,
-} from "../artifacts/jewelry-shop/src/lib/saleProductSelection.ts";
+} = await import("../artifacts/jewelry-shop/src/lib/saleProductSelection.ts");
 
 const products = [
   { id: 1432, name: "Finger Ring", barcode: "MLJ00001432", purity: "22K", weight: "10.500", quantity: 4, status: "in_stock" },

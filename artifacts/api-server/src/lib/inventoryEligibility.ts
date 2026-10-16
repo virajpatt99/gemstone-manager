@@ -1,4 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
+import { isInventoryCatalogProduct } from "@workspace/jewellery-items/inventoryCatalog";
 
 export function hasMaterialOriginTraceability(product: {
   sourceMaterialLotId?: number | null;
@@ -47,6 +48,9 @@ export function quantityEditBlockedReason(product: {
 }): string | null {
   if (hasMaterialOriginTraceability(product)) {
     return "Products created from material cannot have quantity changed via product edit. Use stock adjustment instead.";
+  }
+  if (!isInventoryCatalogProduct(product)) {
+    return "Bill-only and custom-order lines are not inventory stock and cannot be quantity-edited here.";
   }
   return null;
 }

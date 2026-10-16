@@ -19,6 +19,9 @@ import ProductStockAdjustmentPage from "@/pages/products/stock-adjustment";
 import SalesPage from "@/pages/sales/index";
 import NewSalePage from "@/pages/sales/new";
 import SaleDetailPage from "@/pages/sales/detail";
+import CustomOrdersPage from "@/pages/custom-orders/index";
+import NewCustomOrderPage from "@/pages/custom-orders/new";
+import CustomOrderDetailPage from "@/pages/custom-orders/detail";
 import CustomersPage from "@/pages/customers/index";
 import NewCustomerPage from "@/pages/customers/new";
 import CustomerDetailPage from "@/pages/customers/detail";
@@ -124,6 +127,24 @@ function AppRoutes() {
             {(params) => (
               <ProtectedRoute roles={["owner", "manager", "worker"]}>
                 <SaleDetailPage id={Number(params.id)} />
+              </ProtectedRoute>
+            )}
+          </Route>
+
+          <Route path="/custom-orders">
+            <ProtectedRoute roles={["owner", "manager", "worker"]}>
+              <CustomOrdersPage />
+            </ProtectedRoute>
+          </Route>
+          <Route path="/custom-orders/new">
+            <ProtectedRoute roles={["owner", "manager", "worker"]}>
+              <NewCustomOrderPage />
+            </ProtectedRoute>
+          </Route>
+          <Route path="/custom-orders/:id">
+            {(params) => (
+              <ProtectedRoute roles={["owner", "manager", "worker"]}>
+                <CustomOrderDetailPage id={Number(params.id)} />
               </ProtectedRoute>
             )}
           </Route>

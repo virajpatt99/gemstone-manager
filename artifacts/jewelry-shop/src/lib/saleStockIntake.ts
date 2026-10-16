@@ -29,10 +29,18 @@ export function isMaterialOriginProduct(product: {
   return origin === "material_lot" || origin === "material_refinement";
 }
 
+import { isBillOnlyProduct } from "../../../../lib/jewellery-items/src/inventoryCatalog.ts";
+
 export function productNeedsStockBeforeSale(product: {
   quantity?: number | string | null;
   status?: string | null;
+  origin_type?: string | null;
+  originType?: string | null;
 }): boolean {
+  if (isBillOnlyProduct(product)) {
+    const qty = parseInt(String(product.quantity ?? 0), 10);
+    return qty <= 0;
+  }
   const qty = parseInt(String(product.quantity ?? 0), 10);
   return qty <= 0 || product.status === "sold";
 }

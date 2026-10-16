@@ -80,7 +80,8 @@ export async function queryProductStock(
         LIMIT 1
       ) AS first_movement_type
     FROM products p
-    WHERE ${metalFilter(filters, "p.metal_type")}
+    WHERE (p.origin_type IS NULL OR p.origin_type NOT IN ('bill_only', 'custom_order'))
+      AND ${metalFilter(filters, "p.metal_type")}
       AND ${purityFilter(filters, "p.purity")}
       AND ${inStock}
       AND ${statusFilter}

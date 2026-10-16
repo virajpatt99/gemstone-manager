@@ -393,7 +393,14 @@ export default function InventoryReportsPanel() {
             <option value="gold">{t("goldMetal")}</option>
             <option value="silver">{t("silverMetal")}</option>
           </select>
-          <VoiceAwareInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("search")} className="h-10 bg-background border border-border rounded-lg px-2 text-sm col-span-2" />
+          <div className="col-span-2 min-w-0 w-full">
+            <VoiceAwareInput
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("search")}
+              className="h-10 w-full min-w-0 bg-background border border-border rounded-lg px-2 text-sm"
+            />
+          </div>
           {showMovementFilter && (
             <input value={movementType} onChange={(e) => setMovementType(e.target.value)} placeholder={t("invMovementTypeFilter")} className="h-10 bg-background border border-border rounded-lg px-2 text-sm col-span-2" />
           )}

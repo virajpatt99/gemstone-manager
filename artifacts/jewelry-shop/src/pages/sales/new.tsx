@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Search, ScanBarcode, User, ChevronDown, X, Calculator, Printer, CheckCircle2, Plus, Camera, Users2 } from "lucide-react";
+import { ArrowLeft, Search, ScanBarcode, User, ChevronDown, X, Calculator, Printer, CheckCircle2, Plus, Camera, Users2, PackagePlus } from "lucide-react";
 import { BarcodeCameraScanner } from "@/components/BarcodeCameraScanner";
 import { useListCustomers, useListUsers, useListProducts, getListSalesQueryKey, getListCustomersQueryKey, getListProductsQueryKey, getListUsersQueryKey } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -21,6 +21,7 @@ import { getPaymentMethodLabel } from "@/lib/invoice-i18n";
 import { STICKY_ABOVE_BOTTOM_NAV_CLASS } from "@/lib/layoutConstants";
 import { productNeedsStockBeforeSale } from "@/lib/saleStockIntake";
 import { SaleAddProductSheet } from "@/components/SaleAddProductSheet";
+import { parseFulfilmentOrderId, resolveSaleCustomOrderId } from "@/lib/customOrderFulfilment";
 import {
   filterSaleNameSearchProducts,
   findExactSaleProduct,
@@ -52,6 +53,8 @@ type LineItem = {
   makingChargeValue: string;
   /** Bill-only name override; does not change master product. */
   displayNameOverride: string;
+  /** Set when line came from Custom Orders workflow on this bill. */
+  customOrderId?: number;
 };
 
 export default function NewSalePage() {
@@ -69,6 +72,10 @@ export default function NewSalePage() {
   const [barcodeScanInput, setBarcodeScanInput] = useState("");
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const itemKeyRef = useRef(0);
+  const customOrderIdRef = useRef<number | null>(null);
+  const [fulfilmentOrderId] = useState(() => parseFulfilmentOrderId(window.location.search));
+  const [customOrderBanner, setCustomOrderBanner] = useState<string | null>(null);
+  const [customOrderLockCustomer, setCustomOrderLockCustomer] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [showCameraScanner, setShowCameraScanner] = useState(false);
   const [scannerReady, setScannerReady] = useState(false);
@@ -122,6 +129,27 @@ export default function NewSalePage() {
   };
   const [saleDate, setSaleDate] = useState(new Date().toISOString().split("T")[0]);
   const [notes, setNotes] = useState("");
+  useEffect(() => {
+    const coId = fulfilmentOrderId;
+    if (coId == null) return;
+    customOrderIdRef.current = coId;
+    setCustomOrderBanner(t("customOrderFulfillingBanner"));
+    void fetch(`/api/custom-orders/${coId}`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((order) => {
+        if (!order?.customerId) return;
+        setCustomOrderLockCustomer(true);
+        setSelectedCustomer({
+          id: order.customerId,
+          name: order.customerName,
+          mobile: order.customerMobile,
+        });
+        if (order.description) {
+          setNotes((prev) => prev || `Custom order: ${order.description}`);
+        }
+      })
+      .catch(() => undefined);
+  }, [t, fulfilmentOrderId]);
   const [saving, setSaving] = useState(false);
   const saleIdempotencyRef = useRef<string | null>(null);
   const canUploadBillPhoto = authUser?.role === "owner" || authUser?.role === "manager";
@@ -129,7 +157,8 @@ export default function NewSalePage() {
   const [invoiceSnapshot, setInvoiceSnapshot] = useState<InvoiceSnapshot | null>(null);
   const [showInvoicePreview, setShowInvoicePreview] = useState(false);
   const [addProductSheetOpen, setAddProductSheetOpen] = useState(false);
-  const [addProductSheetMode, setAddProductSheetMode] = useState<"create" | "addStock">("create");
+  const [addProductSheetMode, setAddProductSheetMode] = useState<"create" | "addStock" | "customisedProduct">("customisedProduct");
+  const [customProductPhotoProductId, setCustomProductPhotoProductId] = useState<number | null>(null);
   const [addProductSheetProduct, setAddProductSheetProduct] = useState<any>(undefined);
 
   const canManageStock = authUser?.role === "owner" || authUser?.role === "manager";
@@ -156,15 +185,17 @@ export default function NewSalePage() {
     if (gross <= 0) gross = net;
     if (net > gross && gross > 0) gross = net;
 
-    if (net <= 0 || rate <= 0) {
+    const mcVal = Math.max(0, parseFloat(it.makingChargeValue) || 0);
+    if (net <= 0) {
       return { net, gross, stone: Math.max(0, gross - net), pcs, metalValue: 0, making: 0, taxable: 0, gst: 0, lineTotal: 0, valid: false };
     }
 
-    const rawMetalValue = rate * net * pcs;
-    const mcVal = Math.max(0, parseFloat(it.makingChargeValue) || 0);
+    const rawMetalValue = rate > 0 ? rate * net * pcs : 0;
     const rawMaking = it.makingChargeType === "fixed"
       ? mcVal * pcs
-      : (rawMetalValue * mcVal) / 100;
+      : rawMetalValue > 0
+        ? (rawMetalValue * mcVal) / 100
+        : 0;
     const rawTaxable = rawMetalValue + rawMaking;
     const rawGst = rawTaxable * 0.03;
     const rawLineTotal = rawTaxable + rawGst;
@@ -173,8 +204,10 @@ export default function NewSalePage() {
     const taxable = roundMoney(rawTaxable);
     const itemGst = roundMoney(rawGst);
     const lineTotal = roundMoney(rawLineTotal);
-    return { net, gross, stone: Math.max(0, gross - net), pcs, metalValue, making, taxable, gst: itemGst, lineTotal, valid: true };
+    const valid = net > 0;
+    return { net, gross, stone: Math.max(0, gross - net), pcs, metalValue, making, taxable, gst: itemGst, lineTotal, valid };
   };
+  const hasCustomOrderLine = lineItems.some((it) => it.customOrderId != null);
   const computedItems = lineItems.map(computeItem);
   const subtotal = roundMoney(computedItems.reduce((a, c) => a + c.taxable, 0));
   const gst = roundMoney(computedItems.reduce((a, c) => a + c.gst, 0));
@@ -199,7 +232,17 @@ export default function NewSalePage() {
     [allProducts, nameSearchQuery, availableQty],
   );
 
-  const openCreateProductSheet = () => {
+  const openCustomisedProductSheet = () => {
+    if (!selectedCustomer) {
+      toast({ title: t("customer"), description: t("customOrderSelectCustomerFirst"), variant: "destructive" });
+      return;
+    }
+    setAddProductSheetMode("customisedProduct");
+    setAddProductSheetProduct(undefined);
+    setAddProductSheetOpen(true);
+  };
+
+  const openCreateInventoryProductSheet = () => {
     setAddProductSheetMode("create");
     setAddProductSheetProduct(undefined);
     setAddProductSheetOpen(true);
@@ -211,10 +254,21 @@ export default function NewSalePage() {
     setAddProductSheetOpen(true);
   };
 
-  const handleProductReadyFromSheet = (product: any) => {
+  const handleProductReadyFromSheet = (
+    product: any,
+    meta?: { customOrderId?: number },
+  ) => {
     queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
-    applyProduct(product);
-    toast({ title: t("saleProductAddedToBill") });
+    applyProduct(product, meta?.customOrderId);
+    if (meta?.customOrderId != null) {
+      customOrderIdRef.current = resolveSaleCustomOrderId(
+        fulfilmentOrderId,
+        customOrderIdRef.current,
+        meta.customOrderId,
+      );
+      setCustomProductPhotoProductId(product.id);
+    }
+    toast({ title: t("saleCustomisedProductAdded") });
   };
 
   const trySelectProductForSale = (product: any) => {
@@ -233,15 +287,19 @@ export default function NewSalePage() {
     applyProduct(product);
   };
 
-  const applyProduct = (product: any) => {
-    const available = availableQty(product);
-    if (available <= 0 || product.status === "sold") {
-      toast({
-        title: t("outOfStock"),
-        description: `${productDisplayName(product, lang)} — ${t("noProductsFound")}`,
-        variant: "destructive",
-      });
-      return;
+  const applyProduct = (product: any, customOrderId?: number) => {
+    const isCustomBillLine =
+      customOrderId != null || product.origin_type === "bill_only" || product.originType === "bill_only";
+    if (!isCustomBillLine) {
+      const available = availableQty(product);
+      if (available <= 0 || product.status === "sold") {
+        toast({
+          title: t("outOfStock"),
+          description: `${productDisplayName(product, lang)} — ${t("noProductsFound")}`,
+          variant: "destructive",
+        });
+        return;
+      }
     }
     setLineItems((prev) => [...prev, {
       key: String(++itemKeyRef.current),
@@ -252,6 +310,7 @@ export default function NewSalePage() {
       makingChargeType: product.making_charge_type === "percentage" ? "percentage" : "fixed",
       makingChargeValue: product.making_charge ? String(product.making_charge) : "",
       displayNameOverride: "",
+      ...(customOrderId != null ? { customOrderId } : {}),
     }]);
     setNameSearchQuery("");
   };
@@ -382,8 +441,19 @@ export default function NewSalePage() {
       const uploadRes = await fetch("/api/bills/upload", { method: "POST", credentials: "include", body: fd });
       if (!uploadRes.ok) throw new Error();
       const { storagePath } = await uploadRes.json();
-      setBillPhotoUrl(storagePath);
-      toast({ title: t("documentUploaded") });
+      if (hasCustomOrderLine && customProductPhotoProductId) {
+        const imgRes = await fetch(`/api/products/${customProductPhotoProductId}/images`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: storagePath }),
+        });
+        if (!imgRes.ok) throw new Error();
+        toast({ title: t("customProductPhotoSaved") });
+      } else {
+        setBillPhotoUrl(storagePath);
+        toast({ title: t("documentUploaded") });
+      }
     } catch {
       toast({ title: t("uploadFailed"), variant: "destructive" });
       setBillPhotoPreview(null);
@@ -505,6 +575,7 @@ export default function NewSalePage() {
           soldBy: soldBy || undefined,
           billPhotoUrl: canUploadBillPhoto ? (billPhotoUrl || undefined) : undefined,
           items: buildItems(),
+          ...(customOrderIdRef.current != null ? { customOrderId: customOrderIdRef.current } : {}),
         }),
       });
       if (!res.ok) {
@@ -648,19 +719,35 @@ export default function NewSalePage() {
       </div>
 
       <div className="px-5 flex flex-col gap-5">
+        {customOrderBanner && (
+          <p className="text-xs font-medium text-primary bg-primary/10 border border-primary/25 rounded-xl px-3 py-2">
+            {customOrderBanner}
+          </p>
+        )}
         {/* Search / Scan */}
         <div ref={scanSectionRef} className="bg-card border border-border rounded-2xl p-4">
           <div className="flex items-center justify-between gap-2 mb-3">
             <p className="text-sm font-semibold text-foreground flex items-center gap-2">
               <ScanBarcode size={16} className="text-primary" /> {t("findProduct")}
             </p>
-            <button
-              type="button"
-              onClick={openCreateProductSheet}
-              className="flex items-center gap-1 h-9 px-3 rounded-xl bg-primary/10 border border-primary/30 text-primary text-xs font-semibold active:scale-95 transition-all shrink-0"
-            >
-              <Plus size={14} /> {t("saleAddProductFromBill")}
-            </button>
+            <div className="flex flex-wrap gap-1.5 justify-end shrink-0">
+              <button
+                type="button"
+                onClick={openCustomisedProductSheet}
+                className="flex items-center gap-1 h-9 px-3 rounded-xl bg-primary text-primary-foreground text-xs font-semibold active:scale-95 transition-all"
+              >
+                <Plus size={14} /> {t("saleCustomisedProductShort")}
+              </button>
+              {canManageStock && (
+                <button
+                  type="button"
+                  onClick={openCreateInventoryProductSheet}
+                  className="flex items-center gap-1 h-9 px-3 rounded-xl bg-primary/10 border border-primary/30 text-primary text-xs font-semibold active:scale-95 transition-all"
+                >
+                  <PackagePlus size={14} className="hidden xs:inline" /> {t("saleCreateInventoryProductShort")}
+                </button>
+              )}
+            </div>
           </div>
           <div className="flex gap-2 mb-3">
             <button
@@ -799,16 +886,18 @@ export default function NewSalePage() {
 
                 <div className="mb-3">
                   <label className="block text-[10px] text-muted-foreground mb-1 font-medium">{t("makingChargeField")}</label>
-                  <div className="flex gap-2">
-                    {(["fixed", "percentage"] as const).map((type) => (
-                      <button key={type} onClick={() => updateItem(it.key, { makingChargeType: type })}
-                        className={`flex-1 h-9 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${it.makingChargeType === type ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border text-muted-foreground"}`}>
-                        {type === "fixed" ? t("fixedLabel") : t("percentLabel")}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-[auto_1fr] gap-2 items-center">
+                    <div className="flex gap-1.5 shrink-0">
+                      {(["fixed", "percentage"] as const).map((type) => (
+                        <button key={type} type="button" onClick={() => updateItem(it.key, { makingChargeType: type })}
+                          className={`h-10 px-3 rounded-xl border text-xs font-semibold whitespace-nowrap transition-all active:scale-95 ${it.makingChargeType === type ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border text-muted-foreground"}`}>
+                          {type === "fixed" ? t("fixedLabel") : t("percentLabel")}
+                        </button>
+                      ))}
+                    </div>
                     <input type="number" min="0" value={it.makingChargeValue} onChange={(e) => { const v = e.target.value; if (v === "" || parseFloat(v) >= 0) updateItem(it.key, { makingChargeValue: v }); }}
                       placeholder={it.makingChargeType === "fixed" ? "₹5000" : "10%"}
-                      className="flex-1 h-9 bg-background border border-border rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm" />
+                      className="w-full min-w-0 h-10 bg-background border border-border rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm" />
                   </div>
                 </div>
 
@@ -890,9 +979,11 @@ export default function NewSalePage() {
                 <p className="font-semibold text-foreground text-sm">{selectedCustomer.name}</p>
                 <p className="text-xs text-muted-foreground">{selectedCustomer.mobile}</p>
               </div>
-              <button onClick={() => { setSelectedCustomer(null); setCustomerSearch(""); }} className="w-7 h-7 bg-secondary rounded-full flex items-center justify-center">
-                <X size={13} className="text-muted-foreground" />
-              </button>
+              {!customOrderLockCustomer && (
+                <button onClick={() => { setSelectedCustomer(null); setCustomerSearch(""); }} className="w-7 h-7 bg-secondary rounded-full flex items-center justify-center">
+                  <X size={13} className="text-muted-foreground" />
+                </button>
+              )}
             </div>
           ) : (
             <div>
@@ -972,11 +1063,11 @@ export default function NewSalePage() {
           </motion.div>
         )}
 
-        {/* Bill Photo — owner/manager only (API requires management role) */}
+        {/* Bill photo (inventory sales) or product reference photo (custom order lines) */}
         {hasItems && selectedCustomer && canUploadBillPhoto && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="bg-card border border-border rounded-2xl p-4">
             <p className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-              <Camera size={16} className="text-primary" /> {t("billPhoto")}
+              <Camera size={16} className="text-primary" /> {hasCustomOrderLine ? t("customProductPhoto") : t("billPhoto")}
               <span className="text-xs text-muted-foreground font-normal ml-1">{t("billPhotoOptional")}</span>
             </p>
             {billPhotoPreview ? (
@@ -993,7 +1084,12 @@ export default function NewSalePage() {
                     <X size={14} className="text-white" />
                   </button>
                 )}
-                {billPhotoUrl && <p className="mt-1.5 text-xs text-emerald-500 text-center font-medium">✓ {t("photoSavedToBills")}</p>}
+                {hasCustomOrderLine && billPhotoPreview && !uploadingPhoto && (
+                  <p className="mt-1.5 text-xs text-emerald-500 text-center font-medium">✓ {t("customProductPhotoSaved")}</p>
+                )}
+                {!hasCustomOrderLine && billPhotoUrl && (
+                  <p className="mt-1.5 text-xs text-emerald-500 text-center font-medium">✓ {t("photoSavedToBills")}</p>
+                )}
               </div>
             ) : (
               <button onClick={() => cameraRef.current?.click()} disabled={uploadingPhoto}
@@ -1221,6 +1317,8 @@ export default function NewSalePage() {
         open={addProductSheetOpen}
         mode={addProductSheetMode}
         existingProduct={addProductSheetProduct}
+        customerId={selectedCustomer?.id ?? null}
+        fulfilmentOrderId={fulfilmentOrderId}
         canManageStock={canManageStock}
         lang={lang}
         t={t}

@@ -188,8 +188,9 @@ export async function initializeSchema(): Promise<void> {
   await runSchemaStep("step_45", sql`
   ALTER TABLE products ADD COLUMN IF NOT EXISTS origin_type text
 `);
+  // A material lot can yield several finished products, so this index must never be (re)created.
   await runSchemaStep("step_46", sql`
-  CREATE UNIQUE INDEX IF NOT EXISTS products_source_material_lot_unique ON products (source_material_lot_id) WHERE source_material_lot_id IS NOT NULL
+  DROP INDEX IF EXISTS products_source_material_lot_unique
 `);
   await runSchemaStep("step_47", sql`
   CREATE UNIQUE INDEX IF NOT EXISTS material_refinements_number_unique
@@ -615,5 +616,49 @@ export async function initializeSchema(): Promise<void> {
     WHERE lot_code IS NOT NULL AND TRIM(lot_code) <> ''
   `);
 
-  logger.info({ steps: 111 }, "Schema initialization complete");
+  await runSchemaStep("step_112", sql`
+    CREATE TABLE IF NOT EXISTS custom_orders (
+      id serial PRIMARY KEY,
+      customer_id integer NOT NULL REFERENCES customers(id),
+      sale_id integer REFERENCES sales(id),
+      product_id integer REFERENCES products(id),
+      description text NOT NULL,
+      category text,
+      metal_type text DEFAULT 'gold',
+      purity text,
+      gross_weight text,
+      net_weight text,
+      making_charge_type text DEFAULT 'fixed',
+      making_charge_value text,
+      agreed_price numeric(12,2),
+      status text NOT NULL DEFAULT 'requested',
+      notes text,
+      requested_date date,
+      fulfilled_date date,
+      created_by integer,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await runSchemaStep("step_113", sql`
+    CREATE INDEX IF NOT EXISTS custom_orders_customer_id_idx ON custom_orders (customer_id)
+  `);
+  await runSchemaStep("step_114", sql`
+    CREATE INDEX IF NOT EXISTS custom_orders_status_idx ON custom_orders (status)
+  `);
+  await runSchemaStep("step_115", sql`
+    ALTER TABLE custom_orders ADD COLUMN IF NOT EXISTS replacement_sale_id integer REFERENCES sales(id)
+  `);
+  await runSchemaStep("step_116", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS custom_orders_sale_id_unique
+    ON custom_orders (sale_id)
+    WHERE sale_id IS NOT NULL
+  `);
+  await runSchemaStep("step_117", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS custom_orders_replacement_sale_id_unique
+    ON custom_orders (replacement_sale_id)
+    WHERE replacement_sale_id IS NOT NULL
+  `);
+
+  logger.info({ steps: 117 }, "Schema initialization complete");
 }

@@ -1,0 +1,63 @@
+import { useEffect, useState } from "react";
+import { useLocation } from "wouter";
+import { Plus } from "lucide-react";
+import { useLang } from "@/contexts/LangContext";
+import { MljPageShell, MljPrimaryIconButton, MljEmptyState } from "@/components/MljPageLayout";
+import type { Translations } from "@/lib/i18n";
+
+const STATUS_KEYS: Record<string, keyof Translations> = {
+  requested: "customOrderStatusRequested",
+  in_progress: "customOrderStatusInProgress",
+  ready: "customOrderStatusReady",
+  fulfilled: "customOrderStatusFulfilled",
+  cancelled: "customOrderStatusCancelled",
+};
+
+export default function CustomOrdersPage() {
+  const [, navigate] = useLocation();
+  const { t } = useLang();
+  const [orders, setOrders] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/custom-orders", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setOrders)
+      .finally(() => setLoading(false));
+  }, []);
+
+  return (
+    <MljPageShell
+      title={t("customOrders")}
+      actions={
+        <MljPrimaryIconButton aria-label={t("customOrderNew")} onClick={() => navigate("/custom-orders/new")}>
+          <Plus size={20} />
+        </MljPrimaryIconButton>
+      }
+    >
+      {loading ? (
+        <p className="text-sm text-muted-foreground px-5">{t("loading")}</p>
+      ) : orders.length === 0 ? (
+        <MljEmptyState title={t("customOrders")} description={t("customOrderNew")} />
+      ) : (
+        <div className="px-5 flex flex-col gap-2 pb-28">
+          {orders.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              onClick={() => navigate(`/custom-orders/${o.id}`)}
+              className="text-left bg-card border border-border rounded-2xl p-4 active:scale-[0.99] transition-transform"
+            >
+              <p className="font-semibold text-foreground text-sm truncate">{o.description}</p>
+              <p className="text-xs text-muted-foreground mt-1">{o.customerName} · {o.customerMobile}</p>
+              <p className="text-xs text-primary mt-2 font-medium">
+                {t(STATUS_KEYS[o.status] ?? "customOrderStatusRequested")}
+                {o.saleId ? ` · ${t("viewSaleDetails")} #${o.saleId}` : ""}
+              </p>
+            </button>
+          ))}
+        </div>
+      )}
+    </MljPageShell>
+  );
+}

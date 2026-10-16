@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { productMatchesLowStockAlert } from "@workspace/jewellery-items/inventoryCatalog";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { Package, ShoppingBag, Users, AlertTriangle, TrendingUp, Plus, ChevronRight, LogOut, Gem, Clock, Delete, CalendarDays, ScanBarcode, Receipt, Wallet, UserCheck, UserX } from "lucide-react";
@@ -27,6 +28,19 @@ function formatAmount(v: number | string) {
   return "₹" + Number(v).toLocaleString("en-IN");
 }
 
+function matchesLowStockAlert(p: {
+  quantity?: unknown;
+  status?: unknown;
+  origin_type?: unknown;
+  originType?: unknown;
+}) {
+  return productMatchesLowStockAlert({
+    quantity: Number(p.quantity ?? 0),
+    status: p.status as string | null | undefined,
+    origin_type: (p.origin_type ?? p.originType) as string | null | undefined,
+  });
+}
+
 export default function DashboardPage() {
   const [, navigate] = useLocation();
   const { user } = useAuth();
@@ -36,6 +50,10 @@ export default function DashboardPage() {
   const { data: recentSales } = useGetRecentSales({ query: { queryKey: getGetRecentSalesQueryKey() } });
   const { data: pendingPayments } = useGetPendingPayments({ query: { queryKey: getGetPendingPaymentsQueryKey() } });
   const { data: alerts } = useGetInventoryAlerts({ query: { queryKey: getGetInventoryAlertsQueryKey() } });
+  const inventoryAlerts = useMemo(
+    () => (Array.isArray(alerts) ? alerts : []).filter(matchesLowStockAlert),
+    [alerts],
+  );
 
   const [showClock, setShowClock] = useState(false);
   const [clockDir, setClockDir] = useState<"in" | "out">("in");
@@ -331,7 +349,7 @@ export default function DashboardPage() {
     const hasClockedOut = !!todayRecord?.clock_out;
     const pendingList = (pendingPayments as any[] ?? []).slice(0, 4);
     const recentList = (recentSales as any[] ?? []).slice(0, 4);
-    const alertList = (alerts as any[] ?? []).slice(0, 3);
+    const alertList = inventoryAlerts.slice(0, 3);
 
     return (
       <div className="mlj-page-canvas pb-28">
@@ -760,14 +778,14 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {(alerts?.length ?? 0) > 0 && (
+        {inventoryAlerts.length > 0 && (
           <>
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-base font-semibold text-foreground">{t("lowStock")}</h2>
               <button onClick={() => navigate("/products")} className="text-primary text-sm">{t("viewAll")}</button>
             </div>
             <div className="flex flex-col gap-2">
-              {alerts?.slice(0, 3).map((p: any, i: number) => (
+              {inventoryAlerts.slice(0, 3).map((p: any, i: number) => (
                 <motion.button
                   key={p.id}
                   custom={i + 12}

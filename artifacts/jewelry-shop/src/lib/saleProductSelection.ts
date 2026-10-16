@@ -1,5 +1,6 @@
 import type { AppLanguage } from "@workspace/jewellery-items";
 import { productDisplayName } from "./itemDisplay.ts";
+import { isInventoryCatalogProduct } from "../../../../lib/jewellery-items/src/inventoryCatalog.ts";
 import { productNeedsStockBeforeSale } from "./saleStockIntake.ts";
 
 const SEARCH_LANGS: AppLanguage[] = ["en", "gu", "hi"];
@@ -29,6 +30,7 @@ export function filterSaleNameSearchProducts(
   if (!q) return [];
 
   return products
+    .filter((p) => isInventoryCatalogProduct(p))
     .filter((p) => isProductSelectableForSale(p, availableQtyFor(p)))
     .filter((p) => productNameHaystack(p).includes(q))
     .slice()
@@ -57,7 +59,9 @@ export function filterSalePickerProducts(
       filtered = products.filter((p) => String(p.id).includes(q));
     }
   } else {
-    filtered = products.filter((p) => isProductSelectableForSale(p, availableQtyFor(p)));
+    filtered = products
+      .filter((p) => isInventoryCatalogProduct(p))
+      .filter((p) => isProductSelectableForSale(p, availableQtyFor(p)));
   }
 
   return filtered

@@ -198,18 +198,18 @@ export default function SaleDetailPage({ id }: { id: number }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 mb-5">
-          <div className="bg-card border border-border rounded-2xl p-3 text-center">
-            <p className="text-xs text-muted-foreground mb-1">{t("totalAmount")}</p>
-            <p className="font-bold text-foreground text-sm">{formatAmount(s.totalAmount)}</p>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-5">
+          <div className="bg-card border border-border rounded-2xl p-2.5 sm:p-3 text-center min-w-0">
+            <p className="text-[10px] sm:text-xs text-muted-foreground mb-1 leading-tight truncate px-0.5">{t("totalAmount")}</p>
+            <p className="font-bold text-foreground text-[11px] sm:text-sm tabular-nums leading-snug break-all">{formatAmount(s.totalAmount)}</p>
           </div>
-          <div className="bg-card border border-border rounded-2xl p-3 text-center">
-            <p className="text-xs text-muted-foreground mb-1">{t("paid")}</p>
-            <p className="font-bold text-emerald-400 text-sm">{formatAmount(s.advancePaid)}</p>
+          <div className="bg-card border border-border rounded-2xl p-2.5 sm:p-3 text-center min-w-0">
+            <p className="text-[10px] sm:text-xs text-muted-foreground mb-1 leading-tight truncate px-0.5">{t("paid")}</p>
+            <p className="font-bold text-emerald-400 text-[11px] sm:text-sm tabular-nums leading-snug break-all">{formatAmount(s.advancePaid)}</p>
           </div>
-          <div className="bg-card border border-border rounded-2xl p-3 text-center">
-            <p className="text-xs text-muted-foreground mb-1">{t("due")}</p>
-            <p className={`font-bold text-sm ${Number(s.remainingAmount) > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+          <div className="bg-card border border-border rounded-2xl p-2.5 sm:p-3 text-center min-w-0">
+            <p className="text-[10px] sm:text-xs text-muted-foreground mb-1 leading-tight truncate px-0.5">{t("due")}</p>
+            <p className={`font-bold text-[11px] sm:text-sm tabular-nums leading-snug break-all ${Number(s.remainingAmount) > 0 ? "text-amber-400" : "text-emerald-400"}`}>
               {formatAmount(s.remainingAmount)}
             </p>
           </div>

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db, productsTable, customersTable, salesTable } from "@workspace/db";
-import { eq, sum, count, lte, desc, gte, and, lt, inArray } from "drizzle-orm";
+import { eq, sum, count, desc, gte, and, lt, inArray } from "drizzle-orm";
+import { lowStockAlertWhere } from "../lib/inventoryStock";
 import { requireRole, requireStaff } from "../middlewares/auth";
 import { sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
@@ -53,7 +54,7 @@ router.get("/dashboard/summary", requireRole("owner", "worker", "manager"), asyn
     const [revenueRow] = await db.select({ total: sum(salesTable.totalAmount) }).from(salesTable).where(activeSalesFilter);
     const pendingSales = await db.select({ remaining: sum(salesTable.remainingAmount) }).from(salesTable).where(eq(salesTable.status, "pending"));
     const partialSales = await db.select({ remaining: sum(salesTable.remainingAmount) }).from(salesTable).where(eq(salesTable.status, "partial"));
-    const lowStockRow = await db.select({ count: count() }).from(productsTable).where(lte(productsTable.quantity, 2));
+    const lowStockRow = await db.select({ count: count() }).from(productsTable).where(lowStockAlertWhere());
 
     const categoryCountsRaw = await db.select({ category: productsTable.category, count: count() }).from(productsTable).groupBy(productsTable.category);
 
@@ -116,7 +117,11 @@ router.get("/dashboard/pending-payments", requireStaff, async (_req, res) => {
 
 router.get("/dashboard/inventory-alerts", requireStaff, async (_req, res) => {
   try {
-    const products = await db.select().from(productsTable).where(lte(productsTable.quantity, 2)).orderBy(productsTable.quantity);
+    const products = await db
+      .select()
+      .from(productsTable)
+      .where(lowStockAlertWhere())
+      .orderBy(productsTable.quantity);
     res.json(products);
   } catch (err) {
     logger.error({ err }, "Inventory alerts error");

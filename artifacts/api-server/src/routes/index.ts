@@ -25,6 +25,7 @@ import openingStockRouter from "./opening-stock";
 import stockAdjustmentsRouter from "./stock-adjustments";
 import materialOpeningRouter from "./material-opening";
 import materialAdjustmentsRouter from "./material-adjustments";
+import customOrdersRouter from "./custom-orders";
 
 const router: IRouter = Router();
 
@@ -36,6 +37,7 @@ router.use(storageServeRouter);
 router.use(productsRouter);
 router.use(jewelleryItemsRouter);
 router.use(customersRouter);
+router.use(customOrdersRouter);
 router.use(salesRouter);
 router.use(usersRouter);
 router.use(dashboardRouter);

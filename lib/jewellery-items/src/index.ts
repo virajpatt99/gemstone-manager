@@ -340,3 +340,11 @@ export {
   type ProductMetal,
   type MetalPurityValidation,
 } from "./purity";
+
+export {
+  NON_INVENTORY_ORIGIN_TYPES,
+  productOriginType,
+  isInventoryCatalogProduct,
+  isBillOnlyProduct,
+  productMatchesLowStockAlert,
+} from "./inventoryCatalog";

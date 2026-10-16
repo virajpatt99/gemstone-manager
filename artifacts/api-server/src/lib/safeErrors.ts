@@ -119,6 +119,8 @@ export function matchSaleCreateBusinessError(err: unknown): string | null {
   const domain = getDomainError(err);
   if (domain?.code === "PRODUCT_NOT_FOUND") return domain.message;
   if (domain?.code === "INSUFFICIENT_STOCK") return domain.message;
+  if (domain?.code === "CUSTOM_ORDER_NOT_FOUND") return domain.message;
+  if (domain?.code === "CUSTOM_ORDER_INVALID") return domain.message;
 
   const message = safeBusinessMessage(err);
   if (!message) return null;
@@ -128,6 +130,10 @@ export function matchSaleCreateBusinessError(err: unknown): string | null {
 }
 
 export function resolveSaleCreateError(err: unknown): { status: number; error: string } | null {
+  const domain = getDomainError(err);
+  if (domain?.code === "CUSTOM_ORDER_NOT_FOUND") {
+    return { status: 404, error: domain.message };
+  }
   const businessError = matchSaleCreateBusinessError(err);
   if (businessError) return { status: 400, error: businessError };
   return null;

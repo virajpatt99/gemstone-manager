@@ -433,44 +433,44 @@ export default function ProductDetailPage({ id }: { id: number }) {
           </div>
         ) : (
           <div className="bg-card border border-border rounded-2xl p-4 mb-5">
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-sm font-semibold text-foreground">{t("barcodes")}</p>
-              <div className="flex gap-2">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-3">
+              <p className="text-sm font-semibold text-foreground shrink-0">{t("barcodes")}</p>
+              <div className="flex flex-wrap gap-2 justify-start sm:justify-end w-full sm:max-w-[72%]">
                 {!p.barcode && user?.role === "owner" && (
                   <button
                     type="button"
                     onClick={handleAssignBarcode}
                     disabled={assigningBarcode}
-                    className="flex items-center gap-1.5 px-3 py-2 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all disabled:opacity-50"
+                    className="flex items-center justify-center gap-1.5 min-h-10 px-3 py-2 flex-1 min-w-[calc(50%-0.25rem)] sm:flex-none sm:min-w-0 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all disabled:opacity-50"
                   >
-                    <ScanBarcode size={13} /> {assigningBarcode ? t("preparing") : t("assignBarcode")}
+                    <ScanBarcode size={13} className="shrink-0" /> <span className="truncate">{assigningBarcode ? t("preparing") : t("assignBarcode")}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => void handlePrintTag()}
                   disabled={printingTag || isBusy}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-primary/10 border border-primary/30 rounded-xl text-xs font-semibold text-primary active:scale-95 transition-all disabled:opacity-50"
+                  className="flex items-center justify-center gap-1.5 min-h-10 px-3 py-2 flex-1 min-w-[calc(50%-0.25rem)] sm:flex-none sm:min-w-0 bg-primary/10 border border-primary/30 rounded-xl text-xs font-semibold text-primary active:scale-95 transition-all disabled:opacity-50"
                 >
-                  {printingTag ? <Loader2 size={13} className="animate-spin" /> : <Printer size={13} />}
-                  {t("printTag")}
+                  {printingTag ? <Loader2 size={13} className="animate-spin shrink-0" /> : <Printer size={13} className="shrink-0" />}
+                  <span className="truncate">{t("printTag")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleExportJoshSvg}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all"
+                  className="flex items-center justify-center gap-1.5 min-h-10 px-3 py-2 flex-1 min-w-[calc(50%-0.25rem)] sm:flex-none sm:min-w-0 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all"
                 >
-                  <Download size={13} />
-                  {t("exportJoshSvg")}
+                  <Download size={13} className="shrink-0" />
+                  <span className="truncate">{t("exportJoshSvg")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleExportJoshPdf()}
                   disabled={exportingPdf}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all disabled:opacity-50"
+                  className="flex items-center justify-center gap-1.5 min-h-10 px-3 py-2 flex-1 min-w-[calc(50%-0.25rem)] sm:flex-none sm:min-w-0 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all disabled:opacity-50"
                 >
-                  {exportingPdf ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-                  {t("exportJoshPdf")}
+                  {exportingPdf ? <Loader2 size={13} className="animate-spin shrink-0" /> : <Download size={13} className="shrink-0" />}
+                  <span className="truncate">{t("exportJoshPdf")}</span>
                 </button>
               </div>
             </div>

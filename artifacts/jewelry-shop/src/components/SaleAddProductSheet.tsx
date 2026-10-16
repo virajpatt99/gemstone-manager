@@ -17,6 +17,8 @@ import {
   shouldUseStockAdjustmentAfterOpeningFailure,
   type StockIntakeMechanism,
 } from "@/lib/saleStockIntake";
+import { MODAL_FOOTER_ABOVE_NAV_CLASS } from "@/lib/layoutConstants";
+import { attachCustomisedLineOrder } from "@/lib/customOrderFulfilment";
 
 const CATEGORIES = [
   { id: "chains", emoji: "⛓️" },
@@ -27,19 +29,47 @@ const CATEGORIES = [
   { id: "necklaces", emoji: "📿" },
 ];
 
-type SheetMode = "create" | "addStock";
+type SheetMode = "create" | "addStock" | "customisedProduct";
 
 type Props = {
   open: boolean;
   mode: SheetMode;
   existingProduct?: any;
+  customerId?: number | null;
+  /** Existing custom order this bill fulfils; Customised lines attach to it instead of creating a new order. */
+  fulfilmentOrderId?: number | null;
   canManageStock: boolean;
   lang: AppLanguage;
   t: (key: string) => string;
   onClose: () => void;
-  onProductReady: (product: any, mechanism: StockIntakeMechanism) => void;
+  onProductReady: (product: any, meta?: { customOrderId?: number }) => void;
   onError: (message: string) => void;
 };
+
+async function createCustomOrderForBill(payload: Record<string, unknown>): Promise<number> {
+  const res = await fetch("/api/custom-orders", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(String(body.error ?? "Custom order failed"));
+  const id = Number(body.id);
+  if (!Number.isFinite(id)) throw new Error("Custom order failed");
+  return id;
+}
+
+async function patchCustomOrder(id: number, patch: Record<string, unknown>) {
+  const res = await fetch(`/api/custom-orders/${id}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(String(body.error ?? "Custom order update failed"));
+}
 
 async function fetchProduct(productId: number): Promise<any> {
   const res = await fetch(`/api/products/${productId}`, { credentials: "include" });
@@ -133,6 +163,8 @@ export function SaleAddProductSheet({
   open,
   mode,
   existingProduct,
+  customerId,
+  fulfilmentOrderId,
   canManageStock,
   lang,
   t,
@@ -183,13 +215,17 @@ export function SaleAddProductSheet({
   };
 
   const handleSubmit = async () => {
-    const qty = parseInt(stockQty, 10);
+    const qty = mode === "customisedProduct" ? 1 : parseInt(stockQty, 10);
     if (!Number.isFinite(qty) || qty <= 0) {
       onError(t("saleAddProductQtyRequired"));
       return;
     }
-    if (!canManageStock) {
+    if (mode !== "customisedProduct" && !canManageStock) {
       onError(t("saleStockManagerRequired"));
+      return;
+    }
+    if (mode === "customisedProduct" && (!customerId || customerId <= 0)) {
+      onError(t("customOrderSelectCustomerFirst"));
       return;
     }
 
@@ -198,7 +234,7 @@ export function SaleAddProductSheet({
       let product = existingProduct;
       let expectedQty = parseInt(String(existingProduct?.quantity ?? 0), 10) || 0;
 
-      if (mode === "create") {
+      if (mode === "customisedProduct" || mode === "create") {
         if ((!name.trim() && !itemTypeKey) || !category || !weight || !purity) {
           onError(t("fillRequiredFields"));
           setSaving(false);
@@ -224,7 +260,8 @@ export function SaleAddProductSheet({
             category: category as any,
             weight: net,
             purity: purityCheck.normalized ?? purity,
-            quantity: 0,
+            quantity: mode === "customisedProduct" ? 1 : 0,
+            origin_type: mode === "customisedProduct" ? "bill_only" : undefined,
             metal_type: metalType,
             gross_weight: grossWeight ? parseFloat(grossWeight) : undefined,
             making_charge: makingCharge ? parseFloat(makingCharge) : undefined,
@@ -232,7 +269,31 @@ export function SaleAddProductSheet({
             barcode: barcode.trim() || undefined,
           } as any,
         });
-        expectedQty = 0;
+        expectedQty = mode === "customisedProduct" ? 1 : 0;
+        if (mode === "customisedProduct") {
+          const description =
+            name.trim() || productDisplayName({ name: product.name, item_type_key: itemTypeKey }, lang);
+          const orderId = await attachCustomisedLineOrder(
+            fulfilmentOrderId,
+            product.id,
+            {
+              customerId,
+              description,
+              category,
+              metalType,
+              purity: purityCheck.normalized ?? purity,
+              grossWeight: grossWeight || String(net),
+              netWeight: String(net),
+              makingChargeType,
+              makingChargeValue: makingCharge || undefined,
+            },
+            { createOrder: createCustomOrderForBill, patchOrder: patchCustomOrder },
+          );
+          onProductReady(product, { customOrderId: orderId });
+          onClose();
+          setSaving(false);
+          return;
+        }
       } else if (!product) {
         onError(t("noProductsFound"));
         setSaving(false);
@@ -247,7 +308,7 @@ export function SaleAddProductSheet({
 
       const { mechanism } = await intakeStockForBilling(product.id, qty, expectedQty, canManageStock);
       const fresh = await fetchProduct(product.id);
-      onProductReady(fresh, mechanism);
+      onProductReady(fresh, { customOrderId: undefined });
       onClose();
     } catch (err: any) {
       if (err?.message === "MANAGER_REQUIRED") {
@@ -260,8 +321,18 @@ export function SaleAddProductSheet({
     }
   };
 
-  const title = mode === "create" ? t("saleAddProductTitle") : t("saleAddStockTitle");
-  const submitLabel = mode === "create" ? t("saleAddProductCreateAndAdd") : t("saleAddStockForBill");
+  const title =
+    mode === "customisedProduct"
+      ? t("saleCustomisedProductTitle")
+      : mode === "create"
+        ? t("saleAddProductTitle")
+        : t("saleAddStockTitle");
+  const submitLabel =
+    mode === "customisedProduct"
+      ? t("saleCustomisedProductSubmit")
+      : mode === "create"
+        ? t("saleAddProductCreateAndAdd")
+        : t("saleAddStockForBill");
 
   return (
     <AnimatePresence>
@@ -278,7 +349,7 @@ export function SaleAddProductSheet({
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ type: "spring", damping: 28, stiffness: 300 }}
-            className="w-full bg-card rounded-t-3xl max-h-[90vh] flex flex-col"
+            className="w-full bg-card rounded-t-3xl max-h-[min(90vh,100dvh)] flex flex-col pb-[env(safe-area-inset-bottom,0px)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between p-5 border-b border-border shrink-0">
@@ -295,8 +366,13 @@ export function SaleAddProductSheet({
               </button>
             </div>
 
-            <div className="overflow-y-auto p-5 flex flex-col gap-4 pb-6">
-              {!canManageStock && (
+            <div className="overflow-y-auto overscroll-contain p-5 flex flex-col gap-4 flex-1 min-h-0">
+              {mode === "customisedProduct" && (
+                <div className="bg-primary/10 border border-primary/30 rounded-xl p-3 text-sm text-foreground">
+                  {fulfilmentOrderId != null ? t("saleCustomisedProductFulfilHint") : t("saleCustomisedProductHint")}
+                </div>
+              )}
+              {!canManageStock && mode !== "customisedProduct" && (
                 <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-sm text-amber-700 dark:text-amber-300">
                   {t("saleStockManagerRequired")}
                 </div>
@@ -314,7 +390,7 @@ export function SaleAddProductSheet({
                 </div>
               )}
 
-              {mode === "create" && (
+              {(mode === "create" || mode === "customisedProduct") && (
                 <>
                   <div>
                     <label className="block text-xs font-semibold text-muted-foreground mb-2 uppercase">{t("category")}</label>
@@ -387,27 +463,30 @@ export function SaleAddProductSheet({
 
                   <div>
                     <label className="block text-xs text-muted-foreground mb-1.5 font-medium">{t("makingChargeField")}</label>
-                    <div className="flex gap-2 mb-2">
-                      {(["fixed", "percentage"] as const).map((type) => (
-                        <button
-                          key={type}
-                          type="button"
-                          onClick={() => setMakingChargeType(type)}
-                          className={`flex-1 h-9 rounded-xl border text-xs font-semibold ${makingChargeType === type ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border text-muted-foreground"}`}
-                        >
-                          {type === "fixed" ? t("fixedLabel") : t("percentLabel")}
-                        </button>
-                      ))}
+                    <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                      <div className="flex gap-2 shrink-0">
+                        {(["fixed", "percentage"] as const).map((type) => (
+                          <button
+                            key={type}
+                            type="button"
+                            onClick={() => setMakingChargeType(type)}
+                            className={`min-w-[4.5rem] flex-1 sm:flex-none h-10 px-3 rounded-xl border text-xs font-semibold whitespace-nowrap ${makingChargeType === type ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border text-muted-foreground"}`}
+                          >
+                            {type === "fixed" ? t("fixedLabel") : t("percentLabel")}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="number"
+                        value={makingCharge}
+                        onChange={(e) => setMakingCharge(e.target.value)}
+                        placeholder={makingChargeType === "fixed" ? "e.g. 5000" : "e.g. 10"}
+                        className="w-full min-w-0 h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm"
+                      />
                     </div>
-                    <input
-                      type="number"
-                      value={makingCharge}
-                      onChange={(e) => setMakingCharge(e.target.value)}
-                      placeholder={makingChargeType === "fixed" ? "e.g. 5000" : "e.g. 10"}
-                      className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm"
-                    />
                   </div>
 
+                  {mode === "create" && (
                   <div>
                     <label className="block text-xs text-muted-foreground mb-1.5 font-medium">{t("barcodes")}</label>
                     <input
@@ -417,9 +496,11 @@ export function SaleAddProductSheet({
                       className="w-full h-11 bg-background border border-border rounded-xl px-3 font-mono text-sm focus:outline-none focus:border-primary"
                     />
                   </div>
+                  )}
                 </>
               )}
 
+              {mode !== "customisedProduct" && (
               <div>
                 <label className="block text-xs text-muted-foreground mb-1.5 font-medium">{t("saleAddProductStockQty")} *</label>
                 <input
@@ -432,10 +513,17 @@ export function SaleAddProductSheet({
                 />
                 <p className="text-[11px] text-muted-foreground mt-1.5">{t("saleAddProductStockHint")}</p>
               </div>
+              )}
+            </div>
 
+            <div className={`shrink-0 border-t border-border p-5 pt-3 bg-card ${MODAL_FOOTER_ABOVE_NAV_CLASS}`}>
               <button
                 type="button"
-                disabled={saving || !canManageStock || (mode === "create" && ((!name && !itemTypeKey) || !category || !weight || !purity))}
+                disabled={
+                  saving
+                  || (mode !== "customisedProduct" && !canManageStock)
+                  || ((mode === "create" || mode === "customisedProduct") && ((!name && !itemTypeKey) || !category || !weight || !purity))
+                }
                 onClick={handleSubmit}
                 className="w-full h-14 bg-primary text-primary-foreground rounded-2xl text-base font-semibold disabled:opacity-40 active:scale-95 transition-all"
               >
