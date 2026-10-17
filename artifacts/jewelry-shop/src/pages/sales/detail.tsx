@@ -15,6 +15,10 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
+import { getPaymentMethodLabel } from "@/lib/invoice-i18n";
+
+const PAYMENT_METHOD_KEYS = ["cash", "upi", "bank_transfer", "card", "mixed"] as const;
+type PaymentMethodKey = (typeof PAYMENT_METHOD_KEYS)[number];
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
@@ -47,6 +51,7 @@ export default function SaleDetailPage({ id }: { id: number }) {
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split("T")[0]);
   const [paymentNotes, setPaymentNotes] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodKey>("cash");
 
   const { data: sale, isLoading } = useGetSale(id, { query: { enabled: !!id, queryKey: getGetSaleQueryKey(id) } });
   const { data: payments } = useGetSalePayments(id, { query: { enabled: !!id, queryKey: getGetSalePaymentsQueryKey(id) } });
@@ -54,7 +59,15 @@ export default function SaleDetailPage({ id }: { id: number }) {
   const handleAddPayment = () => {
     if (!paymentAmount) return;
     addPayment.mutate(
-      { id, data: { amount: parseFloat(paymentAmount), paymentDate, notes: paymentNotes || undefined } },
+      {
+        id,
+        data: {
+          amount: parseFloat(paymentAmount),
+          paymentDate,
+          notes: paymentNotes || undefined,
+          paymentMethod,
+        },
+      },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getGetSaleQueryKey(id) });
@@ -64,6 +77,7 @@ export default function SaleDetailPage({ id }: { id: number }) {
           setShowPaymentModal(false);
           setPaymentAmount("");
           setPaymentNotes("");
+          setPaymentMethod("cash");
         },
         onError: () => toast({ title: t("paymentFailed"), variant: "destructive" }),
       }
@@ -159,6 +173,7 @@ export default function SaleDetailPage({ id }: { id: number }) {
                     city: s.customerCity,
                     address: s.customerAddress,
                     id: s.customerId,
+                    gstin: s.customerGstin ?? s.customer_gstin ?? null,
                   }, lang),
                   lang,
                 );
@@ -224,6 +239,15 @@ export default function SaleDetailPage({ id }: { id: number }) {
           </div>
         </div>
 
+        <div className="bg-card border border-border rounded-2xl p-4 mb-5">
+          <p className="text-xs text-muted-foreground mb-1">Original payment method</p>
+          <p className="text-foreground font-medium" data-testid="sale-original-payment-method">
+            {s.paymentMethod
+              ? getPaymentMethodLabel(lang, String(s.paymentMethod))
+              : "Not recorded"}
+          </p>
+        </div>
+
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-base font-semibold text-foreground">{t("paymentHistory")}</h2>
           {canEdit && !isVoided && Number(s.remainingAmount) > 0 && (
@@ -255,9 +279,18 @@ export default function SaleDetailPage({ id }: { id: number }) {
                 <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center">
                   <IndianRupee size={18} className="text-emerald-400" />
                 </div>
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <p className="font-semibold text-emerald-400">{formatAmount(p.amount)}</p>
                   <p className="text-xs text-muted-foreground">{formatDate(p.paymentDate)}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {p.paymentMethod
+                      ? getPaymentMethodLabel(lang, String(p.paymentMethod))
+                      : "Not recorded"}
+                    {" · "}
+                    {p.recordedBy != null
+                      ? `User #${p.recordedBy}`
+                      : "—"}
+                  </p>
                   {p.notes && <p className="text-xs text-muted-foreground mt-0.5">{p.notes}</p>}
                 </div>
               </motion.div>
@@ -360,6 +393,25 @@ export default function SaleDetailPage({ id }: { id: number }) {
                 onChange={(e) => setPaymentDate(e.target.value)}
                 className="w-full h-14 bg-background border border-border rounded-xl px-4 text-foreground focus:outline-none focus:border-primary"
               />
+            </div>
+            <div>
+              <label className="block text-sm text-muted-foreground mb-2">{t("paymentMethodLabel")}</label>
+              <div className="grid grid-cols-2 gap-2" data-testid="payment-method-selector">
+                {PAYMENT_METHOD_KEYS.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setPaymentMethod(key)}
+                    className={`h-10 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
+                      paymentMethod === key
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-secondary border-border text-muted-foreground"
+                    }`}
+                  >
+                    {getPaymentMethodLabel(lang, key)}
+                  </button>
+                ))}
+              </div>
             </div>
             <button
               data-testid="button-confirm-payment"

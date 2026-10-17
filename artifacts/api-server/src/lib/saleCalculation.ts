@@ -34,6 +34,13 @@ export type ComputedSaleLine = {
 
 const MONEY_TOLERANCE = 0.011;
 
+/** GST rate applied to jewellery sale lines (3%). Stored on sale_items.gst_rate as percent string "3". */
+export const SALE_LINE_GST_RATE_PERCENT = 3;
+export const SALE_LINE_GST_RATE = SALE_LINE_GST_RATE_PERCENT / 100;
+
+/** Default HSN for new jewellery sale lines at create time (snapshotted; not invented on legacy reprints). */
+export const SALE_LINE_DEFAULT_HSN = "7113";
+
 export function computeSaleLineItem(input: SaleLineInput, metalRate: number): ComputedSaleLine {
   const pcs = Math.max(1, parseInt(String(input.pcs ?? 1), 10) || 1);
   const productNet = parseNonNegWeight(input.productWeight ?? undefined);
@@ -64,7 +71,7 @@ export function computeSaleLineItem(input: SaleLineInput, metalRate: number): Co
   const making =
     input.makingChargeType === "fixed" ? mcVal * pcs : (metalValue * mcVal) / 100;
   const taxable = metalValue + making;
-  const itemGst = taxable * 0.03;
+  const itemGst = taxable * SALE_LINE_GST_RATE;
   const lineTotal = taxable + itemGst;
 
   return {

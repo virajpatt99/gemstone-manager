@@ -11,6 +11,8 @@ export const customersTable = pgTable("customers", {
   address: text("address"),
   notes: text("notes"),
   city: text("city"),
+  /** Optional customer GSTIN for B2B invoices (nullable). */
+  gstin: text("gstin"),
   gender: text("gender").notNull().default("unknown"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),

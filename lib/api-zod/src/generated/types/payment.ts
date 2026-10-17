@@ -13,5 +13,15 @@ export interface Payment {
   paymentDate: Date;
   /** @nullable */
   notes?: string | null;
+  /**
+     * Tender for this payment row. Null on legacy rows.
+     * @nullable
+     */
+  paymentMethod?: string | null;
+  /**
+     * User id who recorded this payment. Null on legacy rows.
+     * @nullable
+     */
+  recordedBy?: number | null;
   createdAt: Date;
 }

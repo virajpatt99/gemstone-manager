@@ -96,6 +96,7 @@ export type Translations = {
   billsCount: string; totalWeight: string; loadFailed: string;
   // Attendance
   attendance: string; markAttendance: string; present: string; absent: string;
+  customerGstin: string;
   // Barcodes
   barcodes: string; scanBarcode: string;
   // Not found
@@ -415,6 +416,7 @@ const en: Translations = {
   goldMetal: "Gold", silverMetal: "Silver", daily: "Daily", monthly: "Monthly", yearly: "Yearly",
   billsCount: "Bills", totalWeight: "Weight", loadFailed: "Could not load data",
   attendance: "Attendance", markAttendance: "Mark Attendance", present: "Present", absent: "Absent",
+  customerGstin: "Customer GSTIN",
   barcodes: "Barcodes", scanBarcode: "Scan barcode",
   pageNotFound: "Page not found", goHome: "Go Home",
   newPurchase: "New Purchase", supplier: "Seller / Source", supplierNamePh: "Seller / source name *",
@@ -861,6 +863,7 @@ const gu: Translations = {
   goldMetal: "સોનું", silverMetal: "ચાંદી", daily: "દૈનિક", monthly: "માસિક", yearly: "વાર્ષિક",
   billsCount: "બિલ", totalWeight: "વજન", loadFailed: "ડેટા લોડ ન થયો",
   attendance: "હાજરી", markAttendance: "હાજરી નોંધો", present: "હાજર", absent: "ગેરહાજર",
+  customerGstin: "ગ્રાહક GSTIN",
   barcodes: "બારકોડ", scanBarcode: "બારકોડ સ્કેન",
   pageNotFound: "પાનું મળ્યું નથી", goHome: "હોમ પર જાઓ",
   newPurchase: "નવી ખરીદી", supplier: "વિક્રેતા / સ્ત્રોત", supplierNamePh: "વિક્રેતા / સ્ત્રોત નામ *",
@@ -1306,6 +1309,7 @@ const hi: Translations = {
   goldMetal: "सोना", silverMetal: "चाँदी", daily: "दैनिक", monthly: "मासिक", yearly: "वार्षिक",
   billsCount: "बिल", totalWeight: "वजन", loadFailed: "डेटा लोड नहीं हुआ",
   attendance: "उपस्थिति", markAttendance: "उपस्थिति दर्ज करें", present: "उपस्थित", absent: "अनुपस्थित",
+  customerGstin: "ग्राहक GSTIN",
   barcodes: "बारकोड", scanBarcode: "बारकोड स्कैन",
   pageNotFound: "पृष्ठ नहीं मिला", goHome: "होम पर जाएं",
   newPurchase: "नई खरीदारी", supplier: "विक्रेता / स्रोत", supplierNamePh: "विक्रेता / स्रोत नाम *",

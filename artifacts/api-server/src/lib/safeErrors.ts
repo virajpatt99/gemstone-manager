@@ -134,6 +134,9 @@ export function resolveSaleCreateError(err: unknown): { status: number; error: s
   if (domain?.code === "CUSTOM_ORDER_NOT_FOUND") {
     return { status: 404, error: domain.message };
   }
+  if (domain?.code === "NOT_FOUND") {
+    return { status: 404, error: domain.message || "Not found" };
+  }
   const businessError = matchSaleCreateBusinessError(err);
   if (businessError) return { status: 400, error: businessError };
   return null;

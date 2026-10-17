@@ -119,8 +119,38 @@ export function formatPurchaseBusinessRef(input: {
   return bill || `PUR-${input.id}`;
 }
 
+/**
+ * Canonical customer-facing GST invoice number (UI / tax invoice).
+ * Stock movements and historical_bills historically used {@link legacySaleMovementRef} (`SALE-######`);
+ * both resolve to the same `sales.id` via {@link parseSaleIdFromInvoiceRef}.
+ */
+export function canonicalSaleInvoiceNo(saleId: number): string {
+  return `MLJ-${String(Math.max(0, saleId)).padStart(6, "0")}`;
+}
+
+/** Legacy movement / historical_bills reference — keep generating for backward compatibility. */
+export function legacySaleMovementRef(saleId: number): string {
+  return `SALE-${String(Math.max(0, saleId)).padStart(6, "0")}`;
+}
+
+/** Resolve MLJ-######, SALE-######, or bare numeric id to sales.id. */
+export function parseSaleIdFromInvoiceRef(ref: string | null | undefined): number | null {
+  const s = String(ref ?? "").trim();
+  if (!s) return null;
+  const prefixed = /^(?:MLJ|SALE)-0*([0-9]+)$/i.exec(s);
+  if (prefixed) {
+    const id = Number.parseInt(prefixed[1], 10);
+    return Number.isFinite(id) ? id : null;
+  }
+  if (/^\d+$/.test(s)) {
+    const id = Number.parseInt(s, 10);
+    return Number.isFinite(id) ? id : null;
+  }
+  return null;
+}
+
 export function formatSaleBusinessRef(input: { id: number; invoiceNo?: string | null }): string {
   const inv = String(input.invoiceNo ?? "").trim();
   if (inv) return inv;
-  return `MLJ-${String(input.id).padStart(6, "0")}`;
+  return canonicalSaleInvoiceNo(input.id);
 }

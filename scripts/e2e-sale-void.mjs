@@ -212,7 +212,7 @@ async function main() {
     );
     const payBlocked = await api(`/sales/${sale5.body.id}/payments`, owner.cookie, {
       method: "POST",
-      body: JSON.stringify({ amount: 100, paymentDate: today }),
+      body: JSON.stringify({ amount: 100, paymentDate: today, paymentMethod: "cash" }),
     });
     expect("payment_blocked_on_voided", payBlocked.status === 400);
 

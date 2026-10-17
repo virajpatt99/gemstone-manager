@@ -14,4 +14,6 @@ export interface ProductUpdate {
   purity?: string;
   quantity?: number;
   notes?: string;
+  /** @nullable */
+  huid?: string | null;
 }

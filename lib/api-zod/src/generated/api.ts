@@ -90,6 +90,7 @@ export const ListProductsResponseItem = zod.object({
   "purity": zod.string(),
   "quantity": zod.number(),
   "notes": zod.string().nullish(),
+  "huid": zod.string().nullish().describe('Optional Hallmark Unique ID (HUID)'),
   "images": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -111,7 +112,8 @@ export const CreateProductBody = zod.object({
   "weight": zod.number(),
   "purity": zod.string(),
   "quantity": zod.number(),
-  "notes": zod.string().optional()
+  "notes": zod.string().optional(),
+  "huid": zod.string().optional().describe('Optional Hallmark Unique ID (HUID)')
 })
 
 
@@ -130,6 +132,7 @@ export const GetProductResponse = zod.object({
   "purity": zod.string(),
   "quantity": zod.number(),
   "notes": zod.string().nullish(),
+  "huid": zod.string().nullish().describe('Optional Hallmark Unique ID (HUID)'),
   "images": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -154,7 +157,8 @@ export const UpdateProductBody = zod.object({
   "weight": zod.number().optional(),
   "purity": zod.string().optional(),
   "quantity": zod.number().optional(),
-  "notes": zod.string().optional()
+  "notes": zod.string().optional(),
+  "huid": zod.string().nullish()
 })
 
 export const UpdateProductResponse = zod.object({
@@ -165,6 +169,7 @@ export const UpdateProductResponse = zod.object({
   "purity": zod.string(),
   "quantity": zod.number(),
   "notes": zod.string().nullish(),
+  "huid": zod.string().nullish().describe('Optional Hallmark Unique ID (HUID)'),
   "images": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -227,6 +232,7 @@ export const ListCustomersResponseItem = zod.object({
   "name": zod.string(),
   "mobile": zod.string(),
   "address": zod.string().nullish(),
+  "city": zod.string().nullish(),
   "notes": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 })
@@ -240,6 +246,7 @@ export const CreateCustomerBody = zod.object({
   "name": zod.string(),
   "mobile": zod.string(),
   "address": zod.string().optional(),
+  "city": zod.string().optional(),
   "notes": zod.string().optional()
 })
 
@@ -256,6 +263,7 @@ export const GetCustomerResponse = zod.object({
   "name": zod.string(),
   "mobile": zod.string(),
   "address": zod.string().nullish(),
+  "city": zod.string().nullish(),
   "notes": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 })
@@ -272,6 +280,7 @@ export const UpdateCustomerBody = zod.object({
   "name": zod.string().optional(),
   "mobile": zod.string().optional(),
   "address": zod.string().optional(),
+  "city": zod.string().optional(),
   "notes": zod.string().optional()
 })
 
@@ -280,6 +289,7 @@ export const UpdateCustomerResponse = zod.object({
   "name": zod.string(),
   "mobile": zod.string(),
   "address": zod.string().nullish(),
+  "city": zod.string().nullish(),
   "notes": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 })
@@ -324,7 +334,8 @@ export const GetCustomerSalesResponseItem = zod.object({
   "taxableValue": zod.string().nullish(),
   "gstAmount": zod.string().nullish(),
   "lineTotal": zod.string().nullish(),
-  "description": zod.string().nullish()
+  "description": zod.string().nullish(),
+  "huid": zod.string().nullish().describe('Optional Hallmark Unique ID for this sale line')
 })).optional(),
   "createdAt": zod.coerce.date()
 })
@@ -370,7 +381,8 @@ export const ListSalesResponseItem = zod.object({
   "taxableValue": zod.string().nullish(),
   "gstAmount": zod.string().nullish(),
   "lineTotal": zod.string().nullish(),
-  "description": zod.string().nullish()
+  "description": zod.string().nullish(),
+  "huid": zod.string().nullish().describe('Optional Hallmark Unique ID for this sale line')
 })).optional(),
   "createdAt": zod.coerce.date()
 })
@@ -405,7 +417,8 @@ export const CreateSaleBody = zod.object({
   "taxableValue": zod.string().nullish(),
   "gstAmount": zod.string().nullish(),
   "lineTotal": zod.string().nullish(),
-  "description": zod.string().nullish()
+  "description": zod.string().nullish(),
+  "huid": zod.string().nullish().describe('Optional Hallmark Unique ID for this sale line')
 })).optional()
 })
 
@@ -449,7 +462,8 @@ export const GetSaleResponse = zod.object({
   "taxableValue": zod.string().nullish(),
   "gstAmount": zod.string().nullish(),
   "lineTotal": zod.string().nullish(),
-  "description": zod.string().nullish()
+  "description": zod.string().nullish(),
+  "huid": zod.string().nullish().describe('Optional Hallmark Unique ID for this sale line')
 })).optional(),
   "createdAt": zod.coerce.date()
 })
@@ -500,7 +514,8 @@ export const UpdateSaleResponse = zod.object({
   "taxableValue": zod.string().nullish(),
   "gstAmount": zod.string().nullish(),
   "lineTotal": zod.string().nullish(),
-  "description": zod.string().nullish()
+  "description": zod.string().nullish(),
+  "huid": zod.string().nullish().describe('Optional Hallmark Unique ID for this sale line')
 })).optional(),
   "createdAt": zod.coerce.date()
 })
@@ -519,6 +534,8 @@ export const GetSalePaymentsResponseItem = zod.object({
   "amount": zod.number(),
   "paymentDate": zod.coerce.date(),
   "notes": zod.string().nullish(),
+  "paymentMethod": zod.string().nullish().describe('Tender for this payment row. Null on legacy rows.'),
+  "recordedBy": zod.number().nullish().describe('User id who recorded this payment. Null on legacy rows.'),
   "createdAt": zod.coerce.date()
 })
 export const GetSalePaymentsResponse = zod.array(GetSalePaymentsResponseItem)
@@ -534,7 +551,8 @@ export const AddPaymentParams = zod.object({
 export const AddPaymentBody = zod.object({
   "amount": zod.number(),
   "paymentDate": zod.coerce.date(),
-  "notes": zod.string().optional()
+  "notes": zod.string().optional(),
+  "paymentMethod": zod.enum(['cash', 'upi', 'bank_transfer', 'card', 'mixed']).describe('Allowed tender methods for sale payments')
 })
 
 
@@ -651,7 +669,8 @@ export const GetRecentSalesResponseItem = zod.object({
   "taxableValue": zod.string().nullish(),
   "gstAmount": zod.string().nullish(),
   "lineTotal": zod.string().nullish(),
-  "description": zod.string().nullish()
+  "description": zod.string().nullish(),
+  "huid": zod.string().nullish().describe('Optional Hallmark Unique ID for this sale line')
 })).optional(),
   "createdAt": zod.coerce.date()
 })
@@ -693,7 +712,8 @@ export const GetPendingPaymentsResponseItem = zod.object({
   "taxableValue": zod.string().nullish(),
   "gstAmount": zod.string().nullish(),
   "lineTotal": zod.string().nullish(),
-  "description": zod.string().nullish()
+  "description": zod.string().nullish(),
+  "huid": zod.string().nullish().describe('Optional Hallmark Unique ID for this sale line')
 })).optional(),
   "createdAt": zod.coerce.date()
 })
@@ -711,6 +731,7 @@ export const GetInventoryAlertsResponseItem = zod.object({
   "purity": zod.string(),
   "quantity": zod.number(),
   "notes": zod.string().nullish(),
+  "huid": zod.string().nullish().describe('Optional Hallmark Unique ID (HUID)'),
   "images": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),

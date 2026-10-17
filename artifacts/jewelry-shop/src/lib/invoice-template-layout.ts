@@ -246,30 +246,48 @@ function buildFrontInvoiceStyles(): string {
   .inv-shop-name {
     text-align: center;
     font-size: 26px;
-    font-weight: 400;
+    font-weight: 700;
     font-family: Georgia, "Times New Roman", Times, serif;
     letter-spacing: 0.5px;
     line-height: 1.15;
     text-transform: uppercase;
+    color: #ffe9a8;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
     text-shadow:
-      0 0 1px rgba(255, 255, 255, 0.42),
-      0 0 2px rgba(255, 247, 225, 0.18),
-      1px -1px 0 rgba(255, 255, 255, 0.28),
-      2px 1px 0 rgba(255, 255, 255, 0.14),
-      -1px 2px 0 rgba(255, 252, 240, 0.12),
-      3px -2px 0 rgba(255, 255, 255, 0.1),
-      -2px -1px 0 rgba(255, 255, 255, 0.08);
+      0 0 1px rgba(255, 255, 255, 0.55),
+      0 1px 2px rgba(0, 0, 0, 0.45),
+      1px -1px 0 rgba(255, 255, 255, 0.35);
   }
-  .inv-shop-sub { font-size: 16px; letter-spacing: 3px; margin-top: 2px; }
+  .inv-shop-sub { font-size: 16px; letter-spacing: 3px; margin-top: 2px; color: #ffe9a8; font-weight: 600; }
+  .inv-shop-locality {
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff3c4;
+    margin-top: 3px;
+    line-height: 1.35;
+    font-family: "Nirmala UI", "Shruti", "Noto Sans Gujarati", Arial, sans-serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
   .inv-shop-contact {
     text-align: center;
     font-size: 11px;
-    color: #e8d5a3;
+    color: #f0e0b0;
     margin-top: 4px;
     line-height: 1.35;
   }
+  .inv-huid-block {
+    margin-top: 2mm;
+    padding: 2mm 3mm;
+    border: 1px solid #c9b07a;
+    background: #fffdf6;
+    font-size: 10px;
+    line-height: 1.35;
+  }
+  .inv-huid-label { font-weight: 700; margin-bottom: 1mm; }
+  .inv-huid-line { font-family: Consolas, "Courier New", monospace; }
   .inv-bis {
     width: ${INVOICE_BIS_LOGO_SCREEN_SIZE};
     height: ${INVOICE_BIS_LOGO_SCREEN_SIZE};
@@ -393,11 +411,12 @@ function buildFrontInvoiceStyles(): string {
   }
   .inv-items tbody td.desc {
     text-align: left;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    line-height: 1.15;
-    max-height: 2.4em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    line-height: 1.25;
+    max-height: none;
+    vertical-align: top;
   }
   .inv-items tbody td.num { text-align: right; }
   .inv-items tr.inv-total-row td {

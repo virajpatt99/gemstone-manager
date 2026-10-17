@@ -37,6 +37,7 @@ export * from './productUpdateCategory';
 export * from './sale';
 export * from './saleInput';
 export * from './saleItem';
+export * from './salePaymentMethod';
 export * from './saleStatus';
 export * from './saleUpdate';
 export * from './saleUpdateStatus';

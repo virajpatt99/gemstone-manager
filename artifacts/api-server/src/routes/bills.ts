@@ -22,6 +22,8 @@ import {
   isLegacyReplitObjectUrl,
   resolveBillStorageLocation,
 } from "../lib/storageRefs";
+import { isSaleLinkedHistoricalBill, saleIdFromHistoricalBillImportSource } from "../lib/historicalBillGuards";
+import { insertAuditLog } from "../lib/auditLog";
 
 async function uploadToReplitStorage(buffer: Buffer, originalname: string, mimetype: string): Promise<string> {
   const privateDir = process.env.PRIVATE_OBJECT_DIR;
@@ -180,6 +182,32 @@ router.get("/bills/:id", requireRole("owner", "manager"), async (req, res) => {
 router.patch("/bills/:id", requireRole("owner", "manager"), async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
+    const [existing] = await db.select().from(historicalBillsTable).where(eq(historicalBillsTable.id, id));
+    if (!existing) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (isSaleLinkedHistoricalBill(existing)) {
+      const sessionUser = req.session.user;
+      await insertAuditLog(
+        db,
+        sessionUser?.id ?? null,
+        sessionUser?.name ?? null,
+        "historical_bill_mutation_blocked",
+        "historical_bill",
+        id,
+        {
+          action: "PATCH",
+          importSource: existing.importSource,
+          saleId: saleIdFromHistoricalBillImportSource(existing),
+        },
+      );
+      res.status(409).json({
+        error:
+          "This bill is linked to a sale and cannot be edited here. Change the sale record instead (sale-linked historical bills are protected).",
+      });
+      return;
+    }
     const { billNumber, recordId, orderId, customerName, customerMobile, city, billDate, year, item, quantity, weight, gstAmount, finalAmount, fileUrl, fileType, notes } = req.body;
     const updateData: Record<string, any> = {};
     if (billNumber !== undefined) updateData.billNumber = billNumber;
@@ -211,7 +239,32 @@ router.delete("/bills/:id", requireRole("owner", "manager"), async (req, res) =>
   try {
     const id = parseInt(req.params.id as string);
     const [bill] = await db.select().from(historicalBillsTable).where(eq(historicalBillsTable.id, id));
-    if (bill?.fileUrl) {
+    if (!bill) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (isSaleLinkedHistoricalBill(bill)) {
+      const sessionUser = req.session.user;
+      await insertAuditLog(
+        db,
+        sessionUser?.id ?? null,
+        sessionUser?.name ?? null,
+        "historical_bill_mutation_blocked",
+        "historical_bill",
+        id,
+        {
+          action: "DELETE",
+          importSource: bill.importSource,
+          saleId: saleIdFromHistoricalBillImportSource(bill),
+        },
+      );
+      res.status(409).json({
+        error:
+          "This bill is linked to a sale and cannot be deleted. Void or manage the sale instead (sale-linked historical bills are protected).",
+      });
+      return;
+    }
+    if (bill.fileUrl) {
       const loc = resolveBillStorageLocation(bill.fileUrl);
       if (loc) {
         await deleteFromStorage(loc.bucket, loc.objectPath).catch((e) => logger.warn({ e }, "Could not delete storage object"));
@@ -363,6 +416,14 @@ router.post("/bills/upload-and-match", requireRole("owner", "manager"), upload.s
 
     const metalType = req.body.metalType === "silver" ? "silver" : "gold";
     if (matched) {
+      // Defensive: never attach files onto sale-linked index rows via this path.
+      if (isSaleLinkedHistoricalBill(matched)) {
+        res.status(409).json({
+          error:
+            "This bill is linked to a sale and cannot be edited here. Change the sale record instead (sale-linked historical bills are protected).",
+        });
+        return;
+      }
       const [updated] = await db.update(historicalBillsTable)
         .set({ fileUrl: storagePath, fileType })
         .where(eq(historicalBillsTable.id, matched.id))
@@ -404,10 +465,17 @@ router.post("/bills/rematch", requireRole("owner", "manager"), async (req, res) 
 
     let linked = 0;
     let skipped = 0;
+    let protectedSaleLinked = 0;
     const deletedIds: number[] = [];
 
     for (const pdfRow of pdfOnly) {
       if (!pdfRow.fileUrl) continue;
+      // Sale-linked index rows must not be rematched away or deleted.
+      if (isSaleLinkedHistoricalBill(pdfRow)) {
+        protectedSaleLinked++;
+        skipped++;
+        continue;
+      }
 
       const nameWithoutExt = (pdfRow.customerName ?? "").replace(/\.[^.]+$/, "");
       const numbers = nameWithoutExt.match(/\d+/g) ?? [];
@@ -445,6 +513,11 @@ router.post("/bills/rematch", requireRole("owner", "manager"), async (req, res) 
       }
 
       if (matched) {
+        if (isSaleLinkedHistoricalBill(matched)) {
+          protectedSaleLinked++;
+          skipped++;
+          continue;
+        }
         await db.update(historicalBillsTable)
           .set({ fileUrl: pdfRow.fileUrl, fileType: pdfRow.fileType })
           .where(eq(historicalBillsTable.id, matched.id));
@@ -455,13 +528,20 @@ router.post("/bills/rematch", requireRole("owner", "manager"), async (req, res) 
       }
     }
 
+    let deleted = 0;
     if (deletedIds.length > 0) {
       for (const delId of deletedIds) {
+        const [row] = await db.select().from(historicalBillsTable).where(eq(historicalBillsTable.id, delId));
+        if (!row || isSaleLinkedHistoricalBill(row)) {
+          protectedSaleLinked++;
+          continue;
+        }
         await db.delete(historicalBillsTable).where(eq(historicalBillsTable.id, delId));
+        deleted++;
       }
     }
 
-    res.json({ success: true, linked, skipped, deleted: deletedIds.length });
+    res.json({ success: true, linked, skipped, deleted, protectedSaleLinked });
   } catch (err) {
     logger.error({ err }, "Rematch error");
     res.status(500).json({ error: "Internal server error" });

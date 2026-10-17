@@ -119,8 +119,9 @@ const longName =
 const snapLong = snapshot(1);
 snapLong.items[0].name = longName;
 const htmlLong = buildInvoiceHtml(snapLong, "en");
-check("long_name_present", htmlLong.includes("22K Gold Diamond Designer Finger Ring"));
-check("long_name_truncated", htmlLong.includes("…"));
+check("long_name_present", htmlLong.includes(longName));
+check("long_name_not_appended_huid", !htmlLong.includes("· HUID"));
+check("long_name_wraps", htmlLong.includes("overflow-wrap: anywhere") || htmlLong.includes("word-break: break-word"));
 check("long_name_no_stretch", htmlLong.includes("table-layout: fixed"));
 
 const snap12 = snapshot(12);
@@ -136,10 +137,44 @@ check("payment_status_partial", derivePaymentStatus({ total: 1000, advancePaid: 
 
 const snapHuid = snapshot(2);
 snapHuid.items[0].huid = "AB12CD";
+snapHuid.items[0].name = "Pendant";
 snapHuid.items[1].huid = "XY99ZZ";
+snapHuid.items[1].name = "Custom Ring Order";
 const htmlHuid = buildInvoiceHtml(snapHuid, "en");
-check("invoice_huid_line1", htmlHuid.includes("HUID AB12CD"));
-check("invoice_huid_line2", htmlHuid.includes("HUID XY99ZZ"));
+check("invoice_huid_label", htmlHuid.includes("HUID:"));
+check("invoice_huid_line1", htmlHuid.includes("1: AB12CD (Pendant)"));
+check("invoice_huid_line2", htmlHuid.includes("2: XY99ZZ (Custom Ring Order)"));
+check("invoice_huid_not_in_description", !htmlHuid.includes("· HUID"));
+check("invoice_locality_gu", htmlHuid.includes("(મેઘપુર વાડા)"));
+check("invoice_locality_not_vada_misspelling", !htmlHuid.includes("(મેઘપુર વડા)"));
+
+const snapHuidPartial = snapshot(2);
+snapHuidPartial.items[0].huid = "ONLYONE";
+snapHuidPartial.items[0].name = "Bangle";
+snapHuidPartial.items[1].huid = "";
+const htmlHuidPartial = buildInvoiceHtml(snapHuidPartial, "en");
+check("invoice_huid_partial_one", htmlHuidPartial.includes("1: ONLYONE (Bangle)"));
+check("invoice_huid_partial_no_blank_two", !htmlHuidPartial.includes("2:"));
+
+const snapHuidLong = snapshot(1);
+snapHuidLong.items[0].huid = "HJAKDNY";
+snapHuidLong.items[0].name =
+  "22K Gold Diamond Designer Finger Ring With Premium Stone And Handcrafted Filigree Detailing";
+const htmlHuidLong = buildInvoiceHtml(snapHuidLong, "en");
+check(
+  "invoice_huid_truncates_long_product_label",
+  htmlHuidLong.includes("1: HJAKDNY (") &&
+    htmlHuidLong.includes("…)") &&
+    !htmlHuidLong.includes("· HUID"),
+);
+check(
+  "invoice_huid_full_name_still_in_table",
+  htmlHuidLong.includes(snapHuidLong.items[0].name),
+);
+
+const snapNoHuid = snapshot(1);
+const htmlNoHuid = buildInvoiceHtml(snapNoHuid, "en");
+check("invoice_huid_omitted_when_empty", !htmlNoHuid.includes('data-invoice-field="line-huids"'));
 
 const snapCityMissing = snapshot(1);
 snapCityMissing.customer.city = null;

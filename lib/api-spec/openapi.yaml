@@ -888,6 +888,9 @@ components:
       properties:
         status:
           type: string
+        database:
+          type: string
+          description: Connected database name when available (local safety checks)
 
     ErrorEnvelope:
       type: object
@@ -1245,6 +1248,11 @@ components:
           type: string
           enum: [pending, partial, completed]
 
+    SalePaymentMethod:
+      type: string
+      enum: [cash, upi, bank_transfer, card, mixed]
+      description: Allowed tender methods for sale payments
+
     Payment:
       type: object
       required: [id, saleId, amount, paymentDate, createdAt]
@@ -1260,13 +1268,19 @@ components:
           format: date
         notes:
           type: ["string", "null"]
+        paymentMethod:
+          type: ["string", "null"]
+          description: Tender for this payment row. Null on legacy rows.
+        recordedBy:
+          type: ["integer", "null"]
+          description: User id who recorded this payment. Null on legacy rows.
         createdAt:
           type: string
           format: date-time
 
     PaymentInput:
       type: object
-      required: [amount, paymentDate]
+      required: [amount, paymentDate, paymentMethod]
       properties:
         amount:
           type: number
@@ -1275,6 +1289,8 @@ components:
           format: date
         notes:
           type: string
+        paymentMethod:
+          $ref: "#/components/schemas/SalePaymentMethod"
 
     DashboardSummary:
       type: object

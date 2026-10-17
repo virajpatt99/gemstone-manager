@@ -39,4 +39,9 @@ export interface SaleItem {
   lineTotal?: string | null;
   /** @nullable */
   description?: string | null;
+  /**
+     * Optional Hallmark Unique ID for this sale line
+     * @nullable
+     */
+  huid?: string | null;
 }

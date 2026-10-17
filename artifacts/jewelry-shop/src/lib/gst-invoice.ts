@@ -37,6 +37,8 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
 const SHOP = {
   nameLine1: "MAVJIBHAI LAXMANBHAI",
   nameLine2: "JEWELLERS",
+  /** Exact locality line between shop name and address (Gujarati). */
+  localityGu: "(મેઘપુર વાડા)",
   address: "Opp. Minerva Colddrinks, Nr. Soni Bazar, MG Road, Veraval, Gujarat - 362265",
   phone: "+91 99259 64441",
   gstin: "24AUPPP9571N1ZL",
@@ -227,18 +229,17 @@ function buildItemRowValues(
   lang: Language,
 ): InvoiceItemRowValues {
   const lineRate = item.metalRate != null && item.metalRate > 0 ? item.metalRate : sale.metalRate;
-  const hsn = item.hsnCode ?? DEFAULT_HSN_CODE;
-  let rawDescription = item.purity
+  // Use sale-line HSN when present. Do not invent 7113 for legacy lines missing a snapshot.
+  const storedHsn = item.hsnCode != null ? String(item.hsnCode).trim() : "";
+  const hsn = storedHsn || "";
+  // Product name/description only — HUID is shown under Customer GSTIN (Option C), not here.
+  const rawDescription = item.purity
     ? `${item.name} (${formatPurityLabel(item.metalType, item.purity, lang)})`
     : item.name;
-  const huid = item.huid != null ? String(item.huid).trim() : "";
-  if (huid) {
-    rawDescription = `${rawDescription} · HUID ${huid}`;
-  }
   return {
     sno: serial,
     barcode: truncateText(item.barcode ?? "", 24),
-    description: truncateText(rawDescription, 96),
+    description: rawDescription,
     hsn,
     pcs: item.pcs,
     grossWeight: item.grossWeight,
@@ -380,11 +381,43 @@ function renderHeader(mljLogo: string, bisLogo: string): string {
     <img class="inv-mlj-logo" src="${escapeHtml(mljLogo)}" alt="MLJ" />
     <div>
       <div class="inv-shop-name">${escapeHtml(SHOP.nameLine1)}<br/><span class="inv-shop-sub">${escapeHtml(SHOP.nameLine2)}</span></div>
+      <div class="inv-shop-locality">${escapeHtml(SHOP.localityGu)}</div>
       <div class="inv-shop-contact">${escapeHtml(SHOP.address)}<br/>${escapeHtml(SHOP.phone)}</div>
     </div>
     <img class="inv-bis" src="${escapeHtml(bisLogo)}" alt="BIS Hallmark" />
   </div>
   <div class="inv-categories">${escapeHtml(SHOP.categories)}</div>`;
+}
+
+/** Short product label for the HUID list (sale-line name; not catalog remapping). */
+function huidListProductLabel(item: InvoiceItem): string {
+  const raw = item.name != null ? String(item.name).trim() : "";
+  if (!raw) return "";
+  // Keep the bracket note compact; full name remains in the items table.
+  if (raw.length <= 40) return raw;
+  return `${raw.slice(0, 39)}…`;
+}
+
+/** Option C: numbered sale-line HUIDs under Customer GSTIN (invoice-level list, not one product's ID). */
+function renderLineHuidList(sale: InvoiceSnapshot): string {
+  const lines = sale.items
+    .map((it, idx) => {
+      const huid = it.huid != null ? String(it.huid).trim() : "";
+      if (!huid) return null;
+      return { n: idx + 1, huid, productLabel: huidListProductLabel(it) };
+    })
+    .filter((x): x is { n: number; huid: string; productLabel: string } => x != null);
+  if (lines.length === 0) return "";
+  const body = lines
+    .map((l) => {
+      const label = l.productLabel ? ` (${escapeHtml(l.productLabel)})` : "";
+      return `<div class="inv-huid-line">${l.n}: ${escapeHtml(l.huid)}${label}</div>`;
+    })
+    .join("");
+  return `<div class="inv-huid-block" data-invoice-field="line-huids">
+    <div class="inv-huid-label">HUID:</div>
+    ${body}
+  </div>`;
 }
 
 function renderExchangeNote(sale: InvoiceSnapshot, lang: Language): string {
@@ -424,7 +457,12 @@ function renderMetaSection(fields: InvoiceFieldValues, L: ReturnType<typeof getI
   ])}`;
 }
 
-function renderCustomerSection(fields: InvoiceFieldValues, L: ReturnType<typeof getInvoiceLabels>): string {
+function renderCustomerSection(
+  fields: InvoiceFieldValues,
+  L: ReturnType<typeof getInvoiceLabels>,
+  sale?: InvoiceSnapshot,
+): string {
+  const huidBlock = sale ? renderLineHuidList(sale) : "";
   return `<div class="inv-section-title">${escapeHtml(L.detailsOfReceiver.replace(":", ""))}</div>
   ${renderPairInfoTable([
     {
@@ -450,7 +488,8 @@ function renderCustomerSection(fields: InvoiceFieldValues, L: ReturnType<typeof 
       leftValue: fields.customerMobile,
       leftFieldId: INVOICE_FIELD_ID.customerMobile,
     },
-  ])}`;
+  ])}
+  ${huidBlock}`;
 }
 
 function renderTaxTable(fields: InvoiceFieldValues): string {
@@ -632,7 +671,7 @@ function renderFrontPage(
     ${plan.showMeta ? `<div class="inv-tax-title">${escapeHtml(L.taxInvoice.toUpperCase())}</div>` : ""}
     ${plan.continued ? `<div class="inv-continued-banner">${escapeHtml(sale.invoiceNo)} — Continued</div>` : ""}
     ${plan.showMeta ? renderMetaSection(fields, L) : ""}
-    ${plan.showCustomer ? renderCustomerSection(fields, L) : ""}
+    ${plan.showCustomer ? renderCustomerSection(fields, L, sale) : ""}
     ${plan.showMeta ? renderExchangeNote(sale, lang) : ""}
   </div>` : "";
 
@@ -685,18 +724,96 @@ export function buildInvoiceHtml(sale: InvoiceSnapshot, lang: Language = "en"): 
 </html>`;
 }
 
-/** Opens a print window. Returns false if the popup was blocked. */
+const INVOICE_PREVIEW_HOST_ID = "mlj-invoice-preview-host";
+
+/** In-page fullscreen invoice preview when popups are blocked. */
+function openInvoicePreviewOverlay(html: string): void {
+  document.getElementById(INVOICE_PREVIEW_HOST_ID)?.remove();
+
+  const host = document.createElement("div");
+  host.id = INVOICE_PREVIEW_HOST_ID;
+  host.setAttribute("role", "dialog");
+  host.setAttribute("aria-label", "Invoice preview");
+  host.style.cssText =
+    "position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,0.55);display:flex;flex-direction:column;";
+
+  const bar = document.createElement("div");
+  bar.style.cssText =
+    "flex:0 0 auto;display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 12px;background:#1a1a1a;";
+
+  const mkBtn = (label: string, primary: boolean) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.style.cssText = primary
+      ? "padding:8px 16px;border:none;border-radius:8px;background:#8a6a2f;color:#fff;font-size:13px;cursor:pointer;"
+      : "padding:8px 16px;border:1px solid #666;border-radius:8px;background:#2a2a2a;color:#eee;font-size:13px;cursor:pointer;";
+    return b;
+  };
+
+  const closeBtn = mkBtn("Close", false);
+  const printBtn = mkBtn("Print", true);
+  const iframe = document.createElement("iframe");
+  iframe.title = "Invoice preview";
+  iframe.style.cssText = "flex:1 1 auto;width:100%;border:0;background:#fff;";
+  iframe.srcdoc = html;
+
+  const close = () => host.remove();
+  closeBtn.onclick = close;
+  printBtn.onclick = () => {
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+    } catch {
+      /* ignore */
+    }
+  };
+  host.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") close();
+  });
+
+  bar.append(printBtn, closeBtn);
+  host.append(bar, iframe);
+  document.body.appendChild(host);
+  closeBtn.focus();
+}
+
+/**
+ * Opens the GST invoice for preview/print.
+ * Prefers a new tab (blob URL). If the browser blocks popups, falls back to an
+ * in-page fullscreen preview so the invoice still opens.
+ * Returns false only when HTML could not be produced.
+ */
 export function printGSTInvoice(sale: InvoiceSnapshot, lang: Language = "en"): boolean {
-  const html = buildInvoiceHtml(sale, lang);
-  const win = window.open("", "_blank");
-  if (!win) return false;
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
+  let html: string;
+  try {
+    html = buildInvoiceHtml(sale, lang);
+  } catch {
+    return false;
+  }
+
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  let win: Window | null = null;
+  try {
+    win = window.open(url, "_blank");
+  } catch {
+    win = null;
+  }
+
+  if (win) {
+    // Keep blob alive until the tab has loaded; then allow GC.
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return true;
+  }
+
+  URL.revokeObjectURL(url);
+  openInvoicePreviewOverlay(html);
   return true;
 }
 
 export function invoiceNoFromSaleId(id: number): string {
+  // Canonical customer-facing invoice no. Legacy SALE-{id} remains on movements/historical_bills.
   return `MLJ-${String(id).padStart(6, "0")}`;
 }
 
@@ -773,35 +890,45 @@ export function invoiceFromExchange(ex: any, lang: Language = "en"): InvoiceSnap
 
 export function invoiceFromSavedSale(s: any, customer?: any, lang: Language = "en"): InvoiceSnapshot {
   const L = getInvoiceLabels(lang);
-  const items = (s.items ?? []).map((it: any) => ({
-    name: lineItemDisplayName(it, lang),
-    purity: it.purity,
-    metalType: it.metalType,
-    pcs: parseInt(String(it.pcs)) || 1,
-    grossWeight: it.grossWeight ?? "0",
-    netWeight: it.netWeight ?? "0",
-    metalValue: parseFloat(String(it.metalValue)) || 0,
-    makingChargeAmount: parseFloat(String(it.makingChargeAmount)) || 0,
-    taxableValue: parseFloat(String(it.taxableValue)) || 0,
-    gstAmount: parseFloat(String(it.gstAmount)) || 0,
-    metalRate: parseFloat(String(s.metal_rate ?? s.metalRate)) || 0,
-    hsnCode: JEWELLERY_HSN_CODE,
-    barcode: barcodeFromProductId(it.productId, it.barcode),
-    productId: it.productId ?? null,
-    huid: it.huid ?? null,
-  }));
+  const items = (s.items ?? []).map((it: any) => {
+    const storedHsn = it.hsnCode ?? it.hsn_code ?? null;
+    return {
+      name: lineItemDisplayName(it, lang),
+      purity: it.purity,
+      metalType: it.metalType,
+      pcs: parseInt(String(it.pcs)) || 1,
+      grossWeight: it.grossWeight ?? "0",
+      netWeight: it.netWeight ?? "0",
+      metalValue: parseFloat(String(it.metalValue)) || 0,
+      makingChargeAmount: parseFloat(String(it.makingChargeAmount)) || 0,
+      taxableValue: parseFloat(String(it.taxableValue)) || 0,
+      gstAmount: parseFloat(String(it.gstAmount)) || 0,
+      metalRate: parseFloat(String(s.metal_rate ?? s.metalRate)) || 0,
+      // Only pass HSN / barcode when snapshotted on the sale line — never invent for legacy rows.
+      hsnCode: storedHsn != null && String(storedHsn).trim() !== "" ? String(storedHsn).trim() : undefined,
+      barcode: (() => {
+        const stored = it.barcode != null ? String(it.barcode).trim() : "";
+        return stored || null;
+      })(),
+      productId: it.productId ?? null,
+      huid: it.huid ?? null,
+    };
+  });
   const subtotal = items.reduce((a: number, it: InvoiceItem) => a + it.taxableValue, 0);
   const gst = parseFloat(String(s.gst_amount ?? s.gstAmount)) || items.reduce((a: number, it: InvoiceItem) => a + (it.gstAmount ?? 0), 0);
   const total = parseFloat(String(s.totalAmount)) || subtotal + gst;
   const advancePaid = parseFloat(String(s.advancePaid)) || 0;
+  // Prefer API-enriched fields (already snapshot-aware) then optional customer arg.
   const snapshot: InvoiceSnapshot = {
     invoiceNo: invoiceNoFromSaleId(s.id),
     date: s.saleDate ?? new Date().toISOString().split("T")[0],
     customer: {
-      name: customer?.name ?? s.customerName ?? L.customerFallback,
-      mobile: customer?.mobile ?? s.customerMobile,
-      address: customer?.address ?? null,
-      city: customer?.city ?? s.customerCity ?? null,
+      name: s.customerName ?? customer?.name ?? L.customerFallback,
+      mobile: s.customerMobile ?? customer?.mobile,
+      address: s.customerAddress ?? customer?.address ?? null,
+      city: s.customerCity ?? customer?.city ?? null,
+      // Prefer sale snapshot so reprints stay accurate if customer GSTIN changes later.
+      gstin: s.customerGstin ?? s.customer_gstin ?? customer?.gstin ?? null,
       customerId: s.customerId ?? customer?.id ?? null,
     },
     items,

@@ -141,11 +141,11 @@ async function main() {
     const [sPay1, sPay2] = await Promise.all([
       api(`/sales/${sale.body.id}/payments`, owner.cookie, {
         method: "POST",
-        body: JSON.stringify({ amount: saleRemaining, paymentDate: today, notes: "s1" }),
+        body: JSON.stringify({ amount: saleRemaining, paymentDate: today, notes: "s1", paymentMethod: "cash" }),
       }),
       api(`/sales/${sale.body.id}/payments`, owner.cookie, {
         method: "POST",
-        body: JSON.stringify({ amount: saleRemaining, paymentDate: today, notes: "s2" }),
+        body: JSON.stringify({ amount: saleRemaining, paymentDate: today, notes: "s2", paymentMethod: "upi" }),
       }),
     ]);
     const saleAfter = await api(`/sales/${sale.body.id}`, owner.cookie);

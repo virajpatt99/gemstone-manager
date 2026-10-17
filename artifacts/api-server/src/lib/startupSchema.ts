@@ -665,6 +665,48 @@ export async function initializeSchema(): Promise<void> {
   await runSchemaStep("step_119", sql`
     ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS huid TEXT
   `);
+  await runSchemaStep("step_120", sql`
+    ALTER TABLE customers ADD COLUMN IF NOT EXISTS gstin TEXT
+  `);
+  await runSchemaStep("step_121", sql`
+    ALTER TABLE sales ADD COLUMN IF NOT EXISTS customer_gstin TEXT
+  `);
+  await runSchemaStep("step_122", sql`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ
+  `);
+  await runSchemaStep("step_123", sql`
+    ALTER TABLE attendance ADD COLUMN IF NOT EXISTS mark_status TEXT
+  `);
+  await runSchemaStep("step_124", sql`
+    ALTER TABLE sales ADD COLUMN IF NOT EXISTS customer_name_snapshot TEXT
+  `);
+  await runSchemaStep("step_125", sql`
+    ALTER TABLE sales ADD COLUMN IF NOT EXISTS customer_mobile_snapshot TEXT
+  `);
+  await runSchemaStep("step_126", sql`
+    ALTER TABLE sales ADD COLUMN IF NOT EXISTS customer_city_snapshot TEXT
+  `);
+  await runSchemaStep("step_127", sql`
+    ALTER TABLE sales ADD COLUMN IF NOT EXISTS customer_address_snapshot TEXT
+  `);
+  await runSchemaStep("step_128", sql`
+    ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS hsn_code TEXT
+  `);
+  await runSchemaStep("step_129", sql`
+    ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS gst_rate TEXT
+  `);
+  await runSchemaStep("step_130", sql`
+    ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS barcode TEXT
+  `);
+  await runSchemaStep("step_131", sql`
+    ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS display_code TEXT
+  `);
+  await runSchemaStep("step_132", sql`
+    ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_method TEXT
+  `);
+  await runSchemaStep("step_133", sql`
+    ALTER TABLE payments ADD COLUMN IF NOT EXISTS recorded_by INTEGER
+  `);
 
-  logger.info({ steps: 119 }, "Schema initialization complete");
+  logger.info({ steps: 133 }, "Schema initialization complete");
 }

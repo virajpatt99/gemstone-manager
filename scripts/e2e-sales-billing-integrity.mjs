@@ -225,7 +225,7 @@ async function main() {
     const partialAmt = Math.round(itemPartial.lineTotal * 0.4 * 100) / 100;
     const payF = await api(`/sales/${saleF.body?.id}/payments`, owner.cookie, {
       method: "POST",
-      body: JSON.stringify({ amount: partialAmt, paymentDate: today, notes: "partial" }),
+      body: JSON.stringify({ amount: partialAmt, paymentDate: today, notes: "partial", paymentMethod: "cash" }),
     });
     const saleFAfter = await api(`/sales/${saleF.body?.id}`, owner.cookie);
     const payFList = await api(`/sales/${saleF.body?.id}/payments`, owner.cookie);
@@ -261,6 +261,7 @@ async function main() {
       body: JSON.stringify({
         amount: itemOver.lineTotal + 100,
         paymentDate: today,
+        paymentMethod: "cash",
       }),
     });
     const afterG = await api(`/sales/${saleG.body?.id}`, owner.cookie);
@@ -276,7 +277,7 @@ async function main() {
     // H — negative payment
     const negPay = await api(`/sales/${saleG.body?.id}/payments`, owner.cookie, {
       method: "POST",
-      body: JSON.stringify({ amount: -50, paymentDate: today }),
+      body: JSON.stringify({ amount: -50, paymentDate: today, paymentMethod: "cash" }),
     });
     expect(
       "H_negative_payment",
@@ -305,11 +306,11 @@ async function main() {
     const [conc1, conc2] = await Promise.all([
       api(`/sales/${saleI.body?.id}/payments`, owner.cookie, {
         method: "POST",
-        body: JSON.stringify({ amount: remainingI, paymentDate: today, notes: "c1" }),
+        body: JSON.stringify({ amount: remainingI, paymentDate: today, notes: "c1", paymentMethod: "cash" }),
       }),
       api(`/sales/${saleI.body?.id}/payments`, owner.cookie, {
         method: "POST",
-        body: JSON.stringify({ amount: remainingI, paymentDate: today, notes: "c2" }),
+        body: JSON.stringify({ amount: remainingI, paymentDate: today, notes: "c2", paymentMethod: "upi" }),
       }),
     ]);
     const saleIAfter = await api(`/sales/${saleI.body?.id}`, owner.cookie);
@@ -358,6 +359,7 @@ async function main() {
       body: JSON.stringify({
         amount: parseFloat(beforeK.body?.remainingAmount) + 500,
         paymentDate: today,
+        paymentMethod: "cash",
       }),
     });
     const afterK = await api(`/sales/${saleF.body?.id}`, owner.cookie);

@@ -251,11 +251,14 @@ export function listItemTypes(options?: { metal?: "gold" | "silver"; query?: str
 }
 
 export {
+  canonicalSaleInvoiceNo,
   formatMaterialLotBusinessRef,
   formatMovementBusinessRef,
   formatProductBusinessRef,
   formatPurchaseBusinessRef,
   formatSaleBusinessRef,
+  legacySaleMovementRef,
+  parseSaleIdFromInvoiceRef,
   productBarcodeOrNull,
 } from "./businessReferences";
 

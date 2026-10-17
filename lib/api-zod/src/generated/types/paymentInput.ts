@@ -5,9 +5,11 @@
  * Jewelry Shop Management API
  * OpenAPI spec version: 0.1.0
  */
+import type { SalePaymentMethod } from './salePaymentMethod';
 
 export interface PaymentInput {
   amount: number;
   paymentDate: Date;
   notes?: string;
+  paymentMethod: SalePaymentMethod;
 }

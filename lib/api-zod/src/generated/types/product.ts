@@ -17,6 +17,11 @@ export interface Product {
   quantity: number;
   /** @nullable */
   notes?: string | null;
+  /**
+     * Optional Hallmark Unique ID (HUID)
+     * @nullable
+     */
+  huid?: string | null;
   images?: ProductImage[];
   createdAt: Date;
   updatedAt: Date;

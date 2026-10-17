@@ -29,6 +29,13 @@ export const salesTable = pgTable("sales", {
   voidedBy: integer("voided_by"),
   voidReason: text("void_reason"),
   idempotencyKey: text("idempotency_key"),
+  /** GSTIN captured on this bill (snapshot; may differ from current customer.gstin). */
+  customerGstin: text("customer_gstin"),
+  /** Bill-time customer demographics (immutable for reprints when present). */
+  customerNameSnapshot: text("customer_name_snapshot"),
+  customerMobileSnapshot: text("customer_mobile_snapshot"),
+  customerCitySnapshot: text("customer_city_snapshot"),
+  customerAddressSnapshot: text("customer_address_snapshot"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });
@@ -54,6 +61,13 @@ export const saleItemsTable = pgTable("sale_items", {
   description: text("description"),
   /** Optional Hallmark Unique ID captured on this bill line (snapshot). */
   huid: text("huid"),
+  /** HSN stored at sale time (e.g. 7113). Null on legacy lines — do not invent on reprint. */
+  hsnCode: text("hsn_code"),
+  /** GST rate percent as applied at sale time (e.g. "3"). Null on legacy lines. */
+  gstRate: text("gst_rate"),
+  /** Product barcode / display code frozen at sale time for invoice identity. */
+  barcode: text("barcode"),
+  displayCode: text("display_code"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -63,6 +77,10 @@ export const paymentsTable = pgTable("payments", {
   amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
   paymentDate: date("payment_date").notNull(),
   notes: text("notes"),
+  /** Tender for this payment row. Null on legacy rows — do not invent. */
+  paymentMethod: text("payment_method"),
+  /** User id who recorded this payment. Null on legacy rows — do not invent. */
+  recordedBy: integer("recorded_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

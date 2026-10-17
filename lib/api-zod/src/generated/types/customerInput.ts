@@ -10,5 +10,6 @@ export interface CustomerInput {
   name: string;
   mobile: string;
   address?: string;
+  city?: string;
   notes?: string;
 }

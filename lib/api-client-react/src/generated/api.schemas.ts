@@ -7,6 +7,8 @@
  */
 export interface HealthStatus {
   status: string;
+  /** Connected database name when available (local safety checks) */
+  database?: string;
 }
 
 export interface ErrorEnvelope {
@@ -122,6 +124,11 @@ export interface Product {
   quantity: number;
   /** @nullable */
   notes?: string | null;
+  /**
+     * Optional Hallmark Unique ID (HUID)
+     * @nullable
+     */
+  huid?: string | null;
   images?: ProductImage[];
   createdAt: string;
   updatedAt: string;
@@ -146,6 +153,8 @@ export interface ProductInput {
   purity: string;
   quantity: number;
   notes?: string;
+  /** Optional Hallmark Unique ID (HUID) */
+  huid?: string;
 }
 
 export type ProductUpdateCategory = typeof ProductUpdateCategory[keyof typeof ProductUpdateCategory];
@@ -167,6 +176,8 @@ export interface ProductUpdate {
   purity?: string;
   quantity?: number;
   notes?: string;
+  /** @nullable */
+  huid?: string | null;
 }
 
 export interface Customer {
@@ -176,6 +187,8 @@ export interface Customer {
   /** @nullable */
   address?: string | null;
   /** @nullable */
+  city?: string | null;
+  /** @nullable */
   notes?: string | null;
   createdAt: string;
 }
@@ -184,6 +197,7 @@ export interface CustomerInput {
   name: string;
   mobile: string;
   address?: string;
+  city?: string;
   notes?: string;
 }
 
@@ -191,6 +205,7 @@ export interface CustomerUpdate {
   name?: string;
   mobile?: string;
   address?: string;
+  city?: string;
   notes?: string;
 }
 
@@ -236,6 +251,11 @@ export interface SaleItem {
   lineTotal?: string | null;
   /** @nullable */
   description?: string | null;
+  /**
+     * Optional Hallmark Unique ID for this sale line
+     * @nullable
+     */
+  huid?: string | null;
 }
 
 export interface Sale {
@@ -286,6 +306,20 @@ export interface SaleUpdate {
   status?: SaleUpdateStatus;
 }
 
+/**
+ * Allowed tender methods for sale payments
+ */
+export type SalePaymentMethod = typeof SalePaymentMethod[keyof typeof SalePaymentMethod];
+
+
+export const SalePaymentMethod = {
+  cash: 'cash',
+  upi: 'upi',
+  bank_transfer: 'bank_transfer',
+  card: 'card',
+  mixed: 'mixed',
+} as const;
+
 export interface Payment {
   id: number;
   saleId: number;
@@ -293,6 +327,16 @@ export interface Payment {
   paymentDate: string;
   /** @nullable */
   notes?: string | null;
+  /**
+     * Tender for this payment row. Null on legacy rows.
+     * @nullable
+     */
+  paymentMethod?: string | null;
+  /**
+     * User id who recorded this payment. Null on legacy rows.
+     * @nullable
+     */
+  recordedBy?: number | null;
   createdAt: string;
 }
 
@@ -300,6 +344,7 @@ export interface PaymentInput {
   amount: number;
   paymentDate: string;
   notes?: string;
+  paymentMethod: SalePaymentMethod;
 }
 
 export type DashboardSummaryCategoryCountsItem = {

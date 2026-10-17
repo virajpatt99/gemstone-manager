@@ -19,13 +19,31 @@ import {
   computeSaleLineItem,
   assertSubmittedMoney,
   derivePaymentState,
+  SALE_LINE_DEFAULT_HSN,
+  SALE_LINE_GST_RATE_PERCENT,
   type ComputedSaleLine,
 } from "../lib/saleCalculation";
 import { isRebillFulfilment, validateCustomOrderSaleLink } from "../lib/customOrderRules";
 import { productTracksInventoryStock } from "../lib/inventoryStock";
 import { normalizeHuid, validateHuidInput } from "../lib/huid";
+import { legacySaleMovementRef } from "@workspace/jewellery-items";
+import { normalizeSalePaymentMethod } from "../lib/salePaymentMethods";
 
 const router = Router();
+
+/** Prefer bill-time customer snapshots; fall back to live customer only when snapshot is missing. */
+function customerFieldsForSale(saleRow: any, customer: any) {
+  const snapName = saleRow.customerNameSnapshot ?? saleRow.customer_name_snapshot ?? null;
+  const snapMobile = saleRow.customerMobileSnapshot ?? saleRow.customer_mobile_snapshot ?? null;
+  const snapCity = saleRow.customerCitySnapshot ?? saleRow.customer_city_snapshot ?? null;
+  const snapAddress = saleRow.customerAddressSnapshot ?? saleRow.customer_address_snapshot ?? null;
+  return {
+    customerName: (snapName != null && String(snapName).trim() !== "" ? String(snapName) : null) ?? customer?.name ?? null,
+    customerMobile: (snapMobile != null && String(snapMobile).trim() !== "" ? String(snapMobile) : null) ?? customer?.mobile ?? null,
+    customerCity: (snapCity != null && String(snapCity).trim() !== "" ? String(snapCity) : null) ?? customer?.city ?? null,
+    customerAddress: (snapAddress != null && String(snapAddress).trim() !== "" ? String(snapAddress) : null) ?? customer?.address ?? null,
+  };
+}
 
 const FINANCIAL_PATCH_FIELDS = [
   "advancePaid",
@@ -67,14 +85,12 @@ async function enrichSale(s: any) {
   }
 
   const items = await getSaleItems(s, product, extra);
+  const customerFields = customerFieldsForSale(s, customer);
 
   return {
     ...s,
-    customerName: customer?.name ?? null,
-    customerMobile: customer?.mobile ?? null,
-    customerCity: customer?.city ?? null,
-    customerAddress: customer?.address ?? null,
-    productName: product?.name ?? items[0]?.productName ?? null,
+    ...customerFields,
+    productName: items[0]?.productName ?? product?.name ?? null,
     productCategory: product?.category ?? items[0]?.productCategory ?? null,
     ...extra,
     soldByName,
@@ -155,6 +171,21 @@ router.post("/sales", requireStaff, async (req, res) => {
 
     if (!customerId || !saleDate) {
       res.status(400).json({ error: "Customer and sale date are required" });
+      return;
+    }
+
+    // Same validated tender for sale header + initial payment row.
+    // Missing/blank → default cash (existing create behaviour). Explicit unsupported → 400.
+    const paymentMethodRaw = paymentMethod ?? req.body.payment_method;
+    const paymentMethodProvided =
+      paymentMethodRaw != null && String(paymentMethodRaw).trim() !== "";
+    const resolvedPaymentMethod = paymentMethodProvided
+      ? normalizeSalePaymentMethod(paymentMethodRaw)
+      : normalizeSalePaymentMethod("cash");
+    if (!resolvedPaymentMethod) {
+      res.status(400).json({
+        error: "paymentMethod is required (cash, upi, bank_transfer, card, or mixed)",
+      });
       return;
     }
 
@@ -298,6 +329,25 @@ router.post("/sales", requireStaff, async (req, res) => {
         if (existing) return existing;
       }
 
+      const customerGstinRaw =
+        req.body.customerGstin != null
+          ? String(req.body.customerGstin).trim().toUpperCase()
+          : req.body.customer_gstin != null
+            ? String(req.body.customer_gstin).trim().toUpperCase()
+            : "";
+      const customerGstinSnapshot = customerGstinRaw || null;
+      const updateCustomerGstinExplicit =
+        req.body.updateCustomerGstin === true || req.body.update_customer_gstin === true;
+
+      const [custForSnapshot] = await tx
+        .select()
+        .from(customersTable)
+        .where(eq(customersTable.id, customerId))
+        .limit(1);
+      if (!custForSnapshot) {
+        throw new DomainError("NOT_FOUND", "Customer not found");
+      }
+
       const [created] = await tx.insert(salesTable).values({
         customerId,
         productId: lineItems[0].productId,
@@ -307,7 +357,7 @@ router.post("/sales", requireStaff, async (req, res) => {
         remainingAmount: String(paymentState.remainingAmount),
         notes,
         status: paymentState.status,
-        paymentMethod: paymentMethod || "cash",
+        paymentMethod: resolvedPaymentMethod,
         metalRate: String(rate),
         metalValue: String(aggMetalValue),
         makingChargeAmount: String(aggMaking),
@@ -321,7 +371,53 @@ router.post("/sales", requireStaff, async (req, res) => {
         soldBy: resolvedSoldBy,
         billPhotoUrl: billPhotoUrl || null,
         idempotencyKey: idemKey,
+        customerGstin: customerGstinSnapshot,
+        customerNameSnapshot: custForSnapshot.name ?? null,
+        customerMobileSnapshot: custForSnapshot.mobile ?? null,
+        customerCitySnapshot: custForSnapshot.city ?? null,
+        customerAddressSnapshot: custForSnapshot.address ?? null,
       }).returning();
+
+      // Sale-time GSTIN snapshot is authoritative for the invoice.
+      // Customer master: fill only when empty, or overwrite only when explicitly requested; always audit.
+      if (customerGstinSnapshot) {
+        const existingGstin = String(custForSnapshot.gstin ?? "").trim().toUpperCase();
+        const sessionUser = req.session.user;
+        if (!existingGstin) {
+          await tx
+            .update(customersTable)
+            .set({ gstin: customerGstinSnapshot })
+            .where(eq(customersTable.id, customerId));
+          await insertAuditLog(
+            tx,
+            sessionUser?.id ?? null,
+            sessionUser?.name ?? null,
+            "customer_gstin_filled_from_sale",
+            "customer",
+            customerId,
+            { saleId: created.id, gstin: customerGstinSnapshot, policy: "fill_if_empty" },
+          );
+        } else if (updateCustomerGstinExplicit && existingGstin !== customerGstinSnapshot) {
+          await tx
+            .update(customersTable)
+            .set({ gstin: customerGstinSnapshot })
+            .where(eq(customersTable.id, customerId));
+          await insertAuditLog(
+            tx,
+            sessionUser?.id ?? null,
+            sessionUser?.name ?? null,
+            "customer_gstin_updated_from_sale",
+            "customer",
+            customerId,
+            {
+              saleId: created.id,
+              previous: existingGstin,
+              gstin: customerGstinSnapshot,
+              policy: "explicit_updateCustomerGstin",
+            },
+          );
+        }
+      }
 
       const itemDescParts: string[] = [];
       let headerMetalType = "gold";
@@ -351,7 +447,7 @@ router.post("/sales", requireStaff, async (req, res) => {
 
       for (const [idx, it] of lineItems.entries()) {
         const locked = await tx.execute(
-          sql`SELECT id, name, quantity, weight, gross_weight, purity, metal_type, origin_type FROM products WHERE id = ${it.productId} FOR UPDATE`,
+          sql`SELECT id, name, quantity, weight, gross_weight, purity, metal_type, origin_type, barcode, display_code FROM products WHERE id = ${it.productId} FOR UPDATE`,
         );
         const prodRow = locked.rows[0] as Record<string, unknown> | undefined;
         if (!prodRow) {
@@ -365,12 +461,16 @@ router.post("/sales", requireStaff, async (req, res) => {
           grossWeight: prodRow.gross_weight as string | null,
           purity: prodRow.purity as string,
           metalType: prodRow.metal_type as string,
+          barcode: (prodRow.barcode as string | null) ?? null,
+          displayCode: (prodRow.display_code as string | null) ?? null,
         };
         const computed = computedLines[idx];
         const metalType = it.metalType || (prod.metalType === "silver" ? "silver" : "gold");
         if (idx === 0) headerMetalType = metalType === "silver" ? "silver" : "gold";
 
         const lineHuid = lineHuids[idx] ?? null;
+        const lineHsnRaw = it.hsnCode != null ? String(it.hsnCode).trim() : it.hsn_code != null ? String(it.hsn_code).trim() : "";
+        const lineHsn = lineHsnRaw || SALE_LINE_DEFAULT_HSN;
         await tx.insert(saleItemsTable).values({
           saleId: created.id,
           productId: it.productId,
@@ -388,6 +488,10 @@ router.post("/sales", requireStaff, async (req, res) => {
           lineTotal: String(computed.lineTotal),
           description: it.description ?? prod.name ?? null,
           huid: lineHuid,
+          hsnCode: lineHsn,
+          gstRate: String(SALE_LINE_GST_RATE_PERCENT),
+          barcode: prod.barcode,
+          displayCode: prod.displayCode,
         });
 
         const originType = prodRow.origin_type as string | null | undefined;
@@ -414,13 +518,13 @@ router.post("/sales", requireStaff, async (req, res) => {
         itemDescParts.push(`${prod.name} · ${prod.purity ?? ""} · ${prod.weight}g`);
       }
 
-      const [cust] = await tx.select().from(customersTable).where(eq(customersTable.id, customerId));
-      const billNum = `SALE-${String(created.id).padStart(6, "0")}`;
+      // Legacy SALE-###### kept for historical_bills + stock_movements (alias of same sales.id as MLJ-######).
+      const billNum = legacySaleMovementRef(created.id);
       const itemDesc = itemDescParts.length ? itemDescParts.join("  |  ") : "Jewelry Item";
       const [histBill] = await tx.insert(historicalBillsTable).values({
         billNumber: billNum,
-        customerName: cust?.name ?? "Unknown",
-        customerMobile: cust?.mobile ?? null,
+        customerName: custForSnapshot.name ?? "Unknown",
+        customerMobile: custForSnapshot.mobile ?? null,
         billDate: saleDate || null,
         year: saleDate ? parseInt(saleDate.split("-")[0]) : new Date().getFullYear(),
         item: itemDesc,
@@ -440,16 +544,18 @@ router.post("/sales", requireStaff, async (req, res) => {
         await tx.execute(sql`UPDATE historical_bills SET bill_type = 'sales', metal_type = ${headerMetalType} WHERE id = ${histBill.id}`);
       }
 
+      const sessionUser = req.session.user;
+
       if (paymentState.advancePaid > 0) {
         await tx.insert(paymentsTable).values({
           saleId: created.id,
           amount: String(paymentState.advancePaid),
           paymentDate: saleDate,
           notes: "Payment at sale",
+          paymentMethod: resolvedPaymentMethod,
+          recordedBy: resolvedSoldBy ?? sessionUser?.id ?? null,
         });
       }
-
-      const sessionUser = req.session.user;
       for (const [productId, mov] of stockLedgerByProduct) {
         await insertStockMovement(tx, {
           movementType: "sale",
@@ -631,6 +737,15 @@ router.post("/sales/:id/payments", requireStaff, async (req, res) => {
   try {
     const saleId = parseInt(req.params.id as string);
     const { amount, paymentDate, notes } = req.body;
+    const paymentMethodNorm = normalizeSalePaymentMethod(
+      req.body.paymentMethod ?? req.body.payment_method,
+    );
+    if (!paymentMethodNorm) {
+      res.status(400).json({
+        error: "paymentMethod is required (cash, upi, bank_transfer, card, or mixed)",
+      });
+      return;
+    }
 
     const payAmount = parseFloat(String(amount));
     if (!Number.isFinite(payAmount) || payAmount <= 0) {
@@ -643,10 +758,11 @@ router.post("/sales/:id/payments", requireStaff, async (req, res) => {
     }
 
     const roundedAmount = roundMoney(payAmount);
+    const sessionUser = req.session.user!;
 
     const payment = await db.transaction(async (tx) => {
       const locked = await tx.execute(
-        sql`SELECT id, total_amount, advance_paid, status, voided_at FROM sales WHERE id = ${saleId} FOR UPDATE`,
+        sql`SELECT id, total_amount, advance_paid, status, voided_at, payment_method FROM sales WHERE id = ${saleId} FOR UPDATE`,
       );
       const saleRow = locked.rows[0] as {
         id: number;
@@ -654,6 +770,7 @@ router.post("/sales/:id/payments", requireStaff, async (req, res) => {
         advance_paid: string;
         status: string;
         voided_at: string | null;
+        payment_method: string | null;
       } | undefined;
       if (!saleRow) {
         throw new DomainError("NOT_FOUND");
@@ -670,11 +787,14 @@ router.post("/sales/:id/payments", requireStaff, async (req, res) => {
         throw new DomainError("OVERPAYMENT");
       }
 
+      // Do not update sales.payment_method — original tender stays immutable.
       const [createdPayment] = await tx.insert(paymentsTable).values({
         saleId,
         amount: String(roundedAmount),
         paymentDate,
         notes: notes || null,
+        paymentMethod: paymentMethodNorm,
+        recordedBy: sessionUser.id,
       }).returning();
 
       const paymentState = derivePaymentState(total, currentAdvance + roundedAmount);
@@ -683,6 +803,23 @@ router.post("/sales/:id/payments", requireStaff, async (req, res) => {
         remainingAmount: String(paymentState.remainingAmount),
         status: paymentState.status,
       }).where(eq(salesTable.id, saleId));
+
+      await insertAuditLog(
+        tx,
+        sessionUser.id,
+        sessionUser.name ?? null,
+        "sale_payment_added",
+        "sale",
+        saleId,
+        {
+          paymentId: createdPayment.id,
+          amount: String(roundedAmount),
+          paymentDate,
+          paymentMethod: paymentMethodNorm,
+          recordedBy: sessionUser.id,
+          originalSalePaymentMethod: saleRow.payment_method ?? null,
+        },
+      );
 
       return createdPayment;
     });
@@ -780,7 +917,7 @@ router.post("/sales/:id/void", requireManagement, async (req, res) => {
             quantityDelta: restoreQty,
             quantityBefore: prod.quantity,
             quantityAfter: newQty,
-            reference: `SALE-${String(saleId).padStart(6, "0")}`,
+            reference: legacySaleMovementRef(saleId),
             userId: sessionUser.id,
             userName: sessionUser.name ?? null,
             reason,
@@ -801,7 +938,7 @@ router.post("/sales/:id/void", requireManagement, async (req, res) => {
         voidReason: reason,
       }).where(eq(salesTable.id, saleId));
 
-      const billNumber = `SALE-${String(saleId).padStart(6, "0")}`;
+      const billNumber = legacySaleMovementRef(saleId);
       await insertAuditLog(
         tx,
         sessionUser.id,

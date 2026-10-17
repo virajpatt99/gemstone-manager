@@ -13,6 +13,8 @@ export interface Customer {
   /** @nullable */
   address?: string | null;
   /** @nullable */
+  city?: string | null;
+  /** @nullable */
   notes?: string | null;
   createdAt: Date;
 }

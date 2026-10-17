@@ -14,4 +14,6 @@ export interface ProductInput {
   purity: string;
   quantity: number;
   notes?: string;
+  /** Optional Hallmark Unique ID (HUID) */
+  huid?: string;
 }

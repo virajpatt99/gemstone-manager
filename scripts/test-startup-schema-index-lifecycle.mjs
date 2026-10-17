@@ -24,9 +24,9 @@ const steps = [...src.matchAll(/runSchemaStep\("(step_\d+)",\s*sql`([\s\S]*?)`\)
   body: norm(m[2]),
 }));
 
-check("steps_parsed", steps.length === 119, `steps=${steps.length}`);
+check("steps_parsed", steps.length === 133, `steps=${steps.length}`);
 check("steps_sequential", steps.every((s, i) => s.step === `step_${i + 1}`));
-check("completion_logs_119_steps", /logger\.info\(\{ steps: 119 \}, "Schema initialization complete"\)/.test(src));
+check("completion_logs_133_steps", /logger\.info\(\{ steps: 133 \}, "Schema initialization complete"\)/.test(src));
 check(
   "step_118_products_huid",
   steps.some((s) => s.step === "step_118" && s.body.includes("products") && s.body.includes("huid")),
@@ -34,6 +34,42 @@ check(
 check(
   "step_119_sale_items_huid",
   steps.some((s) => s.step === "step_119" && s.body.includes("sale_items") && s.body.includes("huid")),
+);
+check(
+  "step_120_customers_gstin",
+  steps.some((s) => s.step === "step_120" && s.body.includes("customers") && s.body.includes("gstin")),
+);
+check(
+  "step_121_sales_customer_gstin",
+  steps.some((s) => s.step === "step_121" && s.body.includes("sales") && s.body.includes("customer_gstin")),
+);
+check(
+  "step_122_users_archived_at",
+  steps.some((s) => s.step === "step_122" && s.body.includes("users") && s.body.includes("archived_at")),
+);
+check(
+  "step_123_attendance_mark_status",
+  steps.some((s) => s.step === "step_123" && s.body.includes("attendance") && s.body.includes("mark_status")),
+);
+check(
+  "step_124_sales_customer_name_snapshot",
+  steps.some((s) => s.step === "step_124" && s.body.includes("customer_name_snapshot")),
+);
+check(
+  "step_128_sale_items_hsn_code",
+  steps.some((s) => s.step === "step_128" && s.body.includes("sale_items") && s.body.includes("hsn_code")),
+);
+check(
+  "step_131_sale_items_display_code",
+  steps.some((s) => s.step === "step_131" && s.body.includes("sale_items") && s.body.includes("display_code")),
+);
+check(
+  "step_132_payments_payment_method",
+  steps.some((s) => s.step === "step_132" && s.body.includes("payments") && s.body.includes("payment_method")),
+);
+check(
+  "step_133_payments_recorded_by",
+  steps.some((s) => s.step === "step_133" && s.body.includes("payments") && s.body.includes("recorded_by")),
 );
 
 const created = [];

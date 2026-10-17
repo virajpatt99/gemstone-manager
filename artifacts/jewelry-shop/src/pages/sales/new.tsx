@@ -87,6 +87,7 @@ export default function NewSalePage() {
 
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+  const [customerGstin, setCustomerGstin] = useState("");
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [showAddCustomer, setShowAddCustomer] = useState(false);
   const [newCustName, setNewCustName] = useState("");
@@ -304,6 +305,10 @@ export default function NewSalePage() {
         return;
       }
     }
+    const customName =
+      isCustomBillLine
+        ? String(product.name ?? "").trim() || productDisplayName(product, lang)
+        : "";
     setLineItems((prev) => [...prev, {
       key: String(++itemKeyRef.current),
       product,
@@ -312,7 +317,8 @@ export default function NewSalePage() {
       grossWeight: product.gross_weight ? String(product.gross_weight) : "",
       makingChargeType: product.making_charge_type === "percentage" ? "percentage" : "fixed",
       makingChargeValue: product.making_charge ? String(product.making_charge) : "",
-      displayNameOverride: "",
+      // Preserve free-text customised description on the bill line.
+      displayNameOverride: customName,
       huid: String(product.huid ?? "").trim(),
       ...(customOrderId != null ? { customOrderId } : {}),
     }]);
@@ -510,6 +516,7 @@ export default function NewSalePage() {
         mobile: selectedCustomer?.mobile,
         address: selectedCustomer?.address,
         city: selectedCustomer?.city,
+        gstin: customerGstin.trim() || null,
         customerId: selectedCustomer?.id ?? null,
       },
       items: buildItems().map((it) => ({
@@ -527,6 +534,8 @@ export default function NewSalePage() {
         barcode: it.barcode,
         productId: it.productId,
         huid: it.huid ?? null,
+        // Preview matches what create will snapshot (7113); persisted on sale_items at save.
+        hsnCode: "7113",
       })),
       metalRate: rate,
       subtotal,
@@ -583,6 +592,9 @@ export default function NewSalePage() {
           soldBy: soldBy || undefined,
           billPhotoUrl: canUploadBillPhoto ? (billPhotoUrl || undefined) : undefined,
           items: buildItems(),
+          ...(customerGstin.trim()
+            ? { customerGstin: customerGstin.trim().toUpperCase() }
+            : {}),
           ...(customOrderIdRef.current != null ? { customOrderId: customOrderIdRef.current } : {}),
         }),
       });
@@ -996,16 +1008,29 @@ export default function NewSalePage() {
             <User size={16} className="text-primary" /> {t("customer")}
           </p>
           {selectedCustomer ? (
-            <div className="flex items-center gap-3 p-3 bg-background rounded-xl border border-primary/30">
-              <div className="flex-1">
-                <p className="font-semibold text-foreground text-sm">{selectedCustomer.name}</p>
-                <p className="text-xs text-muted-foreground">{selectedCustomer.mobile}</p>
+            <div className="space-y-2">
+              <div className="flex items-center gap-3 p-3 bg-background rounded-xl border border-primary/30">
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-foreground text-sm">{selectedCustomer.name}</p>
+                  <p className="text-xs text-muted-foreground">{selectedCustomer.mobile}</p>
+                </div>
+                {!customOrderLockCustomer && (
+                  <button onClick={() => { setSelectedCustomer(null); setCustomerGstin(""); setCustomerSearch(""); }} className="w-7 h-7 bg-secondary rounded-full flex items-center justify-center">
+                    <X size={13} className="text-muted-foreground" />
+                  </button>
+                )}
               </div>
-              {!customOrderLockCustomer && (
-                <button onClick={() => { setSelectedCustomer(null); setCustomerSearch(""); }} className="w-7 h-7 bg-secondary rounded-full flex items-center justify-center">
-                  <X size={13} className="text-muted-foreground" />
-                </button>
-              )}
+              <div>
+                <label className="block text-[10px] text-muted-foreground mb-1 font-medium">{t("customerGstin")}</label>
+                <input
+                  type="text"
+                  value={customerGstin}
+                  onChange={(e) => setCustomerGstin(e.target.value.toUpperCase())}
+                  placeholder="24AAAAA0000A1Z5"
+                  maxLength={15}
+                  className="w-full h-10 px-3 rounded-xl bg-background border border-border text-sm uppercase tracking-wide"
+                />
+              </div>
             </div>
           ) : (
             <div>
@@ -1023,7 +1048,11 @@ export default function NewSalePage() {
                   {(customers as any[] ?? []).length > 0 ? (
                     (customers as any[] ?? []).slice(0, 5).map((c: any) => (
                       <button key={c.id}
-                        onClick={() => { setSelectedCustomer(c); setCustomerSearch(""); }}
+                        onClick={() => {
+                          setSelectedCustomer(c);
+                          setCustomerGstin(String(c.gstin ?? "").trim().toUpperCase());
+                          setCustomerSearch("");
+                        }}
                         className="flex items-center gap-3 p-3 bg-background rounded-xl border border-border text-left hover:border-primary/40 active:scale-95 transition-all">
                         <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
                           <span className="text-primary font-bold text-sm">{c.name[0]}</span>

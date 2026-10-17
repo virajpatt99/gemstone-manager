@@ -1,5 +1,7 @@
 import { db, saleItemsTable, productsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
+export { saleLineProductDisplayName } from "./saleItemDisplay";
+import { saleLineProductDisplayName } from "./saleItemDisplay";
 
 export function aggregateSaleItemQuantities(
   items: Array<{ productId: number; pcs?: number | null }>,
@@ -25,11 +27,24 @@ export async function getSaleItems(sale: any, product?: any, extra?: any): Promi
   if (rows.length > 0) {
     return Promise.all(rows.map(async (it) => {
       const [p] = await db.select().from(productsTable).where(eq(productsTable.id, it.productId));
+      const lineDescription = it.description?.trim() || null;
+      const originType = p?.originType ?? null;
       return {
         ...it,
-        productName: p?.name ?? it.description ?? null,
+        productName: saleLineProductDisplayName({
+          description: lineDescription,
+          liveProductName: p?.name ?? null,
+          originType,
+        }),
         productCategory: p?.category ?? null,
+        // Prefer snapshotted refs; fall back to live product only when snapshot missing.
+        barcode: (it.barcode?.trim() || p?.barcode || null) as string | null,
+        displayCode: (it.displayCode?.trim() || p?.displayCode || null) as string | null,
+        hsnCode: it.hsnCode ?? null,
+        gstRate: it.gstRate ?? null,
         itemTypeKey: p?.itemTypeKey ?? null,
+        originType,
+        description: lineDescription ?? it.description ?? null,
       };
     }));
   }
@@ -57,5 +72,9 @@ export async function getSaleItems(sale: any, product?: any, extra?: any): Promi
     description: product?.name ?? null,
     productName: product?.name ?? null,
     productCategory: product?.category ?? null,
+    barcode: product?.barcode ?? null,
+    displayCode: product?.displayCode ?? null,
+    hsnCode: null,
+    gstRate: null,
   }];
 }
