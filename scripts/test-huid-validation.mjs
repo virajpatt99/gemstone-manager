@@ -36,7 +36,10 @@ check("bill_ui_not_address_for_city", !newSale.includes("address: newCustCity.tr
 
 const gst = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/gst-invoice.ts"), "utf8");
 check("invoice_city_only", gst.includes("cityOnly") && gst.includes("never fall back to address"));
-check("invoice_huid_in_description", gst.includes("HUID ${huid}") || gst.includes("HUID "));
+check(
+  "invoice_huid_under_gstin_block",
+  gst.includes("renderLineHuidList") && gst.includes("inv-huid-block") && !gst.includes("· HUID ${huid}"),
+);
 
 const csv = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/wePrintLabelsCsvExport.ts"), "utf8");
 check("csv_huid_column", csv.includes('"HUID"') && csv.includes("wePrintHuid"));

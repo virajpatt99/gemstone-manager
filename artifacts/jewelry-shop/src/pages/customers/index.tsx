@@ -148,10 +148,10 @@ export default function CustomersPage() {
                       <p className="text-sm font-medium text-foreground">{customer.mobile}</p>
                     </div>
                   )}
-                  {customer.address && (
+                  {customer.city && (
                     <div className="flex items-center gap-1 mt-0.5">
                       <MapPin size={11} className="text-muted-foreground shrink-0" />
-                      <p className="text-xs text-muted-foreground truncate">{customer.address}</p>
+                      <p className="text-xs text-muted-foreground truncate" data-testid={`customer-city-${customer.id}`}>{customer.city}</p>
                     </div>
                   )}
                 </div>

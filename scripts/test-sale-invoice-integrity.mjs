@@ -119,9 +119,12 @@ check("canonical_invoice_no", inv.invoiceNo === "MLJ-001001");
 
 const html = buildInvoiceHtml(inv, "en");
 check("html_contains_snapshotted_customer", html.includes("Snapshotted Customer"));
+check("html_contains_snapshotted_city", html.includes("Veraval"));
+check("html_city_slot_does_not_use_address", !html.includes("Old Address Lane"));
 check("html_contains_stored_hsn", html.includes("7113"));
 check("html_contains_huid", html.includes("HJAKDNY"));
 check("html_does_not_use_live_customer_name", !html.includes("LIVE CHANGED NAME"));
+check("html_does_not_use_live_customer_city", !html.includes("Ahmedabad"));
 
 // Legacy line without HSN — must not invent 7113 in HTML cell
 const legacySale = {
@@ -161,6 +164,27 @@ check(
 check("default_hsn_constant_for_new_sales", SALE_LINE_DEFAULT_HSN === "7113");
 check("gst_rate_percent_constant", SALE_LINE_GST_RATE_PERCENT === 3);
 
+// Empty city + address present → invoice city slot stays blank (never substitute address)
+const noCitySale = {
+  ...syntheticSale,
+  id: 56,
+  customerCity: null,
+  customerAddress: "Street Should Not Print",
+};
+const noCityInv = invoiceFromSavedSale(noCitySale, { city: null, address: "Street Should Not Print" }, "en");
+const noCityHtml = buildInvoiceHtml(noCityInv, "en");
+check("empty_city_not_filled_from_address", !noCityHtml.includes("Street Should Not Print"));
+check("empty_city_snapshot_stays_empty", !noCityInv.customer.city);
+
+// Legacy empty snapshot + live customer city arg used only as documented fallback
+const liveCityFallback = invoiceFromSavedSale(
+  { ...syntheticSale, id: 57, customerCity: null, customerName: null },
+  { name: "Live Name", city: "Junagadh", address: "Ignored Street" },
+  "en",
+);
+check("live_city_fallback_when_snapshot_empty", liveCityFallback.customer.city === "Junagadh");
+check("live_address_not_used_as_city", liveCityFallback.customer.city !== "Ignored Street");
+
 // --- Source policy: no silent customer GSTIN overwrite ---
 const salesRoute = readFileSync(path.join(root, "artifacts/api-server/src/routes/sales.ts"), "utf8");
 check(
@@ -190,6 +214,40 @@ check(
 check(
   "legacy_sale_ref_helper_used",
   salesRoute.includes("legacySaleMovementRef"),
+);
+check(
+  "new_sale_snapshots_product_huid_when_line_omits",
+  salesRoute.includes("productHuid") &&
+    salesRoute.includes("validateHuidInput(prod.huid)") &&
+    salesRoute.includes("lineHuid = enteredHuid ?? productHuid"),
+);
+
+// Bill sync must map historical_bills.city → customers.city (not address)
+const customersRoute = readFileSync(path.join(root, "artifacts/api-server/src/routes/customers.ts"), "utf8");
+check(
+  "bill_sync_maps_city_to_customers_city",
+  customersRoute.includes("city: bill.city?.trim() || null") &&
+    !customersRoute.includes("address: bill.city?.trim()"),
+);
+
+// getSaleItems must not overlay live product barcode onto empty sale-line snapshots
+const saleItemsLib = readFileSync(path.join(root, "artifacts/api-server/src/lib/saleItems.ts"), "utf8");
+check(
+  "sale_items_no_live_barcode_overlay",
+  !saleItemsLib.includes("it.barcode?.trim() || p?.barcode") &&
+    !saleItemsLib.includes("it.displayCode?.trim() || p?.displayCode"),
+);
+check(
+  "sale_items_legacy_synth_no_live_barcode",
+  saleItemsLib.includes("barcode: null") && saleItemsLib.includes("displayCode: null"),
+);
+
+// Invoice city-only policy stays explicit
+const gstInvoice = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/gst-invoice.ts"), "utf8");
+check(
+  "invoice_city_only_never_address_fallback",
+  gstInvoice.includes("never fall back to address when city is missing") &&
+    gstInvoice.includes("const cityOnly = sale.customer.city"),
 );
 
 // WePrint must remain untouched by this stage

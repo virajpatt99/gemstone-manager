@@ -194,6 +194,9 @@ export default function SaleDetailPage({ id }: { id: number }) {
             <div>
               <p className="font-bold text-foreground text-lg">{s.customerName}</p>
               <p className="text-muted-foreground text-sm">{s.customerMobile}</p>
+              {s.customerCity && (
+                <p className="text-muted-foreground text-xs mt-0.5" data-testid="sale-customer-city">{s.customerCity}</p>
+              )}
             </div>
             <button onClick={() => navigate(`/customers/${s.customerId}`)} className="ml-auto text-primary text-sm">
               {t("view")}

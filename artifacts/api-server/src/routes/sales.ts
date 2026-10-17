@@ -447,7 +447,7 @@ router.post("/sales", requireStaff, async (req, res) => {
 
       for (const [idx, it] of lineItems.entries()) {
         const locked = await tx.execute(
-          sql`SELECT id, name, quantity, weight, gross_weight, purity, metal_type, origin_type, barcode, display_code FROM products WHERE id = ${it.productId} FOR UPDATE`,
+          sql`SELECT id, name, quantity, weight, gross_weight, purity, metal_type, origin_type, barcode, display_code, huid FROM products WHERE id = ${it.productId} FOR UPDATE`,
         );
         const prodRow = locked.rows[0] as Record<string, unknown> | undefined;
         if (!prodRow) {
@@ -463,12 +463,19 @@ router.post("/sales", requireStaff, async (req, res) => {
           metalType: prodRow.metal_type as string,
           barcode: (prodRow.barcode as string | null) ?? null,
           displayCode: (prodRow.display_code as string | null) ?? null,
+          huid: (prodRow.huid as string | null) ?? null,
         };
         const computed = computedLines[idx];
         const metalType = it.metalType || (prod.metalType === "silver" ? "silver" : "gold");
         if (idx === 0) headerMetalType = metalType === "silver" ? "silver" : "gold";
 
-        const lineHuid = lineHuids[idx] ?? null;
+        // Prefer bill-time entry; else verified product HUID — never invent.
+        const enteredHuid = lineHuids[idx] ?? null;
+        const productHuid =
+          enteredHuid == null && prod.huid != null && validateHuidInput(prod.huid) == null
+            ? normalizeHuid(prod.huid)
+            : null;
+        const lineHuid = enteredHuid ?? productHuid;
         const lineHsnRaw = it.hsnCode != null ? String(it.hsnCode).trim() : it.hsn_code != null ? String(it.hsn_code).trim() : "";
         const lineHsn = lineHsnRaw || SALE_LINE_DEFAULT_HSN;
         await tx.insert(saleItemsTable).values({

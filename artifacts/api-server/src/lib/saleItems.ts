@@ -37,9 +37,10 @@ export async function getSaleItems(sale: any, product?: any, extra?: any): Promi
           originType,
         }),
         productCategory: p?.category ?? null,
-        // Prefer snapshotted refs; fall back to live product only when snapshot missing.
-        barcode: (it.barcode?.trim() || p?.barcode || null) as string | null,
-        displayCode: (it.displayCode?.trim() || p?.displayCode || null) as string | null,
+        // Sale-line snapshots only for invoice identity. Do not overlay live product
+        // barcode/displayCode — that would rewrite historical reprints when catalog changes.
+        barcode: (it.barcode?.trim() || null) as string | null,
+        displayCode: (it.displayCode?.trim() || null) as string | null,
         hsnCode: it.hsnCode ?? null,
         gstRate: it.gstRate ?? null,
         itemTypeKey: p?.itemTypeKey ?? null,
@@ -72,8 +73,9 @@ export async function getSaleItems(sale: any, product?: any, extra?: any): Promi
     description: product?.name ?? null,
     productName: product?.name ?? null,
     productCategory: product?.category ?? null,
-    barcode: product?.barcode ?? null,
-    displayCode: product?.displayCode ?? null,
+    // Pre-sale_items legacy rows have no line snapshot — do not invent barcode/HSN from live catalog.
+    barcode: null,
+    displayCode: null,
     hsnCode: null,
     gstRate: null,
   }];

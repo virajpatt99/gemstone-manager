@@ -156,10 +156,10 @@ export default function CustomerDetailPage({ id }: { id: number }) {
             </div>
             <div className="flex-1 min-w-0">
               <h2 className="text-xl font-bold text-foreground">{getCustomerDisplayName(c.name, c.gender, lang)}</h2>
-              {c.address && (
+              {c.city && (
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <MapPin size={13} className="text-muted-foreground shrink-0" />
-                  <span className="text-sm text-muted-foreground truncate">{c.address}</span>
+                  <span className="text-sm text-muted-foreground truncate" data-testid="customer-detail-city">{c.city}</span>
                 </div>
               )}
             </div>

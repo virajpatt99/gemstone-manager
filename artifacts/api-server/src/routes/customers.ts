@@ -81,10 +81,12 @@ router.post("/customers/sync-from-bills", requireManagement, async (req, res) =>
       if (existing) {
         skipped++;
       } else {
+        // historical_bills.city is the invoice city field — map to customers.city,
+        // never to address (invoice renders city only and must not substitute address).
         await db.insert(customersTable).values({
           name,
           mobile,
-          address: bill.city?.trim() || undefined,
+          city: bill.city?.trim() || null,
         });
         created++;
       }
@@ -99,7 +101,7 @@ router.post("/customers/sync-from-bills", requireManagement, async (req, res) =>
 
 router.post("/customers", requireStaff, async (req, res) => {
   try {
-    const { name, mobile, address, city, notes, gender } = req.body;
+    const { name, mobile, address, city, notes, gender, gstin } = req.body;
     if (mobile) {
       const [existing] = await db.select().from(customersTable).where(eq(customersTable.mobile, mobile)).limit(1);
       if (existing) {
@@ -107,6 +109,7 @@ router.post("/customers", requireStaff, async (req, res) => {
         return;
       }
     }
+    const gstinNorm = gstin != null && String(gstin).trim() ? String(gstin).trim().toUpperCase() : null;
     const [customer] = await db.insert(customersTable).values({
       name,
       mobile,
@@ -114,6 +117,7 @@ router.post("/customers", requireStaff, async (req, res) => {
       city: city?.trim() || null,
       notes,
       gender: gender ?? "unknown",
+      gstin: gstinNorm,
     }).returning();
     res.status(201).json(customer);
   } catch (err) {
@@ -145,7 +149,7 @@ router.get("/customers/:id", requireAuth, async (req, res) => {
 router.patch("/customers/:id", requireStaff, async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
-    const { name, mobile, address, city, notes, gender } = req.body;
+    const { name, mobile, address, city, notes, gender, gstin } = req.body;
     const updateData: Record<string, any> = {};
     if (name !== undefined) updateData.name = name;
     if (mobile !== undefined) updateData.mobile = mobile;
@@ -153,6 +157,9 @@ router.patch("/customers/:id", requireStaff, async (req, res) => {
     if (city !== undefined) updateData.city = city?.trim() || null;
     if (notes !== undefined) updateData.notes = notes;
     if (gender !== undefined) updateData.gender = gender;
+    if (gstin !== undefined) {
+      updateData.gstin = gstin != null && String(gstin).trim() ? String(gstin).trim().toUpperCase() : null;
+    }
     const [customer] = await db.update(customersTable).set(updateData).where(eq(customersTable.id, id)).returning();
     if (!customer) { res.status(404).json({ error: "Not found" }); return; }
     res.json(customer);
