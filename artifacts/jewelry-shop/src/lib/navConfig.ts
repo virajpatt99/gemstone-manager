@@ -11,6 +11,7 @@ import {
   Truck,
   Repeat,
   ClipboardList,
+  Radio,
 } from "lucide-react";
 import type { UserRole } from "@/contexts/AuthContext";
 import type { Translations } from "@/lib/i18n";
@@ -28,6 +29,7 @@ export type NavLabelKey = Extract<
   | "workers"
   | "profile"
   | "customOrders"
+  | "whatsappBroadcast"
 >;
 
 export interface NavItemConfig {
@@ -126,6 +128,15 @@ export const NAV_ITEMS: NavItemConfig[] = [
     href: "/reports",
     labelKey: "reports",
     icon: BarChart2,
+    roles: ["owner", "manager"],
+    staffMobileSecondary: true,
+    sidebar: true,
+  },
+  {
+    id: "whatsapp-broadcast",
+    href: "/customers/broadcast",
+    labelKey: "whatsappBroadcast",
+    icon: Radio,
     roles: ["owner", "manager"],
     staffMobileSecondary: true,
     sidebar: true,

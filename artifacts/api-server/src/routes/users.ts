@@ -34,11 +34,20 @@ function assertStaffDeletionAllowed(actor: SessionUser, targetRole: UserRole): s
   return null;
 }
 
-router.get("/users", requireManagement, async (_req, res) => {
+router.get("/users", requireManagement, async (req, res) => {
   try {
+    const includeArchived = String(req.query.includeArchived ?? "") === "1";
+    const archivedOnly = String(req.query.archivedOnly ?? "") === "1";
+    const where = archivedOnly
+      ? sql`WHERE status = 'archived'`
+      : includeArchived
+        ? sql``
+        : sql`WHERE status IS DISTINCT FROM 'archived'`;
     const users = await db.execute(sql`
-      SELECT id, name, mobile, role, avatar_url, email, address, notes, joining_date, status, created_at
-      FROM users ORDER BY created_at
+      SELECT id, name, mobile, role, avatar_url, email, address, notes, joining_date, status, archived_at, created_at
+      FROM users
+      ${where}
+      ORDER BY created_at
     `);
     res.json(users.rows);
   } catch (err) {
@@ -200,14 +209,21 @@ router.delete("/users/:id", requireManagement, async (req, res) => {
     }
     const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
     if (!target) { res.status(404).json({ error: "Not found" }); return; }
+    if (target.status === "archived") {
+      res.status(400).json({ error: "Staff member is already archived" });
+      return;
+    }
     const deny = assertStaffDeletionAllowed(actor, target.role as UserRole);
     if (deny) { res.status(400).json({ error: deny }); return; }
+    // Soft-delete / archive: keep the user row and attendance history; block login.
     await db.transaction(async (tx) => {
       await invalidateUserSessions(tx, id);
-      await tx.execute(sql`DELETE FROM attendance WHERE user_id = ${id}`);
-      await tx.delete(usersTable).where(eq(usersTable.id, id));
+      await tx
+        .update(usersTable)
+        .set({ status: "archived", archivedAt: new Date() })
+        .where(eq(usersTable.id, id));
     });
-    res.json({ success: true });
+    res.json({ success: true, archived: true });
   } catch (err) {
     logger.error({ err }, "Delete user error");
     res.status(500).json({ error: "Internal server error" });

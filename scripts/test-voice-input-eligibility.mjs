@@ -26,7 +26,14 @@ import {
   messageForVoiceAutoStop,
   VOICE_SILENCE_AFTER_MS,
 } from "../artifacts/jewelry-shop/src/lib/voiceRecognitionSilence.ts";
+import {
+  decideSpeechRecognitionEndAction,
+  interimCommitOnSessionEnd,
+} from "../artifacts/jewelry-shop/src/lib/voiceRecognitionSessionPolicy.ts";
 import { insertTextAtField } from "../artifacts/jewelry-shop/src/lib/insertTextAtField.ts";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const checks = [];
 
@@ -128,6 +135,22 @@ const bothFinals = processSpeechResultList(twoFinalSlots, { deliveredFinalCount:
 check(
   "multiple final slots in order",
   bothFinals.newFinalSegments.join(" ") === "gold ring" && bothFinals.deliveredFinalCount === 2,
+);
+
+const cumulativeSlots = {
+  length: 2,
+  item(i) {
+    return {
+      isFinal: true,
+      length: 1,
+      item: () => ({ transcript: i === 0 ? "hello" : "hello world" }),
+    };
+  },
+};
+const cumulative = processSpeechResultList(cumulativeSlots, { deliveredFinalCount: 0 });
+check(
+  "cumulative finals dedupe prefix",
+  cumulative.newFinalSegments.join(" ") === "hello world" && cumulative.deliveredFinalCount === 2,
 );
 
 const delivered = [];
@@ -246,6 +269,87 @@ check("insert dispatches input", inputEvents >= 1);
 inputEvents = 0;
 insertTextAtField(input, "!", { dispatchInputEvents: false });
 check("voice path skips duplicate native input events", inputEvents === 0 && input.value.endsWith("!"));
+
+const inputPreserved = document.createElement("input");
+inputPreserved.value = "typed by user";
+insertTextAtField(inputPreserved, " more", { dispatchInputEvents: false });
+check(
+  "insert never clears prior user text",
+  inputPreserved.value === "typed by user more",
+);
+
+check(
+  "restart after browser onend while still listening",
+  decideSpeechRecognitionEndAction({
+    wantListening: true,
+    userStopping: false,
+    autoStopping: false,
+    restartCount: 0,
+  }) === "restart",
+);
+check(
+  "finish when user stopped",
+  decideSpeechRecognitionEndAction({
+    wantListening: false,
+    userStopping: true,
+    autoStopping: false,
+    restartCount: 2,
+  }) === "finish",
+);
+check(
+  "finish on silence auto-stop",
+  decideSpeechRecognitionEndAction({
+    wantListening: false,
+    userStopping: false,
+    autoStopping: true,
+    restartCount: 1,
+  }) === "finish",
+);
+check(
+  "finish after restart ceiling",
+  decideSpeechRecognitionEndAction({
+    wantListening: true,
+    userStopping: false,
+    autoStopping: false,
+    restartCount: 40,
+    maxRestarts: 40,
+  }) === "finish",
+);
+
+check(
+  "commit interim when no finals yet",
+  interimCommitOnSessionEnd("gold ring", "") === "gold ring",
+);
+check(
+  "interim commit skips exact duplicate of delivered",
+  interimCommitOnSessionEnd("gold ring", "gold ring") === null,
+);
+check(
+  "interim commit takes only new suffix after delivered",
+  interimCommitOnSessionEnd("gold ring pendant", "gold ring") === "pendant",
+);
+check(
+  "interim commit ignores shorter correction of delivered",
+  interimCommitOnSessionEnd("gold", "gold ring") === null,
+);
+check("empty interim commits nothing", interimCommitOnSessionEnd("  ", "hello") === null);
+
+const voiceHookPath = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../artifacts/jewelry-shop/src/hooks/useVoiceSearch.ts",
+);
+const voiceHookSrc = readFileSync(voiceHookPath, "utf8");
+check(
+  "hook re-arms after browser onend",
+  voiceHookSrc.includes("decideSpeechRecognitionEndAction") &&
+    voiceHookSrc.includes('action === "restart"') &&
+    voiceHookSrc.includes("interimCommitOnSessionEnd"),
+);
+check(
+  "hook does not claim unbroken continuous API",
+  voiceHookSrc.includes("browsers still end sessions") ||
+    voiceHookSrc.includes("re-arm"),
+);
 
 const failed = checks.filter((c) => !c.ok).length;
 console.log(`\nVoice helpers: ${checks.length - failed}/${checks.length} passed`);

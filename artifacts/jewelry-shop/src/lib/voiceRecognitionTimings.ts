@@ -2,6 +2,7 @@ import { voiceDiag } from "@/lib/voiceRecognitionDiagnostics";
 
 export type VoiceTimingMark =
   | "recognition-start"
+  | "recognition-restart"
   | "first-interim"
   | "first-final-deliver"
   | "react-input-updated";
@@ -41,6 +42,7 @@ export function voiceTimingLogSummary(): void {
   if (!enabled() || marks.size === 0) return;
   const ordered: VoiceTimingMark[] = [
     "recognition-start",
+    "recognition-restart",
     "first-interim",
     "first-final-deliver",
     "react-input-updated",

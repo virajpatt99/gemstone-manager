@@ -6,10 +6,9 @@ import { inventoryColumnLabel } from "@/lib/i18n";
 import {
   formatMaterialLotBusinessRef,
   formatMovementBusinessRef,
-  formatProductBusinessRef,
   formatPurchaseBusinessRef,
-  getJewelleryItemType,
 } from "@workspace/jewellery-items";
+import { inventoryReportProductIdentifierCell } from "@/lib/inventoryReportCells";
 import { useToast } from "@/hooks/use-toast";
 
 type ReportKey =
@@ -251,18 +250,10 @@ export default function InventoryReportsPanel() {
     const v = row[col];
     if (col === "sr_no") return rowIndex + 1;
     if (col === "id") return <span className="text-muted-foreground font-mono text-[10px]">{String(v ?? "—")}</span>;
-    if ((col === "barcode" || col === "display_code" || col === "product_code") && (v || row.barcode || row.display_code)) {
-      const master = row.item_type_key ? getJewelleryItemType(String(row.item_type_key)) : undefined;
-      const ref = formatProductBusinessRef({
-        id: Number(row.id ?? 0),
-        barcode: (row.barcode ?? v) as string | null,
-        displayCode: row.display_code as string | null,
-        itemTypeKey: row.item_type_key as string | null,
-        category: row.category as string | null,
-        jewelleryCategory: master?.category ?? null,
-        metalType: row.metal_type as string | null,
-      });
-      return <span className="font-mono font-semibold">{ref.primary}</span>;
+    if (col === "barcode" || col === "display_code" || col === "product_code") {
+      if (!(v || row.barcode || row.display_code)) return "—";
+      const text = inventoryReportProductIdentifierCell(col, row);
+      return <span className="font-mono font-semibold">{text}</span>;
     }
     if ((col === "material_lot_code" || col === "lot_code") && (v || row.material_name)) {
       return (

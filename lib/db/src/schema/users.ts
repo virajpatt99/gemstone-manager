@@ -16,6 +16,8 @@ export const usersTable = pgTable("users", {
   notes: text("notes"),
   joiningDate: date("joining_date"),
   status: text("status").notNull().default("active"),
+  /** Set when soft-deleted/archived; login blocked while status is archived. */
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

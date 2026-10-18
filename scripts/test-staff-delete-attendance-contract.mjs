@@ -1,5 +1,5 @@
 /**
- * Staff delete must clear attendance before users row (attendance FK lacks ON DELETE CASCADE).
+ * Staff removal archives the user (soft-delete) and preserves attendance history.
  * Pure contract test — no database I/O.
  */
 import fs from "node:fs";
@@ -11,6 +11,14 @@ const usersRoute = fs.readFileSync(
   path.join(root, "artifacts/api-server/src/routes/users.ts"),
   "utf8",
 );
+const authRoute = fs.readFileSync(
+  path.join(root, "artifacts/api-server/src/routes/auth.ts"),
+  "utf8",
+);
+const schemaUsers = fs.readFileSync(
+  path.join(root, "lib/db/src/schema/users.ts"),
+  "utf8",
+);
 
 let failed = 0;
 function check(name, ok, detail = "") {
@@ -20,22 +28,26 @@ function check(name, ok, detail = "") {
 
 const deleteHandler = usersRoute.slice(usersRoute.indexOf('router.delete("/users/:id"'));
 check(
-  "delete_route_deletes_attendance_first",
-  /DELETE FROM attendance WHERE user_id/.test(deleteHandler) &&
-    deleteHandler.indexOf("DELETE FROM attendance") < deleteHandler.indexOf("tx.delete(usersTable)"),
+  "delete_route_archives_not_hard_deletes",
+  /status:\s*"archived"/.test(deleteHandler) &&
+    /archivedAt/.test(deleteHandler) &&
+    !/tx\.delete\(usersTable\)/.test(deleteHandler),
 );
-check("delete_route_invalidates_sessions", /invalidateUserSessions/.test(usersRoute));
+check(
+  "delete_route_preserves_attendance",
+  !/DELETE FROM attendance WHERE user_id/.test(deleteHandler),
+);
+check("delete_route_invalidates_sessions", /invalidateUserSessions/.test(deleteHandler));
 check("delete_uses_require_management", /requireManagement/.test(usersRoute));
 check("delete_blocks_self", /Cannot delete your own account/.test(usersRoute));
+check("delete_blocks_already_archived", /already archived/.test(deleteHandler));
 check("manager_worker_only_rule", /Managers can only remove worker accounts/.test(usersRoute));
-
-const schema = fs.readFileSync(path.join(root, "supabase-schema.sql"), "utf8");
+check("list_supports_archived_only", /archivedOnly/.test(usersRoute));
 check(
-  "schema_attendance_fk_no_cascade",
-  /attendance[\s\S]*REFERENCES public\.users\(id\)(?!.*ON DELETE CASCADE)/.test(schema) ||
-    schema.includes("user_id INTEGER NOT NULL REFERENCES public.users(id)") &&
-      !schema.match(/CREATE TABLE IF NOT EXISTS public\.attendance[\s\S]*ON DELETE CASCADE/s),
+  "login_blocks_archived",
+  /status === "archived"/.test(authRoute) || /user\.status === "archived"/.test(authRoute),
 );
+check("schema_has_archived_at", /archivedAt|archived_at/.test(schemaUsers));
 
 if (failed) process.exit(1);
-console.log("\nStaff delete attendance contract checks passed");
+console.log("\nStaff archive attendance contract checks passed");

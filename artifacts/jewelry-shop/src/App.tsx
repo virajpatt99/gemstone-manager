@@ -162,7 +162,7 @@ function AppRoutes() {
           </Route>
 
           <Route path="/customers/broadcast">
-            <ProtectedRoute roles={["owner", "manager", "worker"]}>
+            <ProtectedRoute roles={["owner", "manager"]}>
               <BroadcastPage />
             </ProtectedRoute>
           </Route>

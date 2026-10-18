@@ -70,8 +70,13 @@ router.post("/auth/login", async (req, res) => {
       res.status(401).json({ error: "Invalid mobile or PIN" });
       return;
     }
-    if (user.status === "inactive") {
-      res.status(403).json({ error: "Account is inactive. Contact the shop owner." });
+    if (user.status === "inactive" || user.status === "archived") {
+      res.status(403).json({
+        error:
+          user.status === "archived"
+            ? "Account is archived. Contact the shop owner."
+            : "Account is inactive. Contact the shop owner.",
+      });
       return;
     }
     clearLoginAttempts(mobile);

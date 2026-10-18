@@ -630,7 +630,7 @@ export default function DashboardPage() {
               <div>
                 <p className="text-primary/90 text-xs font-medium tracking-wide uppercase mlj-display">{t("goodDay")}</p>
                 <h1 className="text-xl md:text-2xl font-bold text-foreground mlj-display">{user?.name}</h1>
-                <p className="text-[11px] text-muted-foreground mt-0.5 tracking-wide">Mavji Laxmanbhai Jewellers</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5 tracking-wide">Mavjibhai Laxmanbhai Jewellers</p>
               </div>
             </div>
           </div>

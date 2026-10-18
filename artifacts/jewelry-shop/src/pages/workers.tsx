@@ -7,7 +7,7 @@ import {
   Calendar, Phone, Mail, MapPin, StickyNote, AlertTriangle
 } from "lucide-react";
 import { useListUsers, useCreateUser, useDeleteUser, getListUsersQueryKey } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -53,6 +53,14 @@ export default function WorkersPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data: users, isLoading } = useListUsers({ query: { queryKey: getListUsersQueryKey() } });
+  const { data: archivedUsers = [] } = useQuery<any[]>({
+    queryKey: ["users-archived"],
+    queryFn: async () => {
+      const r = await fetch("/api/users?archivedOnly=1", { credentials: "include" });
+      if (!r.ok) return [];
+      return r.json();
+    },
+  });
   const createUser = useCreateUser();
   const deleteUser = useDeleteUser();
 
@@ -206,6 +214,7 @@ export default function WorkersPage() {
     deleteUser.mutate({ id }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
+        queryClient.invalidateQueries({ queryKey: ["users-archived"] });
         toast({ title: t("staffRemoved") });
         setShowDeleteConfirm(false);
         setSelectedUser(null);
@@ -214,11 +223,14 @@ export default function WorkersPage() {
     });
   };
 
-  const staffUsers = (users as any[] ?? []).filter((u: any) => u.role !== "customer");
+  const staffUsers = (users as any[] ?? []).filter(
+    (u: any) => u.role !== "customer" && u.status !== "archived",
+  );
 
-  const canRemoveStaff = (target: { id?: number; role?: string }) => {
+  const canRemoveStaff = (target: { id?: number; role?: string; status?: string }) => {
     if (!currentUser || target.id === currentUser.id) return false;
     if (target.role === "owner") return false;
+    if (target.status === "archived") return false;
     if (currentUser.role === "owner") return true;
     if (currentUser.role === "manager") return target.role === "worker";
     return false;
@@ -278,6 +290,37 @@ export default function WorkersPage() {
               <div className="text-center py-12 text-muted-foreground">
                 <p className="mb-1 font-semibold">{t("noStaffYet")}</p>
                 <p className="text-sm">{t("tapToAddStaff")}</p>
+              </div>
+            )}
+            {archivedUsers.length > 0 && (
+              <div className="mt-6">
+                <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+                  {t("archivedStaff")}
+                </h2>
+                <div className="flex flex-col gap-3">
+                  {(archivedUsers as any[])
+                    .filter((u) => u.role !== "customer")
+                    .map((u: any) => (
+                      <button
+                        key={u.id}
+                        type="button"
+                        onClick={() => openProfile(u)}
+                        className="flex items-center gap-3 bg-card/60 border border-border rounded-2xl p-4 text-left opacity-80 hover:opacity-100"
+                      >
+                        <UserAvatar name={u.name} user={u} />
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-foreground truncate">{u.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {u.mobile}
+                            {u.archived_at ? ` · ${String(u.archived_at).slice(0, 10)}` : ""}
+                          </p>
+                        </div>
+                        <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full">
+                          archived
+                        </span>
+                      </button>
+                    ))}
+                </div>
               </div>
             )}
           </div>

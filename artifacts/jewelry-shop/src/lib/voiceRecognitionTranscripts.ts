@@ -97,15 +97,33 @@ export function processSpeechResultList(
 
   const newFinalSegments: string[] = [];
   let deliveredFinalCount = state.deliveredFinalCount;
+  /** Concatenation of finals already accepted this session (for cumulative-slot dedupe). */
+  let deliveredJoined = "";
+  for (let i = 0; i < deliveredFinalCount; i++) {
+    const prior = primaryTranscriptFromResult(getResultAt(results, i));
+    if (prior) deliveredJoined = deliveredJoined ? `${deliveredJoined} ${prior}` : prior;
+  }
 
   for (let i = deliveredFinalCount; i < results.length; i++) {
     const result = getResultAt(results, i);
     if (!result?.isFinal) {
       break;
     }
-    const text = primaryTranscriptFromResult(result);
+    let text = primaryTranscriptFromResult(result);
     if (text) {
-      newFinalSegments.push(text);
+      // Chrome sometimes emits cumulative finals ("hello" then "hello world").
+      const prevNorm = deliveredJoined.trim().toLowerCase();
+      const nextNorm = text.trim().toLowerCase();
+      if (prevNorm && nextNorm.startsWith(prevNorm)) {
+        text = text.trim().slice(deliveredJoined.trim().length).trim();
+      } else if (prevNorm && prevNorm.startsWith(nextNorm) && nextNorm.length < prevNorm.length) {
+        // Correction that shrinks prior text — skip duplicate shorter slot.
+        text = "";
+      }
+      if (text) {
+        newFinalSegments.push(text);
+        deliveredJoined = deliveredJoined ? `${deliveredJoined} ${text}` : text;
+      }
     }
     deliveredFinalCount = i + 1;
   }

@@ -383,11 +383,13 @@ export default function NewPurchasePage() {
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{t("supplier")}</h2>
           <VoiceAwareInput value={supplierName} onChange={(e) => setSupplierName(e.target.value)} placeholder={t("supplierNamePh")}
             className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input type="tel" value={supplierMobile} onChange={(e) => setSupplierMobile(e.target.value)} placeholder={t("mobile")}
-              className="px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
-            <VoiceAwareInput value={supplierCity} onChange={(e) => setSupplierCity(e.target.value)} placeholder={t("city")}
-              className="px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
+              className="min-w-0 w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
+            <div className="min-w-0">
+              <VoiceAwareInput value={supplierCity} onChange={(e) => setSupplierCity(e.target.value)} placeholder={t("city")}
+                className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
+            </div>
           </div>
           <VoiceAwareInput value={supplierAddress} onChange={(e) => setSupplierAddress(e.target.value)} placeholder={t("address")}
             className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
@@ -395,11 +397,13 @@ export default function NewPurchasePage() {
 
         <section className="mb-5 p-4 rounded-2xl bg-card border border-border space-y-3">
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{t("billDetails")}</h2>
-          <div className="grid grid-cols-2 gap-2">
-            <VoiceAwareInput value={billNumber} onChange={(e) => setBillNumber(e.target.value)} placeholder={t("billNoAuto")}
-              className="px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="min-w-0">
+              <VoiceAwareInput value={billNumber} onChange={(e) => setBillNumber(e.target.value)} placeholder={t("billNoAuto")}
+                className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
+            </div>
             <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)}
-              className="px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
+              className="min-w-0 w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
           </div>
           <label className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-background border border-border cursor-pointer text-sm">
             <Camera size={16} />
