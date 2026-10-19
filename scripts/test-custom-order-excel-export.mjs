@@ -209,10 +209,12 @@ check("ui_export_button_loading", indexPage.includes('data-testid="custom-orders
 check("ui_passes_period_query", indexPage.includes("params.set(\"period\"") && indexPage.includes("/api/custom-orders/export?"));
 check(
   "ui_compact_toolbar",
-  indexPage.includes("sm:flex-row")
+  indexPage.includes("flex flex-row items-center gap-2")
     && indexPage.includes("sm:h-9")
     && indexPage.includes("h-11")
     && indexPage.includes("text-base sm:text-xs")
+    && indexPage.includes("sm:hidden\">Export")
+    && indexPage.includes("hidden sm:inline")
     && !indexPage.includes("rounded-2xl p-4 flex flex-col gap-3"),
 );
 

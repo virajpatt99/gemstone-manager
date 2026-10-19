@@ -124,8 +124,8 @@ export default function CustomOrdersPage() {
         ) : undefined
       }
     >
-      <div className="px-5 mb-2" data-testid="custom-orders-export-panel">
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-1.5">
+      <div className="px-5 mb-1.5" data-testid="custom-orders-export-panel">
+        <div className="flex flex-row items-center gap-2">
           <label htmlFor="custom-orders-export-period" className="sr-only">
             {t("stepPeriod")}
           </label>
@@ -134,7 +134,7 @@ export default function CustomOrdersPage() {
             data-testid="custom-orders-export-period"
             value={exportPeriod}
             onChange={(e) => setExportPeriod(e.target.value as ExportPeriod)}
-            className="h-11 sm:h-9 w-full sm:w-auto sm:min-w-[11rem] sm:max-w-[16rem] flex-1 bg-card border border-border rounded-lg px-3 sm:px-2.5 text-base sm:text-xs text-foreground"
+            className="h-11 sm:h-9 min-w-0 flex-1 sm:max-w-[16rem] bg-card border border-border rounded-lg px-3 sm:px-2.5 text-base sm:text-xs text-foreground"
           >
             <option value="all">{t("exportAllCustomOrders")}</option>
             <option value="day">{t("exportSpecificDay")}</option>
@@ -147,10 +147,18 @@ export default function CustomOrdersPage() {
             disabled={exporting}
             onClick={() => void exportExcel()}
             data-testid="custom-orders-export-excel"
-            className="h-11 sm:h-9 shrink-0 px-3 sm:px-2.5 rounded-lg bg-primary text-primary-foreground text-sm sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+            aria-label={t("exportExcel")}
+            className="h-11 sm:h-9 shrink-0 px-2.5 rounded-lg bg-primary text-primary-foreground text-sm sm:text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50"
           >
-            <Download className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden />
-            {exporting ? t("preparing") : t("exportExcel")}
+            <Download className="h-4 w-4 sm:h-3.5 sm:w-3.5 shrink-0" aria-hidden />
+            {exporting ? (
+              <span className="text-sm sm:text-xs">{t("preparing")}</span>
+            ) : (
+              <>
+                <span className="sm:hidden">Export</span>
+                <span className="hidden sm:inline">{t("exportExcel")}</span>
+              </>
+            )}
           </button>
         </div>
 
@@ -167,31 +175,31 @@ export default function CustomOrdersPage() {
         )}
 
         {exportPeriod === "range" && (
-          <div className="mt-1.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-1.5" data-testid="custom-orders-export-range">
+          <div className="mt-1.5 flex flex-row items-center gap-2" data-testid="custom-orders-export-range">
             <input
               type="date"
               aria-label={t("fromDate")}
               value={exportFrom}
               onChange={(e) => setExportFrom(e.target.value)}
-              className="h-11 sm:h-9 w-full sm:w-auto bg-card border border-border rounded-lg px-3 sm:px-2.5 text-base sm:text-xs"
+              className="h-11 sm:h-9 min-w-0 flex-1 sm:flex-none sm:w-auto bg-card border border-border rounded-lg px-3 sm:px-2.5 text-base sm:text-xs"
             />
             <input
               type="date"
               aria-label={t("toDate")}
               value={exportTo}
               onChange={(e) => setExportTo(e.target.value)}
-              className="h-11 sm:h-9 w-full sm:w-auto bg-card border border-border rounded-lg px-3 sm:px-2.5 text-base sm:text-xs"
+              className="h-11 sm:h-9 min-w-0 flex-1 sm:flex-none sm:w-auto bg-card border border-border rounded-lg px-3 sm:px-2.5 text-base sm:text-xs"
             />
           </div>
         )}
 
         {exportPeriod === "month" && (
-          <div className="mt-1.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-1.5" data-testid="custom-orders-export-month">
+          <div className="mt-1.5 flex flex-row items-center gap-2" data-testid="custom-orders-export-month">
             <select
               aria-label={t("month")}
               value={exportMonth}
               onChange={(e) => setExportMonth(parseInt(e.target.value, 10))}
-              className="h-11 sm:h-9 w-full sm:w-auto bg-card border border-border rounded-lg px-3 sm:px-2.5 text-base sm:text-xs"
+              className="h-11 sm:h-9 min-w-0 flex-1 sm:flex-none sm:w-auto bg-card border border-border rounded-lg px-3 sm:px-2.5 text-base sm:text-xs"
             >
               {MONTHS.map((label, i) => (
                 <option key={label} value={i + 1}>
@@ -203,7 +211,7 @@ export default function CustomOrdersPage() {
               aria-label={t("year")}
               value={exportYear}
               onChange={(e) => setExportYear(parseInt(e.target.value, 10))}
-              className="h-11 sm:h-9 w-full sm:w-auto bg-card border border-border rounded-lg px-3 sm:px-2.5 text-base sm:text-xs"
+              className="h-11 sm:h-9 min-w-0 flex-1 sm:flex-none sm:w-auto bg-card border border-border rounded-lg px-3 sm:px-2.5 text-base sm:text-xs"
             >
               {years.map((y) => (
                 <option key={y} value={y}>
