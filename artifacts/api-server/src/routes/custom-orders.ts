@@ -13,6 +13,7 @@ import {
 import {
   customOrderExportFilename,
   customOrderExportSheetMatrix,
+  parseCustomOrderExportPeriod,
 } from "../lib/customOrderExcelExport";
 
 const router = Router();
@@ -76,16 +77,30 @@ router.get("/custom-orders", requireStaff, async (req, res) => {
   }
 });
 
-/** Excel export of all custom orders (same staff auth as list). Must be before /:id. */
-router.get("/custom-orders/export", requireStaff, async (_req, res) => {
+/** Excel export of custom orders (same staff auth as list). Must be before /:id. */
+router.get("/custom-orders/export", requireStaff, async (req, res) => {
   try {
-    const rows = await db.select().from(customOrdersTable).orderBy(desc(customOrdersTable.createdAt));
+    const parsed = parseCustomOrderExportPeriod(req.query as Record<string, string>);
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error });
+      return;
+    }
+
+    let query = db.select().from(customOrdersTable).$dynamic();
+    if (parsed.range) {
+      // Filter by creation date in shop timezone (Asia/Kolkata), inclusive start / exclusive end.
+      query = query.where(
+        sql`(custom_orders.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${parsed.range.start}::date
+            AND (custom_orders.created_at AT TIME ZONE 'Asia/Kolkata')::date < ${parsed.range.endExclusive}::date`,
+      );
+    }
+    const rows = await query.orderBy(desc(customOrdersTable.createdAt));
     const enriched = await Promise.all(rows.map(enrichOrder));
     const matrix = customOrderExportSheetMatrix(enriched);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(matrix), "Custom Orders");
     const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
-    const filename = customOrderExportFilename();
+    const filename = customOrderExportFilename(parsed.fileLabel);
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.send(buffer);

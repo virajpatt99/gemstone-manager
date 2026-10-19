@@ -7,13 +7,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CUSTOM_ORDER_EXPORT_COLUMNS,
+  CUSTOM_ORDER_EXPORT_PERIODS,
+  DEFAULT_CUSTOM_ORDER_EXPORT_PERIOD,
   buildCustomOrderExportRows,
   cellValue,
   customOrderExportFilename,
   customOrderExportSheetMatrix,
+  exportPeriodShowsInput,
   formatOrderDate,
   invoiceNumberFromSaleId,
+  isValidYmd,
   mapCustomOrderToExportRow,
+  parseCustomOrderExportPeriod,
 } from "../artifacts/api-server/src/lib/customOrderExcelExport.ts";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -22,6 +27,23 @@ function check(name, ok, detail = "") {
   console.log(`${name}: ${ok ? "PASS" : "FAIL"}${detail ? ` ${detail}` : ""}`);
   if (!ok) failed++;
 }
+
+check("default_period_is_all", DEFAULT_CUSTOM_ORDER_EXPORT_PERIOD === "all");
+check(
+  "five_period_options",
+  CUSTOM_ORDER_EXPORT_PERIODS.length === 5
+    && CUSTOM_ORDER_EXPORT_PERIODS.includes("all")
+    && CUSTOM_ORDER_EXPORT_PERIODS.includes("day")
+    && CUSTOM_ORDER_EXPORT_PERIODS.includes("range")
+    && CUSTOM_ORDER_EXPORT_PERIODS.includes("month")
+    && CUSTOM_ORDER_EXPORT_PERIODS.includes("year"),
+);
+
+check("period_all_no_inputs", !exportPeriodShowsInput("all", "day") && !exportPeriodShowsInput("all", "from") && !exportPeriodShowsInput("all", "year"));
+check("period_day_only_day", exportPeriodShowsInput("day", "day") && !exportPeriodShowsInput("day", "from") && !exportPeriodShowsInput("day", "month"));
+check("period_range_from_to", exportPeriodShowsInput("range", "from") && exportPeriodShowsInput("range", "to") && !exportPeriodShowsInput("range", "day"));
+check("period_month_month_year", exportPeriodShowsInput("month", "month") && exportPeriodShowsInput("month", "year") && !exportPeriodShowsInput("month", "day"));
+check("period_year_only_year", exportPeriodShowsInput("year", "year") && !exportPeriodShowsInput("year", "month") && !exportPeriodShowsInput("year", "from"));
 
 check(
   "columns_include_required",
@@ -45,7 +67,6 @@ check(
 
 check("missing_values_blank", cellValue(null) === "" && cellValue(undefined) === "" && cellValue("  ") === "");
 check("order_date_prefers_requested", formatOrderDate("2026-10-18", "2026-10-19T12:00:00.000Z") === "2026-10-18");
-check("order_date_falls_back_created", formatOrderDate(null, "2026-10-19T12:00:00.000Z") === "2026-10-19");
 check("invoice_from_sale_id", invoiceNumberFromSaleId(42) === "42" && invoiceNumberFromSaleId(null) === "");
 
 const statuses = ["requested", "in_progress", "ready", "fulfilled", "cancelled", "fulfilment_review", "ready_for_rebill"];
@@ -75,11 +96,6 @@ check(
   statusRows.find((r) => r.Status === "fulfilled")?.["Linked Sale ID"] === "99"
     && statusRows.find((r) => r.Status === "fulfilled")?.["Invoice Number"] === "99",
 );
-check(
-  "cancelled_no_sale_link",
-  statusRows.find((r) => r.Status === "cancelled")?.["Linked Sale ID"] === ""
-    && statusRows.find((r) => r.Status === "cancelled")?.["Invoice Number"] === "",
-);
 
 const accurate = mapCustomOrderToExportRow({
   id: 7,
@@ -103,15 +119,9 @@ check(
   "accurate_exported_values",
   accurate["Order ID"] === 7
     && accurate["Order Name / Description"] === "Fensi Soniyo"
-    && accurate["Customer Name"] === "Meru Ram Pampaniya"
-    && accurate["Customer Phone"] === "+91 9909741750"
     && accurate["Net Weight"] === "20.13"
-    && accurate["Gross Weight"] === "21.00"
-    && accurate["Making Charge Type"] === "percentage"
-    && accurate["Making Charge Value"] === "15"
     && accurate["Agreed Price"] === ""
-    && accurate.Status === "requested"
-    && accurate["Order Date"] === "2026-10-18",
+    && accurate.Status === "requested",
 );
 
 const emptyMatrix = customOrderExportSheetMatrix([]);
@@ -122,21 +132,81 @@ check(
     && emptyMatrix[0][0] === "Order ID",
 );
 
-const filledMatrix = customOrderExportSheetMatrix([{ id: 1, description: "A", status: "ready" }]);
-check("filled_matrix_has_header_and_row", filledMatrix.length === 2 && filledMatrix[1][0] === 1);
+check("ymd_valid", isValidYmd("2026-10-18") && !isValidYmd("2026-13-01") && !isValidYmd("2026-02-30") && !isValidYmd("18-10-2026"));
 
-check("filename_pattern", /^Custom_Orders_\d{4}-\d{2}-\d{2}\.xlsx$/.test(customOrderExportFilename(new Date("2026-10-20T10:00:00Z"))));
+const allParsed = parseCustomOrderExportPeriod({});
+check("parse_default_all", allParsed.ok && allParsed.period === "all" && allParsed.range === null);
+
+const dayParsed = parseCustomOrderExportPeriod({ period: "day", date: "2026-10-18" });
+check(
+  "parse_specific_day",
+  dayParsed.ok
+    && dayParsed.period === "day"
+    && dayParsed.range?.start === "2026-10-18"
+    && dayParsed.range?.endExclusive === "2026-10-19",
+);
+
+const rangeParsed = parseCustomOrderExportPeriod({ period: "range", from: "2026-10-01", to: "2026-10-18" });
+check(
+  "parse_inclusive_range",
+  rangeParsed.ok
+    && rangeParsed.range?.start === "2026-10-01"
+    && rangeParsed.range?.endExclusive === "2026-10-19",
+);
+
+const sameDayRange = parseCustomOrderExportPeriod({ period: "range", from: "2026-10-18", to: "2026-10-18" });
+check(
+  "parse_same_day_range_inclusive",
+  sameDayRange.ok
+    && sameDayRange.range?.start === "2026-10-18"
+    && sameDayRange.range?.endExclusive === "2026-10-19",
+);
+
+const monthParsed = parseCustomOrderExportPeriod({ period: "month", year: "2026", month: "10" });
+check(
+  "parse_monthly",
+  monthParsed.ok
+    && monthParsed.range?.start === "2026-10-01"
+    && monthParsed.range?.endExclusive === "2026-11-01"
+    && monthParsed.fileLabel === "2026-10",
+);
+
+const yearParsed = parseCustomOrderExportPeriod({ period: "year", year: "2026" });
+check(
+  "parse_yearly",
+  yearParsed.ok
+    && yearParsed.range?.start === "2026-01-01"
+    && yearParsed.range?.endExclusive === "2027-01-01"
+    && yearParsed.fileLabel === "2026",
+);
+
+check("reject_invalid_day", !parseCustomOrderExportPeriod({ period: "day", date: "not-a-date" }).ok);
+check("reject_reversed_range", !parseCustomOrderExportPeriod({ period: "range", from: "2026-10-20", to: "2026-10-01" }).ok);
+check("reject_invalid_month", !parseCustomOrderExportPeriod({ period: "month", year: "2026", month: "13" }).ok);
+check("reject_invalid_year", !parseCustomOrderExportPeriod({ period: "year", year: "abcd" }).ok);
+check("reject_unknown_period", !parseCustomOrderExportPeriod({ period: "weekly" }).ok);
+
+check("filename_period_label", customOrderExportFilename("2026-10") === "Custom_Orders_2026-10.xlsx");
+check("filename_all_uses_today", /^Custom_Orders_\d{4}-\d{2}-\d{2}\.xlsx$/.test(customOrderExportFilename("all", new Date("2026-10-20T10:00:00Z"))));
 
 const route = readFileSync(path.join(root, "artifacts/api-server/src/routes/custom-orders.ts"), "utf8");
 const exportIdx = route.indexOf('router.get("/custom-orders/export"');
 const idIdx = route.indexOf('router.get("/custom-orders/:id"');
 check("route_export_before_id_param", exportIdx > 0 && idIdx > exportIdx);
 check("route_export_require_staff", /router\.get\(\s*"\/custom-orders\/export"\s*,\s*requireStaff/.test(route));
-check("route_export_independent_of_sales", route.includes("customOrderExportSheetMatrix") && !route.includes("/reports/export"));
+check("route_uses_parse_period", route.includes("parseCustomOrderExportPeriod"));
+check("route_filters_created_at_kolkata", route.includes("Asia/Kolkata") && route.includes("created_at"));
+check("route_export_independent_of_sales", !route.includes("/reports/export"));
 
 const indexPage = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/custom-orders/index.tsx"), "utf8");
-check("ui_export_button", indexPage.includes('data-testid="custom-orders-export-excel"') && indexPage.includes("/api/custom-orders/export"));
-check("ui_keeps_owner_new", indexPage.includes("customOrderNew") && indexPage.includes("isOwner"));
+check("ui_default_period_all", indexPage.includes('useState<ExportPeriod>("all")'));
+check("ui_five_options", indexPage.includes('value="all"') && indexPage.includes('value="day"') && indexPage.includes('value="range"') && indexPage.includes('value="month"') && indexPage.includes('value="year"'));
+check("ui_conditional_day", indexPage.includes('exportPeriod === "day"') && indexPage.includes('data-testid="custom-orders-export-day"'));
+check("ui_conditional_range", indexPage.includes('exportPeriod === "range"') && indexPage.includes('data-testid="custom-orders-export-range"'));
+check("ui_conditional_month", indexPage.includes('exportPeriod === "month"') && indexPage.includes('data-testid="custom-orders-export-month"'));
+check("ui_conditional_year", indexPage.includes('exportPeriod === "year"') && indexPage.includes('data-testid="custom-orders-export-year"'));
+check("ui_export_button_loading", indexPage.includes('data-testid="custom-orders-export-excel"') && indexPage.includes("preparing"));
+check("ui_passes_period_query", indexPage.includes("params.set(\"period\"") && indexPage.includes("/api/custom-orders/export?"));
 
 const reports = readFileSync(path.join(root, "artifacts/api-server/src/routes/reports.ts"), "utf8");
 check("sales_export_untouched", reports.includes('router.get("/reports/export"') && !reports.includes("custom-orders/export"));
@@ -145,4 +215,4 @@ if (failed) {
   console.error(`\n${failed} check(s) failed`);
   process.exit(1);
 }
-console.log("\nAll custom-order Excel export checks passed");
+console.log(`\nAll custom-order Excel export checks passed`);

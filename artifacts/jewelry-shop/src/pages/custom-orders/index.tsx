@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { Download, Plus } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
@@ -15,6 +15,10 @@ const STATUS_KEYS: Record<string, keyof Translations> = {
   cancelled: "customOrderStatusCancelled",
 };
 
+type ExportPeriod = "all" | "day" | "range" | "month" | "year";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 export default function CustomOrdersPage() {
   const [, navigate] = useLocation();
   const { t } = useLang();
@@ -24,6 +28,17 @@ export default function CustomOrdersPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [exportPeriod, setExportPeriod] = useState<ExportPeriod>("all");
+  const [exportDay, setExportDay] = useState("");
+  const [exportFrom, setExportFrom] = useState("");
+  const [exportTo, setExportTo] = useState("");
+  const [exportMonth, setExportMonth] = useState(new Date().getMonth() + 1);
+  const [exportYear, setExportYear] = useState(new Date().getFullYear());
+
+  const years = useMemo(() => {
+    const y = new Date().getFullYear();
+    return [y, y - 1, y - 2, y - 3, y - 4];
+  }, []);
 
   useEffect(() => {
     fetch("/api/custom-orders", { credentials: "include" })
@@ -32,11 +47,50 @@ export default function CustomOrdersPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const buildExportQuery = (): URLSearchParams | null => {
+    const params = new URLSearchParams();
+    params.set("period", exportPeriod);
+    if (exportPeriod === "all") return params;
+    if (exportPeriod === "day") {
+      if (!exportDay) {
+        toast({ title: t("exportFailed"), description: t("exportSpecificDay"), variant: "destructive" });
+        return null;
+      }
+      params.set("date", exportDay);
+      return params;
+    }
+    if (exportPeriod === "range") {
+      if (!exportFrom || !exportTo) {
+        toast({ title: t("exportFailed"), description: t("customRange"), variant: "destructive" });
+        return null;
+      }
+      if (exportFrom > exportTo) {
+        toast({ title: t("endDateAfterStart"), variant: "destructive" });
+        return null;
+      }
+      params.set("from", exportFrom);
+      params.set("to", exportTo);
+      return params;
+    }
+    if (exportPeriod === "month") {
+      params.set("year", String(exportYear));
+      params.set("month", String(exportMonth));
+      return params;
+    }
+    params.set("year", String(exportYear));
+    return params;
+  };
+
   const exportExcel = async () => {
+    const params = buildExportQuery();
+    if (!params) return;
     setExporting(true);
     try {
-      const res = await fetch("/api/custom-orders/export", { credentials: "include" });
-      if (!res.ok) throw new Error("export_failed");
+      const res = await fetch(`/api/custom-orders/export?${params.toString()}`, { credentials: "include" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || "export_failed");
+      }
       const blob = await res.blob();
       const cd = res.headers.get("Content-Disposition") ?? "";
       const match = /filename="([^"]+)"/.exec(cd);
@@ -48,8 +102,12 @@ export default function CustomOrdersPage() {
       a.click();
       URL.revokeObjectURL(url);
       toast({ title: t("excelDownloaded") });
-    } catch {
-      toast({ title: t("exportFailed"), variant: "destructive" });
+    } catch (err) {
+      toast({
+        title: t("exportFailed"),
+        description: err instanceof Error && err.message !== "export_failed" ? err.message : undefined,
+        variant: "destructive",
+      });
     } finally {
       setExporting(false);
     }
@@ -59,25 +117,133 @@ export default function CustomOrdersPage() {
     <MljPageShell
       title={t("customOrders")}
       actions={
-        <div className="flex items-center gap-2">
-          <MljPrimaryIconButton
-            aria-label={t("exportExcel")}
-            title={t("exportExcel")}
+        isOwner ? (
+          <MljPrimaryIconButton aria-label={t("customOrderNew")} onClick={() => navigate("/custom-orders/new")}>
+            <Plus size={20} />
+          </MljPrimaryIconButton>
+        ) : undefined
+      }
+    >
+      <div className="px-5 mb-4">
+        <div className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-3" data-testid="custom-orders-export-panel">
+          <p className="text-sm font-semibold text-foreground">{t("exportExcel")}</p>
+          <div>
+            <label className="text-xs text-muted-foreground font-medium" htmlFor="custom-orders-export-period">
+              {t("stepPeriod")}
+            </label>
+            <select
+              id="custom-orders-export-period"
+              data-testid="custom-orders-export-period"
+              value={exportPeriod}
+              onChange={(e) => setExportPeriod(e.target.value as ExportPeriod)}
+              className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
+            >
+              <option value="all">{t("exportAllCustomOrders")}</option>
+              <option value="day">{t("exportSpecificDay")}</option>
+              <option value="range">{t("customRange")}</option>
+              <option value="month">{t("exportMonthlyReport")}</option>
+              <option value="year">{t("exportYearlyReport")}</option>
+            </select>
+          </div>
+
+          {exportPeriod === "day" && (
+            <div data-testid="custom-orders-export-day">
+              <label className="text-xs text-muted-foreground font-medium">{t("exportSpecificDay")}</label>
+              <input
+                type="date"
+                value={exportDay}
+                onChange={(e) => setExportDay(e.target.value)}
+                className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
+              />
+            </div>
+          )}
+
+          {exportPeriod === "range" && (
+            <div className="grid grid-cols-2 gap-3" data-testid="custom-orders-export-range">
+              <div>
+                <label className="text-xs text-muted-foreground font-medium">{t("fromDate")}</label>
+                <input
+                  type="date"
+                  value={exportFrom}
+                  onChange={(e) => setExportFrom(e.target.value)}
+                  className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground font-medium">{t("toDate")}</label>
+                <input
+                  type="date"
+                  value={exportTo}
+                  onChange={(e) => setExportTo(e.target.value)}
+                  className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {exportPeriod === "month" && (
+            <div className="flex flex-col gap-3" data-testid="custom-orders-export-month">
+              <div>
+                <label className="text-xs text-muted-foreground font-medium">{t("month")}</label>
+                <select
+                  value={exportMonth}
+                  onChange={(e) => setExportMonth(parseInt(e.target.value, 10))}
+                  className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
+                >
+                  {MONTHS.map((label, i) => (
+                    <option key={label} value={i + 1}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground font-medium">{t("year")}</label>
+                <select
+                  value={exportYear}
+                  onChange={(e) => setExportYear(parseInt(e.target.value, 10))}
+                  className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
+                >
+                  {years.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {exportPeriod === "year" && (
+            <div data-testid="custom-orders-export-year">
+              <label className="text-xs text-muted-foreground font-medium">{t("year")}</label>
+              <select
+                value={exportYear}
+                onChange={(e) => setExportYear(parseInt(e.target.value, 10))}
+                className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
+              >
+                {years.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <button
+            type="button"
             disabled={exporting}
             onClick={() => void exportExcel()}
             data-testid="custom-orders-export-excel"
-            className="bg-secondary text-foreground border-border shadow-none"
+            className="h-12 rounded-2xl bg-primary text-primary-foreground font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
           >
             <Download size={18} />
-          </MljPrimaryIconButton>
-          {isOwner ? (
-            <MljPrimaryIconButton aria-label={t("customOrderNew")} onClick={() => navigate("/custom-orders/new")}>
-              <Plus size={20} />
-            </MljPrimaryIconButton>
-          ) : null}
+            {exporting ? t("preparing") : t("exportExcel")}
+          </button>
         </div>
-      }
-    >
+      </div>
+
       {loading ? (
         <p className="text-sm text-muted-foreground px-5">{t("loading")}</p>
       ) : orders.length === 0 ? (
