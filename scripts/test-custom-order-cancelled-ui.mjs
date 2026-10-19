@@ -71,12 +71,19 @@ check("prefill_consumed_once", consumeCustomOrderPrefill() === null);
 const route = readFileSync(path.join(root, "artifacts/api-server/src/routes/custom-orders.ts"), "utf8");
 check("api_blocks_cancelled_patch", route.includes('existing.status === "fulfilled" || existing.status === "cancelled"'));
 check("api_409_cannot_edit", route.includes("This order cannot be edited in its current status"));
+check("api_post_require_owner", /router\.post\(\s*"\/custom-orders"\s*,\s*requireOwner/.test(route));
+check("api_patch_owner_only_fields", route.includes("touchesOwnerOnlyFields") && route.includes('role !== "owner"'));
 
 const detail = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/custom-orders/detail.tsx"), "utf8");
 check("detail_recreate_action", detail.includes("custom-order-recreate") && detail.includes("customOrderCreateFromDetails"));
 check("detail_cancelled_hint", detail.includes("customOrderCancelledImmutableHint"));
 check("detail_edit_for_open", detail.includes("custom-order-edit") && detail.includes("canEditCustomOrderFields"));
+check("detail_recreate_owner_only", detail.includes("isOwner && order.status === \"cancelled\""));
+check("detail_edit_owner_only", detail.includes("isOwner && fieldsEditable"));
 check("detail_no_fake_cancelled_status_button_loop", !detail.includes('return [order.status, ...next'));
+
+const indexPage = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/custom-orders/index.tsx"), "utf8");
+check("index_new_owner_only", indexPage.includes("isOwner") && indexPage.includes("customOrderNew"));
 
 const news = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/custom-orders/new.tsx"), "utf8");
 check("new_consumes_prefill", news.includes("consumeCustomOrderPrefill"));

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { Plus } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { MljPageShell, MljPrimaryIconButton, MljEmptyState } from "@/components/MljPageLayout";
 import type { Translations } from "@/lib/i18n";
 
@@ -16,6 +17,8 @@ const STATUS_KEYS: Record<string, keyof Translations> = {
 export default function CustomOrdersPage() {
   const [, navigate] = useLocation();
   const { t } = useLang();
+  const { user } = useAuth();
+  const isOwner = user?.role === "owner";
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -30,9 +33,11 @@ export default function CustomOrdersPage() {
     <MljPageShell
       title={t("customOrders")}
       actions={
-        <MljPrimaryIconButton aria-label={t("customOrderNew")} onClick={() => navigate("/custom-orders/new")}>
-          <Plus size={20} />
-        </MljPrimaryIconButton>
+        isOwner ? (
+          <MljPrimaryIconButton aria-label={t("customOrderNew")} onClick={() => navigate("/custom-orders/new")}>
+            <Plus size={20} />
+          </MljPrimaryIconButton>
+        ) : undefined
       }
     >
       {loading ? (

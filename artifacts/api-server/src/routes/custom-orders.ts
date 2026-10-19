@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, customOrdersTable, customersTable, salesTable } from "@workspace/db";
 import { eq, desc, and, sql } from "drizzle-orm";
-import { requireStaff, requireManagement } from "../middlewares/auth";
+import { requireStaff, requireManagement, requireOwner } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import {
   canApproveRebill,
@@ -90,7 +90,7 @@ router.get("/custom-orders/:id", requireStaff, async (req, res) => {
   }
 });
 
-router.post("/custom-orders", requireStaff, async (req, res) => {
+router.post("/custom-orders", requireOwner, async (req, res) => {
   try {
     const {
       customerId,
@@ -166,6 +166,20 @@ router.patch("/custom-orders/:id", requireStaff, async (req, res) => {
 
     const { status, saleId, productId, notes, agreedPrice, makingChargeType, makingChargeValue, netWeight, grossWeight, purity } =
       req.body;
+
+    const touchesOwnerOnlyFields =
+      notes !== undefined
+      || agreedPrice != null
+      || makingChargeType != null
+      || makingChargeValue != null
+      || netWeight != null
+      || grossWeight != null
+      || purity != null;
+    if (touchesOwnerOnlyFields && req.session.user?.role !== "owner") {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
     const patch: Record<string, unknown> = {};
 
     if (status != null) {

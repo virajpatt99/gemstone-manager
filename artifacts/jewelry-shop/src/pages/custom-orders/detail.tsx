@@ -61,6 +61,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   const [editNetWeight, setEditNetWeight] = useState("");
   const [editAgreedPrice, setEditAgreedPrice] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  const isOwner = user?.role === "owner";
   const isManager = user?.role === "owner" || user?.role === "manager";
 
   const reload = () =>
@@ -92,7 +93,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   };
 
   const beginEdit = () => {
-    if (!order || !canEditCustomOrderFields(order.status)) return;
+    if (!isOwner || !order || !canEditCustomOrderFields(order.status)) return;
     setEditPurity(String(order.purity ?? ""));
     setEditNetWeight(String(order.netWeight ?? ""));
     setEditAgreedPrice(String(order.agreedPrice ?? ""));
@@ -128,7 +129,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   };
 
   const recreateFromOrder = () => {
-    if (!order) return;
+    if (!isOwner || !order) return;
     storeCustomOrderPrefill(buildCustomOrderPrefillFromOrder(order, order.id ?? id));
     navigate("/custom-orders/new?prefill=1");
   };
@@ -255,7 +256,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
           )}
         </div>
 
-        {order.status === "cancelled" && !editing && (
+        {isOwner && order.status === "cancelled" && !editing && (
           <div className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-3">
             <p className="text-xs text-muted-foreground">{t("customOrderCancelledImmutableHint")}</p>
             <button
@@ -269,7 +270,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
           </div>
         )}
 
-        {fieldsEditable && !editing && (
+        {isOwner && fieldsEditable && !editing && (
           <button
             type="button"
             className="h-12 rounded-2xl bg-secondary border border-border font-bold text-sm"
