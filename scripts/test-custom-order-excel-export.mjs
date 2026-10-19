@@ -210,7 +210,9 @@ check("ui_passes_period_query", indexPage.includes("params.set(\"period\"") && i
 check(
   "ui_compact_toolbar",
   indexPage.includes("sm:flex-row")
-    && indexPage.includes("h-9")
+    && indexPage.includes("sm:h-9")
+    && indexPage.includes("h-11")
+    && indexPage.includes("text-base sm:text-xs")
     && !indexPage.includes("rounded-2xl p-4 flex flex-col gap-3"),
 );
 
