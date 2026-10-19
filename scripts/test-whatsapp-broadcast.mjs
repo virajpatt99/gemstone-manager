@@ -3,6 +3,7 @@
  * Does not open WhatsApp or contact real customers.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
@@ -155,6 +156,26 @@ check("vcard_uses_city_not_address_fallback", () => {
 
 check("brand_constant", () => {
   assert.equal(SHOP_BRAND, "Mavjibhai Laxmanbhai Jewellers");
+});
+
+const customersIndex = readFileSync(
+  path.join(__dirname, "../artifacts/jewelry-shop/src/pages/customers/index.tsx"),
+  "utf8",
+);
+const navConfig = readFileSync(
+  path.join(__dirname, "../artifacts/jewelry-shop/src/lib/navConfig.ts"),
+  "utf8",
+);
+check("customers_page_no_broadcast_entry", () => {
+  assert.ok(!customersIndex.includes("/customers/broadcast"));
+  assert.ok(!customersIndex.includes("whatsappBroadcast"));
+  assert.ok(customersIndex.includes("syncCustomersFromBills"));
+  assert.ok(customersIndex.includes("button-add-customer"));
+  assert.ok(customersIndex.includes("VoiceAwareInput"));
+});
+check("more_menu_keeps_broadcast", () => {
+  assert.ok(navConfig.includes('id: "whatsapp-broadcast"'));
+  assert.ok(navConfig.includes('href: "/customers/broadcast"'));
 });
 
 if (!process.exitCode) {

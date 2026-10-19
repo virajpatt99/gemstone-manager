@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Search, Users, Phone, RefreshCw, MapPin, Radio, X } from "lucide-react";
+import { Plus, Search, Users, Phone, RefreshCw, MapPin, X } from "lucide-react";
 import { useListCustomers, getListCustomersQueryKey } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
 import { useQueryClient } from "@tanstack/react-query";
@@ -56,13 +56,6 @@ export default function CustomersPage() {
               className="w-11 h-11 bg-card border border-border rounded-xl flex items-center justify-center active:scale-90 transition-all hover:border-primary/40 disabled:opacity-50"
             >
               <RefreshCw size={18} className={`text-muted-foreground ${syncing ? "animate-spin" : ""}`} />
-            </button>
-            <button
-              onClick={() => navigate("/customers/broadcast")}
-              title={t("whatsappBroadcast")}
-              className="w-11 h-11 bg-[#25D366]/15 border border-[#25D366]/30 rounded-xl flex items-center justify-center active:scale-90 transition-all hover:bg-[#25D366]/25"
-            >
-              <Radio size={18} className="text-[#25D366]" />
             </button>
             <button
               onClick={() => navigate("/customers/new")}
