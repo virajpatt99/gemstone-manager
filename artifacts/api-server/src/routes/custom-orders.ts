@@ -1,4 +1,5 @@
 import { Router } from "express";
+import * as XLSX from "xlsx";
 import { db, customOrdersTable, customersTable, salesTable } from "@workspace/db";
 import { eq, desc, and, sql } from "drizzle-orm";
 import { requireStaff, requireManagement, requireOwner } from "../middlewares/auth";
@@ -9,6 +10,10 @@ import {
   isCustomOrderStatus,
   validateRetrospectiveSaleLink,
 } from "../lib/customOrderRules";
+import {
+  customOrderExportFilename,
+  customOrderExportSheetMatrix,
+} from "../lib/customOrderExcelExport";
 
 const router = Router();
 
@@ -67,6 +72,25 @@ router.get("/custom-orders", requireStaff, async (req, res) => {
     res.json(await Promise.all(rows.map(enrichOrder)));
   } catch (err) {
     logger.error({ err }, "List custom orders error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/** Excel export of all custom orders (same staff auth as list). Must be before /:id. */
+router.get("/custom-orders/export", requireStaff, async (_req, res) => {
+  try {
+    const rows = await db.select().from(customOrdersTable).orderBy(desc(customOrdersTable.createdAt));
+    const enriched = await Promise.all(rows.map(enrichOrder));
+    const matrix = customOrderExportSheetMatrix(enriched);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(matrix), "Custom Orders");
+    const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    const filename = customOrderExportFilename();
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(buffer);
+  } catch (err) {
+    logger.error({ err }, "Custom order Excel export error");
     res.status(500).json({ error: "Internal server error" });
   }
 });
