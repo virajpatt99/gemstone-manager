@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { ArrowLeft } from "lucide-react";
 import { useListCustomers } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
 import { useToast } from "@/hooks/use-toast";
+import { CustomerSelectSheet } from "@/components/CustomerSelectSheet";
 import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
+import { consumeCustomOrderPrefill } from "@/lib/customOrderPrefill";
 
 export default function NewCustomOrderPage() {
   const [, navigate] = useLocation();
@@ -12,11 +14,36 @@ export default function NewCustomOrderPage() {
   const { toast } = useToast();
   const { data: customers = [] } = useListCustomers();
   const [customerId, setCustomerId] = useState("");
+  const [customerLabel, setCustomerLabel] = useState("");
+  const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [description, setDescription] = useState("");
   const [purity, setPurity] = useState("");
   const [netWeight, setNetWeight] = useState("");
   const [agreedPrice, setAgreedPrice] = useState("");
+  const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("prefill") !== "1") return;
+    const draft = consumeCustomOrderPrefill();
+    if (!draft) return;
+    if (draft.customerId != null) setCustomerId(String(draft.customerId));
+    if (draft.description) setDescription(String(draft.description));
+    if (draft.purity) setPurity(String(draft.purity));
+    if (draft.netWeight != null && draft.netWeight !== "") setNetWeight(String(draft.netWeight));
+    if (draft.agreedPrice != null && draft.agreedPrice !== "") setAgreedPrice(String(draft.agreedPrice));
+    if (draft.notes) setNotes(String(draft.notes));
+  }, []);
+
+  useEffect(() => {
+    if (!customerId) {
+      setCustomerLabel("");
+      return;
+    }
+    const match = (customers as any[]).find((c) => String(c.id) === String(customerId));
+    if (match) setCustomerLabel(`${match.name} (${match.mobile})`);
+  }, [customerId, customers]);
 
   const submit = async () => {
     if (!customerId || !description.trim()) {
@@ -35,6 +62,7 @@ export default function NewCustomOrderPage() {
           purity: purity.trim() || undefined,
           netWeight: netWeight.trim() || undefined,
           agreedPrice: agreedPrice.trim() || undefined,
+          notes: notes.trim() || undefined,
         }),
       });
       if (!res.ok) throw new Error();
@@ -58,12 +86,14 @@ export default function NewCustomOrderPage() {
       <div className="px-5 flex flex-col gap-4 pb-8">
         <div>
           <label className="text-xs text-muted-foreground font-medium">{t("customer")} *</label>
-          <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="w-full h-12 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm">
-            <option value="">{t("selectWorkerTitle")}</option>
-            {(customers as any[]).map((c) => (
-              <option key={c.id} value={c.id}>{c.name} ({c.mobile})</option>
-            ))}
-          </select>
+          <button
+            type="button"
+            onClick={() => setShowCustomerPicker(true)}
+            className="w-full h-12 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm text-left"
+            data-testid="custom-order-pick-customer"
+          >
+            {customerLabel || t("searchCustomerTitle")}
+          </button>
         </div>
         <div>
           <label className="text-xs text-muted-foreground font-medium">{t("itemNameOverride")} *</label>
@@ -83,10 +113,25 @@ export default function NewCustomOrderPage() {
           <label className="text-xs text-muted-foreground font-medium">{t("customOrderAgreedPrice")}</label>
           <input value={agreedPrice} onChange={(e) => setAgreedPrice(e.target.value)} className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm" />
         </div>
+        <div>
+          <label className="text-xs text-muted-foreground font-medium">{t("saleNotes")}</label>
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full mt-1.5 bg-background border border-border rounded-xl px-3 py-2 text-sm resize-none" />
+        </div>
         <button type="button" disabled={saving} onClick={() => void submit()} className="h-14 bg-primary text-primary-foreground rounded-2xl font-semibold disabled:opacity-50">
           {saving ? t("saving") : t("saveChanges")}
         </button>
       </div>
+
+      <CustomerSelectSheet
+        open={showCustomerPicker}
+        customers={(customers as any[]) ?? []}
+        t={t}
+        onClose={() => setShowCustomerPicker(false)}
+        onSelect={(c) => {
+          setCustomerId(String(c.id));
+          setCustomerLabel(`${c.name} (${c.mobile})`);
+        }}
+      />
     </div>
   );
 }

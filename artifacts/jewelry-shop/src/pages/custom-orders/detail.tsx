@@ -3,7 +3,13 @@ import { useLocation } from "wouter";
 import { ArrowLeft } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
 import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
+import {
+  canEditCustomOrderFields,
+  isCustomOrderTerminalLocked,
+  storeCustomOrderPrefill,
+} from "@/lib/customOrderPrefill";
 import type { Translations } from "@/lib/i18n";
 
 const STATUS_KEYS: Record<string, keyof Translations> = {
@@ -17,14 +23,7 @@ const STATUS_KEYS: Record<string, keyof Translations> = {
 };
 
 function allowedNextStatuses(current: string): string[] {
-  if (
-    current === "fulfilled"
-    || current === "cancelled"
-    || current === "fulfilment_review"
-    || current === "ready_for_rebill"
-  ) {
-    return [];
-  }
+  if (isCustomOrderTerminalLocked(current)) return [];
   const map: Record<string, string[]> = {
     requested: ["in_progress", "cancelled"],
     in_progress: ["ready", "cancelled", "requested"],
@@ -49,11 +48,18 @@ function canFulfilOrder(order: {
 export default function CustomOrderDetailPage({ id }: { id: number }) {
   const [, navigate] = useLocation();
   const { t } = useLang();
+  const { toast } = useToast();
   const { user } = useAuth();
   const [order, setOrder] = useState<any>(null);
   const [linkSaleId, setLinkSaleId] = useState("");
   const [linking, setLinking] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editPurity, setEditPurity] = useState("");
+  const [editNetWeight, setEditNetWeight] = useState("");
+  const [editAgreedPrice, setEditAgreedPrice] = useState("");
+  const [editNotes, setEditNotes] = useState("");
   const isManager = user?.role === "owner" || user?.role === "manager";
 
   const reload = () =>
@@ -65,10 +71,9 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
     void reload();
   }, [id]);
 
-  const statusChoices = useMemo(() => {
+  const nextStatuses = useMemo(() => {
     if (!order) return [];
-    const next = allowedNextStatuses(order.status);
-    return [order.status, ...next.filter((s) => s !== order.status)];
+    return allowedNextStatuses(order.status);
   }, [order]);
 
   const setStatus = async (status: string) => {
@@ -79,6 +84,61 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
       body: JSON.stringify({ status }),
     });
     if (res.ok) await reload();
+    else {
+      const body = await res.json().catch(() => null);
+      toast({ title: body?.error ?? t("failed"), variant: "destructive" });
+    }
+  };
+
+  const beginEdit = () => {
+    if (!order || !canEditCustomOrderFields(order.status)) return;
+    setEditPurity(String(order.purity ?? ""));
+    setEditNetWeight(String(order.netWeight ?? ""));
+    setEditAgreedPrice(String(order.agreedPrice ?? ""));
+    setEditNotes(String(order.notes ?? ""));
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    setSavingEdit(true);
+    try {
+      const res = await fetch(`/api/custom-orders/${id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          purity: editPurity.trim() || null,
+          netWeight: editNetWeight.trim() || null,
+          agreedPrice: editAgreedPrice.trim() || null,
+          notes: editNotes.trim() || null,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast({ title: body?.error ?? t("failed"), variant: "destructive" });
+        return;
+      }
+      setOrder(body);
+      setEditing(false);
+      toast({ title: t("profileSaved") });
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const recreateFromOrder = () => {
+    if (!order) return;
+    storeCustomOrderPrefill({
+      customerId: order.customerId ?? null,
+      description: order.description ?? null,
+      purity: order.purity ?? null,
+      netWeight: order.netWeight ?? null,
+      grossWeight: order.grossWeight ?? null,
+      agreedPrice: order.agreedPrice ?? null,
+      notes: order.notes ?? null,
+      sourceOrderId: order.id ?? id,
+    });
+    navigate("/custom-orders/new?prefill=1");
   };
 
   const approveRebill = async () => {
@@ -128,6 +188,8 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   }
 
   const fulfilEligible = canFulfilOrder(order);
+  const fieldsEditable = canEditCustomOrderFields(order.status);
+  const locked = isCustomOrderTerminalLocked(order.status);
 
   return (
     <div className={`mlj-page-canvas ${MOBILE_NAV_MIN_PADDING_CLASS}`}>
@@ -135,7 +197,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
         <button type="button" onClick={() => navigate("/custom-orders")} className="p-2 rounded-xl bg-card border border-border">
           <ArrowLeft size={18} />
         </button>
-        <h1 className="text-lg font-bold truncate">{order.description}</h1>
+        <h1 className="text-lg font-bold truncate flex-1">{order.description}</h1>
       </div>
       <div className="px-5 flex flex-col gap-4 pb-8">
         {(order.status === "fulfilment_review" || order.fulfilmentSaleVoided) && (
@@ -147,14 +209,47 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
         <div className="bg-card border border-border rounded-2xl p-4 text-sm space-y-2">
           <p>
             <span className="text-muted-foreground">{t("statusLabel")}: </span>
-            {t(STATUS_KEYS[order.status] ?? "customOrderStatusRequested")}
+            <span className="inline-flex items-center h-7 px-2.5 rounded-lg bg-secondary border border-border text-xs font-semibold">
+              {t(STATUS_KEYS[order.status] ?? "customOrderStatusRequested")}
+            </span>
           </p>
           <p><span className="text-muted-foreground">{t("customer")}: </span>{order.customerName}</p>
-          <p><span className="text-muted-foreground">{t("purity")}: </span>{order.purity ?? "—"}</p>
-          <p><span className="text-muted-foreground">{t("netWtField")}: </span>{order.netWeight ?? "—"}</p>
-          <p><span className="text-muted-foreground">{t("customOrderAgreedPrice")}: </span>{order.agreedPrice ?? "—"}</p>
-          {order.notes && (
-            <p><span className="text-muted-foreground">{t("saleNotes")}: </span>{order.notes}</p>
+          {!editing ? (
+            <>
+              <p><span className="text-muted-foreground">{t("purity")}: </span>{order.purity ?? "—"}</p>
+              <p><span className="text-muted-foreground">{t("netWtField")}: </span>{order.netWeight ?? "—"}</p>
+              <p><span className="text-muted-foreground">{t("customOrderAgreedPrice")}: </span>{order.agreedPrice ?? "—"}</p>
+              {order.notes && (
+                <p><span className="text-muted-foreground">{t("saleNotes")}: </span>{order.notes}</p>
+              )}
+            </>
+          ) : (
+            <div className="flex flex-col gap-3 pt-1">
+              <div>
+                <label className="text-xs text-muted-foreground font-medium">{t("purity")}</label>
+                <input value={editPurity} onChange={(e) => setEditPurity(e.target.value)} className="w-full h-11 mt-1 bg-background border border-border rounded-xl px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground font-medium">{t("netWtField")}</label>
+                <input value={editNetWeight} onChange={(e) => setEditNetWeight(e.target.value)} className="w-full h-11 mt-1 bg-background border border-border rounded-xl px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground font-medium">{t("customOrderAgreedPrice")}</label>
+                <input value={editAgreedPrice} onChange={(e) => setEditAgreedPrice(e.target.value)} className="w-full h-11 mt-1 bg-background border border-border rounded-xl px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground font-medium">{t("saleNotes")}</label>
+                <textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} rows={2} className="w-full mt-1 bg-background border border-border rounded-xl px-3 py-2 text-sm resize-none" />
+              </div>
+              <div className="flex gap-2">
+                <button type="button" disabled={savingEdit} onClick={() => void saveEdit()} className="flex-1 h-11 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-40">
+                  {savingEdit ? t("saving") : t("saveChanges")}
+                </button>
+                <button type="button" disabled={savingEdit} onClick={() => setEditing(false)} className="h-11 px-4 rounded-xl bg-secondary border border-border text-sm font-semibold">
+                  {t("cancelEdit")}
+                </button>
+              </div>
+            </div>
           )}
           {order.saleId && (
             <button type="button" className="block text-primary font-semibold text-left" onClick={() => navigate(`/sales/${order.saleId}`)}>
@@ -167,6 +262,31 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
             </button>
           )}
         </div>
+
+        {order.status === "cancelled" && !editing && (
+          <div className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-3">
+            <p className="text-xs text-muted-foreground">{t("customOrderCancelledImmutableHint")}</p>
+            <button
+              type="button"
+              className="h-12 rounded-2xl bg-primary text-primary-foreground font-bold text-sm"
+              onClick={recreateFromOrder}
+              data-testid="custom-order-recreate"
+            >
+              {t("customOrderCreateFromDetails")}
+            </button>
+          </div>
+        )}
+
+        {fieldsEditable && !editing && (
+          <button
+            type="button"
+            className="h-12 rounded-2xl bg-secondary border border-border font-bold text-sm"
+            onClick={beginEdit}
+            data-testid="custom-order-edit"
+          >
+            {t("edit")}
+          </button>
+        )}
 
         {order.status === "fulfilment_review" && isManager && (
           <button
@@ -212,14 +332,14 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
           </div>
         )}
 
-        {statusChoices.length > 0 && (
+        {!locked && nextStatuses.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            {statusChoices.map((s) => (
+            {nextStatuses.map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => void setStatus(s)}
-                className={`h-10 px-3 rounded-xl border text-xs font-semibold ${order.status === s ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border"}`}
+                className="h-10 px-3 rounded-xl border text-xs font-semibold bg-secondary border-border"
               >
                 {t(STATUS_KEYS[s])}
               </button>

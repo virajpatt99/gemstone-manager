@@ -1,0 +1,70 @@
+/**
+ * Contract tests: cancelled custom orders stay immutable; UI offers recreate + edit for open statuses.
+ * No DB / no production writes.
+ */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  canEditCustomOrderFields,
+  isCustomOrderTerminalLocked,
+  storeCustomOrderPrefill,
+  consumeCustomOrderPrefill,
+  CUSTOM_ORDER_PREFILL_KEY,
+} from "../artifacts/jewelry-shop/src/lib/customOrderPrefill.ts";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+let failed = 0;
+function check(name, ok, detail = "") {
+  console.log(`${name}: ${ok ? "PASS" : "FAIL"}${detail ? ` ${detail}` : ""}`);
+  if (!ok) failed++;
+}
+
+check("cancelled_terminal", isCustomOrderTerminalLocked("cancelled"));
+check("fulfilled_terminal", isCustomOrderTerminalLocked("fulfilled"));
+check("requested_not_terminal", !isCustomOrderTerminalLocked("requested"));
+check("requested_editable", canEditCustomOrderFields("requested"));
+check("in_progress_editable", canEditCustomOrderFields("in_progress"));
+check("ready_editable", canEditCustomOrderFields("ready"));
+check("cancelled_not_editable", !canEditCustomOrderFields("cancelled"));
+check("fulfilled_not_editable", !canEditCustomOrderFields("fulfilled"));
+
+const memory = new Map();
+globalThis.sessionStorage = {
+  setItem: (k, v) => memory.set(k, String(v)),
+  getItem: (k) => (memory.has(k) ? memory.get(k) : null),
+  removeItem: (k) => memory.delete(k),
+};
+
+storeCustomOrderPrefill({
+  customerId: 399,
+  description: "Fensi Soniyo",
+  purity: "20K",
+  netWeight: "20.13",
+  agreedPrice: null,
+  sourceOrderId: 1,
+});
+check("prefill_stored", memory.has(CUSTOM_ORDER_PREFILL_KEY));
+const draft = consumeCustomOrderPrefill();
+check("prefill_consume_fields", draft?.description === "Fensi Soniyo" && draft?.customerId === 399 && draft?.purity === "20K");
+check("prefill_consumed_once", consumeCustomOrderPrefill() === null);
+
+const route = readFileSync(path.join(root, "artifacts/api-server/src/routes/custom-orders.ts"), "utf8");
+check("api_blocks_cancelled_patch", route.includes('existing.status === "fulfilled" || existing.status === "cancelled"'));
+check("api_409_cannot_edit", route.includes("This order cannot be edited in its current status"));
+
+const detail = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/custom-orders/detail.tsx"), "utf8");
+check("detail_recreate_action", detail.includes("custom-order-recreate") && detail.includes("customOrderCreateFromDetails"));
+check("detail_cancelled_hint", detail.includes("customOrderCancelledImmutableHint"));
+check("detail_edit_for_open", detail.includes("custom-order-edit") && detail.includes("canEditCustomOrderFields"));
+check("detail_no_fake_cancelled_status_button_loop", !detail.includes('return [order.status, ...next'));
+
+const news = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/custom-orders/new.tsx"), "utf8");
+check("new_consumes_prefill", news.includes("consumeCustomOrderPrefill"));
+check("new_uses_customer_sheet", news.includes("CustomerSelectSheet"));
+
+if (failed) {
+  console.error(`\n${failed} check(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll custom-order cancelled/edit UI checks passed");

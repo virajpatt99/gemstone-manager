@@ -21,6 +21,7 @@ import { getPaymentMethodLabel } from "@/lib/invoice-i18n";
 import { STICKY_ABOVE_BOTTOM_NAV_CLASS } from "@/lib/layoutConstants";
 import { productNeedsStockBeforeSale } from "@/lib/saleStockIntake";
 import { SaleAddProductSheet } from "@/components/SaleAddProductSheet";
+import { CustomerSelectSheet } from "@/components/CustomerSelectSheet";
 import { parseFulfilmentOrderId, resolveSaleCustomOrderId } from "@/lib/customOrderFulfilment";
 import { normalizeHuid, validateHuidInput } from "@/lib/huid";
 import {
@@ -89,11 +90,6 @@ export default function NewSalePage() {
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [customerGstin, setCustomerGstin] = useState("");
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
-  const [showAddCustomer, setShowAddCustomer] = useState(false);
-  const [newCustName, setNewCustName] = useState("");
-  const [newCustMobile, setNewCustMobile] = useState("");
-  const [newCustCity, setNewCustCity] = useState("");
-  const [newCustSaving, setNewCustSaving] = useState(false);
 
   const currentUser = authUser;
   const [soldBy, setSoldBy] = useState<number | null>(null);
@@ -1251,109 +1247,17 @@ export default function NewSalePage() {
         )}
       </AnimatePresence>
 
-      {/* Customer Picker */}
-      <AnimatePresence>
-        {showCustomerPicker && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/60 flex items-end z-50">
-            <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 28, stiffness: 300 }}
-              className="w-full bg-card rounded-t-3xl p-5 max-h-[80vh] flex flex-col">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-bold text-foreground">{t("searchCustomerTitle")}</h3>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => { setShowAddCustomer((v) => !v); setCustomerSearch(""); }}
-                    className={`flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold transition-all active:scale-95 ${showAddCustomer ? "bg-primary text-primary-foreground" : "bg-primary/15 text-primary border border-primary/30"}`}>
-                    <Plus size={13} /> {t("newCustomer")}
-                  </button>
-                  <button onClick={() => { setShowCustomerPicker(false); setShowAddCustomer(false); }} className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center">
-                    <X size={16} className="text-muted-foreground" />
-                  </button>
-                </div>
-              </div>
-
-              <AnimatePresence>
-                {showAddCustomer && (
-                  <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-                    className="overflow-hidden mb-4">
-                    <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 flex flex-col gap-3">
-                      <p className="text-xs font-semibold text-primary">{t("addNewCustomer")}</p>
-
-                      <div className="relative">
-                        <input
-                          value={newCustName} onChange={(e) => setNewCustName(e.target.value)}
-                          placeholder={t("customerNamePlaceholder")}
-                          className="w-full h-12 bg-background border border-border rounded-xl px-3 text-sm text-foreground focus:outline-none focus:border-primary" />
-                      </div>
-
-                      <input
-                        value={newCustMobile} onChange={(e) => setNewCustMobile(e.target.value)}
-                        placeholder={t("mobilePlaceholder")} type="tel"
-                        className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm text-foreground focus:outline-none focus:border-primary" />
-                      <input
-                        value={newCustCity} onChange={(e) => setNewCustCity(e.target.value)}
-                        placeholder={`${t("cityField")} ${t("billPhotoOptional")}`}
-                        className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm text-foreground focus:outline-none focus:border-primary" />
-                      <button
-                        disabled={!newCustName.trim() || !newCustMobile.trim() || newCustSaving}
-                        onClick={async () => {
-                          setNewCustSaving(true);
-                          try {
-                            const res = await fetch("/api/customers", {
-                              method: "POST", credentials: "include",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({
-                                name: newCustName.trim(),
-                                mobile: newCustMobile.trim(),
-                                city: newCustCity.trim() || undefined,
-                              }),
-                            });
-                            if (res.status === 409) {
-                              const data = await res.json();
-                              setSelectedCustomer(data.existing);
-                            } else if (res.ok) {
-                              setSelectedCustomer(await res.json());
-                            } else { throw new Error(); }
-                            setShowCustomerPicker(false);
-                            setShowAddCustomer(false);
-                            setNewCustName(""); setNewCustMobile(""); setNewCustCity("");
-                          } catch {
-                            toast({ title: t("voiceNotSupported"), variant: "destructive" });
-                          } finally { setNewCustSaving(false); }
-                        }}
-                        className="w-full h-11 bg-primary text-primary-foreground rounded-xl font-semibold text-sm disabled:opacity-40 active:scale-95 transition-all">
-                        {newCustSaving ? t("adding") : t("addAndSelectCustomer")}
-                      </button>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {!showAddCustomer && (
-                <div className="relative mb-3">
-                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground z-[1]" />
-                  <VoiceAwareInput value={customerSearch} onChange={(e) => setCustomerSearch(e.target.value)}
-                    placeholder={t("searchCustomerPlaceholder")}
-                    className="w-full h-11 bg-background border border-border rounded-xl pl-9 pr-4 text-sm focus:outline-none focus:border-primary text-foreground" />
-                </div>
-              )}
-              <div className="overflow-y-auto flex-1 flex flex-col gap-2">
-                {(customers as any[] ?? []).map((c: any) => (
-                  <button key={c.id} onClick={() => { setSelectedCustomer(c); setShowCustomerPicker(false); setCustomerSearch(""); setShowAddCustomer(false); }}
-                    className="flex items-center gap-3 p-3 bg-background rounded-xl border border-border text-left hover:border-primary/40 transition-all active:scale-95">
-                    <div className="w-9 h-9 bg-primary/10 rounded-full flex items-center justify-center flex-shrink-0">
-                      <span className="text-primary font-bold text-sm">{c.name[0]}</span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-foreground text-sm truncate">{c.name}</p>
-                      <p className="text-xs text-muted-foreground">{c.mobile}</p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <CustomerSelectSheet
+        open={showCustomerPicker}
+        customers={(customers as any[]) ?? []}
+        t={t}
+        onClose={() => setShowCustomerPicker(false)}
+        onSelect={(c) => {
+          setSelectedCustomer(c);
+          setCustomerGstin(String(c.gstin ?? "").trim().toUpperCase());
+          setCustomerSearch("");
+        }}
+      />
 
       <AnimatePresence>
         {showCameraScanner && (

@@ -217,6 +217,7 @@ export type Translations = {
   customOrders: string; customOrderNew: string; customOrderStatusRequested: string;
   customOrderStatusInProgress: string; customOrderStatusReady: string; customOrderStatusFulfilled: string;
   customOrderStatusCancelled: string; customOrderAgreedPrice: string;
+  customOrderCancelledImmutableHint: string; customOrderCreateFromDetails: string;
   customOrderFulfilSale: string; customOrderFulfillingBanner: string;
   customOrderStatusFulfilmentReview: string; customOrderStatusReadyForRebill: string;
   customOrderVoidedFulfilmentHint: string; customOrderApproveRebill: string;
@@ -613,6 +614,8 @@ const en: Translations = {
   customOrderStatusFulfilled: "Fulfilled",
   customOrderStatusCancelled: "Cancelled",
   customOrderAgreedPrice: "Agreed price",
+  customOrderCancelledImmutableHint: "Cancelled orders cannot be edited. Create a new order with the same details if needed. The cancelled order stays for history.",
+  customOrderCreateFromDetails: "Create new order from details",
   customOrderFulfilSale: "Create sale / bill",
   customOrderFulfillingBanner: "Fulfilling custom order — add line items and totals as usual. Customer is fixed for this order.",
   customOrderStatusFulfilmentReview: "Fulfilment review",
@@ -1059,6 +1062,8 @@ const gu: Translations = {
   customOrderStatusFulfilled: "પૂર્ણ",
   customOrderStatusCancelled: "રદ",
   customOrderAgreedPrice: "સંમત કિંમત",
+  customOrderCancelledImmutableHint: "રદ કરેલા ઓર્ડર સંપાદિત કરી શકાતા નથી. જરૂર હોય તો સમાન વિગતો સાથે નવો ઓર્ડર બનાવો. રદ થયેલો ઓર્ડર ઇતિહાસમાં રહે છે.",
+  customOrderCreateFromDetails: "વિગતોમાંથી નવો ઓર્ડર બનાવો",
   customOrderFulfilSale: "વેચાણ / બિલ બનાવો",
   customOrderFulfillingBanner: "કસ્ટમ ઓર્ડર પૂર્ણ કરો — લાઇન આઇટમ અને કુલ યથાવત. ગ્રાહક આ ઓર્ડર માટે નિશ્ચિત છે.",
   customOrderStatusFulfilmentReview: "પૂર્ણતા સમીક્ષા",
@@ -1505,6 +1510,8 @@ const hi: Translations = {
   customOrderStatusFulfilled: "पूर्ण",
   customOrderStatusCancelled: "रद्द",
   customOrderAgreedPrice: "सहमत मूल्य",
+  customOrderCancelledImmutableHint: "रद्द ऑर्डर संपादित नहीं किए जा सकते। जरूरत हो तो उन्हीं विवरणों से नया ऑर्डर बनाएं। रद्द ऑर्डर इतिहास में रहता है।",
+  customOrderCreateFromDetails: "विवरण से नया ऑर्डर बनाएं",
   customOrderFulfilSale: "बिक्री / बिल बनाएं",
   customOrderFulfillingBanner: "कस्टम ऑर्डर पूरा करें — लाइन आइटम और कुल सामान्य रूप से जोड़ें। इस ऑर्डर के लिए ग्राहक तय है।",
   customOrderStatusFulfilmentReview: "पूर्ति समीक्षा",
