@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
 import {
+  buildCustomOrderPrefillFromOrder,
   canEditCustomOrderFields,
   isCustomOrderTerminalLocked,
   storeCustomOrderPrefill,
@@ -128,16 +129,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
 
   const recreateFromOrder = () => {
     if (!order) return;
-    storeCustomOrderPrefill({
-      customerId: order.customerId ?? null,
-      description: order.description ?? null,
-      purity: order.purity ?? null,
-      netWeight: order.netWeight ?? null,
-      grossWeight: order.grossWeight ?? null,
-      agreedPrice: order.agreedPrice ?? null,
-      notes: order.notes ?? null,
-      sourceOrderId: order.id ?? id,
-    });
+    storeCustomOrderPrefill(buildCustomOrderPrefillFromOrder(order, order.id ?? id));
     navigate("/custom-orders/new?prefill=1");
   };
 

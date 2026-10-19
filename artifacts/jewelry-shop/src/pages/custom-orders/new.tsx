@@ -19,8 +19,14 @@ export default function NewCustomOrderPage() {
   const [description, setDescription] = useState("");
   const [purity, setPurity] = useState("");
   const [netWeight, setNetWeight] = useState("");
+  const [grossWeight, setGrossWeight] = useState("");
+  const [makingChargeType, setMakingChargeType] = useState<"fixed" | "percentage">("fixed");
+  const [makingChargeValue, setMakingChargeValue] = useState("");
   const [agreedPrice, setAgreedPrice] = useState("");
   const [notes, setNotes] = useState("");
+  const [metalType, setMetalType] = useState<"gold" | "silver">("gold");
+  const [category, setCategory] = useState("");
+  const [prefillSourceId, setPrefillSourceId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -30,10 +36,20 @@ export default function NewCustomOrderPage() {
     if (!draft) return;
     if (draft.customerId != null) setCustomerId(String(draft.customerId));
     if (draft.description) setDescription(String(draft.description));
+    if (draft.category) setCategory(String(draft.category));
+    if (draft.metalType === "silver" || draft.metalType === "gold") setMetalType(draft.metalType);
     if (draft.purity) setPurity(String(draft.purity));
     if (draft.netWeight != null && draft.netWeight !== "") setNetWeight(String(draft.netWeight));
+    if (draft.grossWeight != null && draft.grossWeight !== "") setGrossWeight(String(draft.grossWeight));
+    if (draft.makingChargeType === "percentage" || draft.makingChargeType === "fixed") {
+      setMakingChargeType(draft.makingChargeType);
+    }
+    if (draft.makingChargeValue != null && draft.makingChargeValue !== "") {
+      setMakingChargeValue(String(draft.makingChargeValue));
+    }
     if (draft.agreedPrice != null && draft.agreedPrice !== "") setAgreedPrice(String(draft.agreedPrice));
     if (draft.notes) setNotes(String(draft.notes));
+    if (draft.sourceOrderId != null) setPrefillSourceId(Number(draft.sourceOrderId));
   }, []);
 
   useEffect(() => {
@@ -59,8 +75,13 @@ export default function NewCustomOrderPage() {
         body: JSON.stringify({
           customerId: parseInt(customerId, 10),
           description: description.trim(),
+          category: category.trim() || undefined,
+          metalType,
           purity: purity.trim() || undefined,
           netWeight: netWeight.trim() || undefined,
+          grossWeight: grossWeight.trim() || undefined,
+          makingChargeType,
+          makingChargeValue: makingChargeValue.trim() || undefined,
           agreedPrice: agreedPrice.trim() || undefined,
           notes: notes.trim() || undefined,
         }),
@@ -84,6 +105,11 @@ export default function NewCustomOrderPage() {
         <h1 className="text-xl font-bold">{t("customOrderNew")}</h1>
       </div>
       <div className="px-5 flex flex-col gap-4 pb-8">
+        {prefillSourceId != null && (
+          <p className="text-xs text-muted-foreground bg-secondary/60 border border-border rounded-xl px-3 py-2">
+            {t("customOrderCancelledImmutableHint")}
+          </p>
+        )}
         <div>
           <label className="text-xs text-muted-foreground font-medium">{t("customer")} *</label>
           <button
@@ -109,15 +135,54 @@ export default function NewCustomOrderPage() {
             <input value={netWeight} onChange={(e) => setNetWeight(e.target.value)} className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm" />
           </div>
         </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs text-muted-foreground font-medium">{t("grossWtField")}</label>
+            <input value={grossWeight} onChange={(e) => setGrossWeight(e.target.value)} className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm" />
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground font-medium">{t("customOrderAgreedPrice")}</label>
+            <input value={agreedPrice} onChange={(e) => setAgreedPrice(e.target.value)} className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm" />
+          </div>
+        </div>
         <div>
-          <label className="text-xs text-muted-foreground font-medium">{t("customOrderAgreedPrice")}</label>
-          <input value={agreedPrice} onChange={(e) => setAgreedPrice(e.target.value)} className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm" />
+          <label className="text-xs text-muted-foreground font-medium">{t("makingChargeField")}</label>
+          <div className="mt-1.5 flex gap-2">
+            <div className="flex rounded-xl border border-border overflow-hidden shrink-0">
+              <button
+                type="button"
+                onClick={() => setMakingChargeType("fixed")}
+                className={`h-11 px-3 text-xs font-semibold ${makingChargeType === "fixed" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}
+              >
+                {t("fixedLabel")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMakingChargeType("percentage")}
+                className={`h-11 px-3 text-xs font-semibold ${makingChargeType === "percentage" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}
+              >
+                {t("percentLabel")}
+              </button>
+            </div>
+            <input
+              value={makingChargeValue}
+              onChange={(e) => setMakingChargeValue(e.target.value)}
+              className="flex-1 h-11 bg-background border border-border rounded-xl px-3 text-sm"
+              placeholder={makingChargeType === "percentage" ? t("makingChargePctLabel") : t("makingChargeAmtLabel")}
+            />
+          </div>
         </div>
         <div>
           <label className="text-xs text-muted-foreground font-medium">{t("saleNotes")}</label>
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full mt-1.5 bg-background border border-border rounded-xl px-3 py-2 text-sm resize-none" />
         </div>
-        <button type="button" disabled={saving} onClick={() => void submit()} className="h-14 bg-primary text-primary-foreground rounded-2xl font-semibold disabled:opacity-50">
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void submit()}
+          className="h-14 bg-primary text-primary-foreground rounded-2xl font-semibold disabled:opacity-50"
+          data-testid="custom-order-submit"
+        >
           {saving ? t("saving") : t("saveChanges")}
         </button>
       </div>

@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  buildCustomOrderPrefillFromOrder,
   canEditCustomOrderFields,
   isCustomOrderTerminalLocked,
   storeCustomOrderPrefill,
@@ -36,17 +37,35 @@ globalThis.sessionStorage = {
   removeItem: (k) => memory.delete(k),
 };
 
-storeCustomOrderPrefill({
+const built = buildCustomOrderPrefillFromOrder({
+  id: 1,
   customerId: 399,
   description: "Fensi Soniyo",
   purity: "20K",
   netWeight: "20.13",
+  grossWeight: "21.00",
+  makingChargeType: "fixed",
+  makingChargeValue: "500",
   agreedPrice: null,
-  sourceOrderId: 1,
+  notes: "test note",
+  category: "rings",
+  metalType: "gold",
+  status: "cancelled",
 });
+check("build_prefill_keeps_making_and_gross", built.makingChargeValue === "500" && built.grossWeight === "21.00" && built.notes === "test note");
+check("build_prefill_does_not_copy_status", !("status" in built));
+
+storeCustomOrderPrefill(built);
 check("prefill_stored", memory.has(CUSTOM_ORDER_PREFILL_KEY));
 const draft = consumeCustomOrderPrefill();
-check("prefill_consume_fields", draft?.description === "Fensi Soniyo" && draft?.customerId === 399 && draft?.purity === "20K");
+check(
+  "prefill_consume_fields",
+  draft?.description === "Fensi Soniyo"
+    && draft?.customerId === 399
+    && draft?.purity === "20K"
+    && draft?.makingChargeType === "fixed"
+    && draft?.grossWeight === "21.00",
+);
 check("prefill_consumed_once", consumeCustomOrderPrefill() === null);
 
 const route = readFileSync(path.join(root, "artifacts/api-server/src/routes/custom-orders.ts"), "utf8");
@@ -62,6 +81,10 @@ check("detail_no_fake_cancelled_status_button_loop", !detail.includes('return [o
 const news = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/custom-orders/new.tsx"), "utf8");
 check("new_consumes_prefill", news.includes("consumeCustomOrderPrefill"));
 check("new_uses_customer_sheet", news.includes("CustomerSelectSheet"));
+check("new_prefills_making_charge", news.includes("makingChargeValue") && news.includes("makingChargeType"));
+check("new_prefills_gross_weight", news.includes("grossWeight"));
+check("new_submit_only_on_button", news.includes('data-testid="custom-order-submit"') && !news.includes("useEffect(() => { void submit()"));
+check("detail_uses_build_prefill", detail.includes("buildCustomOrderPrefillFromOrder"));
 
 if (failed) {
   console.error(`\n${failed} check(s) failed`);

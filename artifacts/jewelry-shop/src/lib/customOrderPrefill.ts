@@ -4,13 +4,35 @@ export const CUSTOM_ORDER_PREFILL_KEY = "mlj-custom-order-prefill";
 export type CustomOrderPrefill = {
   customerId?: number | null;
   description?: string | null;
+  category?: string | null;
+  metalType?: string | null;
   purity?: string | null;
   netWeight?: string | number | null;
   grossWeight?: string | number | null;
+  makingChargeType?: string | null;
+  makingChargeValue?: string | number | null;
   agreedPrice?: string | number | null;
   notes?: string | null;
   sourceOrderId?: number | null;
 };
+
+/** Map an API/detail order row into a session prefill draft (no mutation of the source order). */
+export function buildCustomOrderPrefillFromOrder(order: Record<string, unknown>, sourceOrderId?: number): CustomOrderPrefill {
+  return {
+    customerId: (order.customerId as number | null | undefined) ?? null,
+    description: (order.description as string | null | undefined) ?? null,
+    category: (order.category as string | null | undefined) ?? null,
+    metalType: (order.metalType as string | null | undefined) ?? null,
+    purity: (order.purity as string | null | undefined) ?? null,
+    netWeight: (order.netWeight as string | number | null | undefined) ?? null,
+    grossWeight: (order.grossWeight as string | number | null | undefined) ?? null,
+    makingChargeType: (order.makingChargeType as string | null | undefined) ?? null,
+    makingChargeValue: (order.makingChargeValue as string | number | null | undefined) ?? null,
+    agreedPrice: (order.agreedPrice as string | number | null | undefined) ?? null,
+    notes: (order.notes as string | null | undefined) ?? null,
+    sourceOrderId: sourceOrderId ?? (typeof order.id === "number" ? order.id : null),
+  };
+}
 
 export function storeCustomOrderPrefill(draft: CustomOrderPrefill): void {
   try {
