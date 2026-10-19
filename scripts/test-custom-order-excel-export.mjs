@@ -207,6 +207,12 @@ check("ui_conditional_month", indexPage.includes('exportPeriod === "month"') && 
 check("ui_conditional_year", indexPage.includes('exportPeriod === "year"') && indexPage.includes('data-testid="custom-orders-export-year"'));
 check("ui_export_button_loading", indexPage.includes('data-testid="custom-orders-export-excel"') && indexPage.includes("preparing"));
 check("ui_passes_period_query", indexPage.includes("params.set(\"period\"") && indexPage.includes("/api/custom-orders/export?"));
+check(
+  "ui_compact_toolbar",
+  indexPage.includes("sm:flex-row")
+    && indexPage.includes("h-9")
+    && !indexPage.includes("rounded-2xl p-4 flex flex-col gap-3"),
+);
 
 const reports = readFileSync(path.join(root, "artifacts/api-server/src/routes/reports.ts"), "utf8");
 check("sales_export_untouched", reports.includes('router.get("/reports/export"') && !reports.includes("custom-orders/export"));

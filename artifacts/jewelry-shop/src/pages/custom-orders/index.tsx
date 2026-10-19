@@ -124,124 +124,112 @@ export default function CustomOrdersPage() {
         ) : undefined
       }
     >
-      <div className="px-5 mb-4">
-        <div className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-3" data-testid="custom-orders-export-panel">
-          <p className="text-sm font-semibold text-foreground">{t("exportExcel")}</p>
-          <div>
-            <label className="text-xs text-muted-foreground font-medium" htmlFor="custom-orders-export-period">
-              {t("stepPeriod")}
-            </label>
-            <select
-              id="custom-orders-export-period"
-              data-testid="custom-orders-export-period"
-              value={exportPeriod}
-              onChange={(e) => setExportPeriod(e.target.value as ExportPeriod)}
-              className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
-            >
-              <option value="all">{t("exportAllCustomOrders")}</option>
-              <option value="day">{t("exportSpecificDay")}</option>
-              <option value="range">{t("customRange")}</option>
-              <option value="month">{t("exportMonthlyReport")}</option>
-              <option value="year">{t("exportYearlyReport")}</option>
-            </select>
-          </div>
-
-          {exportPeriod === "day" && (
-            <div data-testid="custom-orders-export-day">
-              <label className="text-xs text-muted-foreground font-medium">{t("exportSpecificDay")}</label>
-              <input
-                type="date"
-                value={exportDay}
-                onChange={(e) => setExportDay(e.target.value)}
-                className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
-              />
-            </div>
-          )}
-
-          {exportPeriod === "range" && (
-            <div className="grid grid-cols-2 gap-3" data-testid="custom-orders-export-range">
-              <div>
-                <label className="text-xs text-muted-foreground font-medium">{t("fromDate")}</label>
-                <input
-                  type="date"
-                  value={exportFrom}
-                  onChange={(e) => setExportFrom(e.target.value)}
-                  className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-muted-foreground font-medium">{t("toDate")}</label>
-                <input
-                  type="date"
-                  value={exportTo}
-                  onChange={(e) => setExportTo(e.target.value)}
-                  className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
-                />
-              </div>
-            </div>
-          )}
-
-          {exportPeriod === "month" && (
-            <div className="flex flex-col gap-3" data-testid="custom-orders-export-month">
-              <div>
-                <label className="text-xs text-muted-foreground font-medium">{t("month")}</label>
-                <select
-                  value={exportMonth}
-                  onChange={(e) => setExportMonth(parseInt(e.target.value, 10))}
-                  className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
-                >
-                  {MONTHS.map((label, i) => (
-                    <option key={label} value={i + 1}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs text-muted-foreground font-medium">{t("year")}</label>
-                <select
-                  value={exportYear}
-                  onChange={(e) => setExportYear(parseInt(e.target.value, 10))}
-                  className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
-                >
-                  {years.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
-
-          {exportPeriod === "year" && (
-            <div data-testid="custom-orders-export-year">
-              <label className="text-xs text-muted-foreground font-medium">{t("year")}</label>
-              <select
-                value={exportYear}
-                onChange={(e) => setExportYear(parseInt(e.target.value, 10))}
-                className="w-full h-11 mt-1.5 bg-background border border-border rounded-xl px-3 text-sm"
-              >
-                {years.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
+      <div className="px-5 mb-2" data-testid="custom-orders-export-panel">
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center">
+          <label htmlFor="custom-orders-export-period" className="sr-only">
+            {t("stepPeriod")}
+          </label>
+          <select
+            id="custom-orders-export-period"
+            data-testid="custom-orders-export-period"
+            value={exportPeriod}
+            onChange={(e) => setExportPeriod(e.target.value as ExportPeriod)}
+            className="h-9 w-full sm:w-auto sm:min-w-[11rem] sm:max-w-[16rem] flex-1 bg-card border border-border rounded-lg px-2.5 text-xs text-foreground"
+          >
+            <option value="all">{t("exportAllCustomOrders")}</option>
+            <option value="day">{t("exportSpecificDay")}</option>
+            <option value="range">{t("customRange")}</option>
+            <option value="month">{t("exportMonthlyReport")}</option>
+            <option value="year">{t("exportYearlyReport")}</option>
+          </select>
           <button
             type="button"
             disabled={exporting}
             onClick={() => void exportExcel()}
             data-testid="custom-orders-export-excel"
-            className="h-12 rounded-2xl bg-primary text-primary-foreground font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+            className="h-9 shrink-0 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
           >
-            <Download size={18} />
+            <Download size={14} />
             {exporting ? t("preparing") : t("exportExcel")}
           </button>
         </div>
+
+        {exportPeriod === "day" && (
+          <div className="mt-1.5" data-testid="custom-orders-export-day">
+            <input
+              type="date"
+              aria-label={t("exportSpecificDay")}
+              value={exportDay}
+              onChange={(e) => setExportDay(e.target.value)}
+              className="h-9 w-full sm:w-auto bg-card border border-border rounded-lg px-2.5 text-xs"
+            />
+          </div>
+        )}
+
+        {exportPeriod === "range" && (
+          <div className="mt-1.5 flex flex-col gap-1.5 sm:flex-row sm:items-center" data-testid="custom-orders-export-range">
+            <input
+              type="date"
+              aria-label={t("fromDate")}
+              value={exportFrom}
+              onChange={(e) => setExportFrom(e.target.value)}
+              className="h-9 w-full sm:w-auto bg-card border border-border rounded-lg px-2.5 text-xs"
+            />
+            <input
+              type="date"
+              aria-label={t("toDate")}
+              value={exportTo}
+              onChange={(e) => setExportTo(e.target.value)}
+              className="h-9 w-full sm:w-auto bg-card border border-border rounded-lg px-2.5 text-xs"
+            />
+          </div>
+        )}
+
+        {exportPeriod === "month" && (
+          <div className="mt-1.5 flex flex-col gap-1.5 sm:flex-row sm:items-center" data-testid="custom-orders-export-month">
+            <select
+              aria-label={t("month")}
+              value={exportMonth}
+              onChange={(e) => setExportMonth(parseInt(e.target.value, 10))}
+              className="h-9 w-full sm:w-auto bg-card border border-border rounded-lg px-2.5 text-xs"
+            >
+              {MONTHS.map((label, i) => (
+                <option key={label} value={i + 1}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t("year")}
+              value={exportYear}
+              onChange={(e) => setExportYear(parseInt(e.target.value, 10))}
+              className="h-9 w-full sm:w-auto bg-card border border-border rounded-lg px-2.5 text-xs"
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {exportPeriod === "year" && (
+          <div className="mt-1.5" data-testid="custom-orders-export-year">
+            <select
+              aria-label={t("year")}
+              value={exportYear}
+              onChange={(e) => setExportYear(parseInt(e.target.value, 10))}
+              className="h-9 w-full sm:w-auto bg-card border border-border rounded-lg px-2.5 text-xs"
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {loading ? (
