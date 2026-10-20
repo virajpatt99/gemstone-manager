@@ -16,7 +16,7 @@ export type Translations = {
   // Bills
   historicalBills: string; searchBillsPlaceholder: string; allYears: string; uploadBill: string; uploadExcel: string;
   salesBills: string; purchaseBills: string; billTypeLabel: string; salesTab: string; purchaseTab: string;
-  billNumber: string; orderId: string; recordId: string; customerName: string; mobile: string; city: string;
+  billNumber: string; orderId: string; recordId: string; scanFile: string; scanFileMissing: string; customerName: string; mobile: string; city: string;
   billDate: string; year: string; item: string; quantity: string; weight: string; gst: string; amount: string; notes: string;
   billDetails: string; noBillsYet: string; noBillsFound: string; uploadFirstBill: string;
   // Bill folder upload
@@ -305,7 +305,7 @@ export type Translations = {
   recordPurchaseBill: string; sellerDetails: string; itemDetails: string;
   // Sales form extended
   validNetWeightRequired: string; noCustomersFor: string; tapUploadPhoto: string;
-  chooseFromGallery: string; takePhoto: string;
+  chooseFromGallery: string; takePhoto: string; useThisPhoto: string; retakePhoto: string; chooseAgain: string; cameraFallbackHint: string;
   customOrderScreenshot: string; customOrderDesignReference: string; customOrderNoPhoto: string;
   grossWtField: string; netWtField: string; makingChargeField: string;
   selectWorkerTitle: string; scanBarcodePh: string; searchProductNamePh: string;
@@ -341,6 +341,7 @@ const en: Translations = {
   salesBills: "Sales Bills", purchaseBills: "Purchase Bills", billTypeLabel: "Bill Type",
   salesTab: "Sales", purchaseTab: "Purchase",
   billNumber: "Bill Number", orderId: "Order ID", recordId: "Record ID",
+  scanFile: "Scan file", scanFileMissing: "Scan file was not saved with this record",
   customerName: "Customer Name", mobile: "Mobile", city: "City",
   billDate: "Bill Date", year: "Year", item: "Item", quantity: "Qty", weight: "Weight",
   gst: "GST", amount: "Amount", notes: "Notes",
@@ -766,6 +767,10 @@ const en: Translations = {
   tapUploadPhoto: "Tap to take or upload photo",
   chooseFromGallery: "Gallery",
   takePhoto: "Camera",
+  useThisPhoto: "Use photo",
+  retakePhoto: "Retake",
+  chooseAgain: "Choose again",
+  cameraFallbackHint: "If the camera does not open, choose Gallery.",
   customOrderScreenshot: "Design Reference",
   customOrderDesignReference: "Design Reference",
   customOrderNoPhoto: "No photo attached to this order",
@@ -806,6 +811,7 @@ const gu: Translations = {
   salesBills: "વેચાણ બિલ", purchaseBills: "ખરીદી બિલ", billTypeLabel: "બિલ પ્રકાર",
   salesTab: "વેચાણ", purchaseTab: "ખરીદી",
   billNumber: "બિલ નં.", orderId: "ઓર્ડર ID", recordId: "રેકોર્ડ ID",
+  scanFile: "સ્કેન ફાઇલ", scanFileMissing: "આ રેકોર્ડ સાથે સ્કેન ફાઇલ સાચવાઈ નથી",
   customerName: "ગ્રાહકનું નામ", mobile: "મોબાઈલ", city: "શહેર",
   billDate: "બિલ તારીખ", year: "વર્ષ", item: "વસ્તુ", quantity: "જથ્થો", weight: "વજન",
   gst: "GST", amount: "રકમ", notes: "નોંધ",
@@ -1230,6 +1236,10 @@ const gu: Translations = {
   tapUploadPhoto: "ફોટો લો અથવા અપલોડ કરો",
   chooseFromGallery: "ગેલેરી",
   takePhoto: "કૅમેરા",
+  useThisPhoto: "ફોટો વાપરો",
+  retakePhoto: "ફરી લો",
+  chooseAgain: "ફરી પસંદ કરો",
+  cameraFallbackHint: "કૅમેરા ન ખુલે તો ગેલેરી પસંદ કરો.",
   customOrderScreenshot: "ડિઝાઇન રેફરન્સ",
   customOrderDesignReference: "ડિઝાઇન રેફરન્સ",
   customOrderNoPhoto: "આ ઓર્ડર સાથે કોઈ ફોટો નથી",
@@ -1270,6 +1280,7 @@ const hi: Translations = {
   salesBills: "बिक्री बिल", purchaseBills: "खरीदारी बिल", billTypeLabel: "बिल प्रकार",
   salesTab: "बिक्री", purchaseTab: "खरीदारी",
   billNumber: "बिल नं.", orderId: "ऑर्डर ID", recordId: "रिकॉर्ड ID",
+  scanFile: "स्कैन फ़ाइल", scanFileMissing: "इस रिकॉर्ड के साथ स्कैन फ़ाइल सेव नहीं हुई",
   customerName: "ग्राहक का नाम", mobile: "मोबाइल", city: "शहर",
   billDate: "बिल तारीख", year: "साल", item: "वस्तु", quantity: "मात्रा", weight: "वजन",
   gst: "GST", amount: "राशि", notes: "नोट",
@@ -1694,6 +1705,10 @@ const hi: Translations = {
   tapUploadPhoto: "फ़ोटो लें या अपलोड करें",
   chooseFromGallery: "गैलरी",
   takePhoto: "कैमरा",
+  useThisPhoto: "फ़ोटो इस्तेमाल करें",
+  retakePhoto: "फिर से लें",
+  chooseAgain: "फिर चुनें",
+  cameraFallbackHint: "कैमरा न खुले तो गैलरी चुनें.",
   customOrderScreenshot: "डिज़ाइन रेफ़रेंस",
   customOrderDesignReference: "डिज़ाइन रेफ़रेंस",
   customOrderNoPhoto: "इस ऑर्डर से कोई फ़ोटो जुड़ा नहीं है",

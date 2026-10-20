@@ -2,7 +2,10 @@
  * Shuffled upload order must not attach a scan to the wrong historical bill.
  * Run: npm exec --prefix scripts tsx -- scripts/test-historical-bill-scan-match.mjs
  */
-import { matchHistoricalScan, billNumberTokens } from "../artifacts/api-server/src/lib/historicalBillScanMatch.ts";
+import { matchHistoricalScan, billNumberTokens, excelScanNameBackfill, mapHistoricalExcelHeaders } from "../artifacts/api-server/src/lib/historicalBillScanMatch.ts";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 let failed = 0;
 function check(name, ok, detail = "") {
@@ -70,6 +73,57 @@ check("bill token kept", billNumberTokens("JULY_Bill_001_page_1").includes("001"
 {
   const hit = matchHistoricalScan("page_1.pdf", [july, other]);
   check("page number alone never matches", hit.status === "unmatched", JSON.stringify(hit));
+}
+
+const decScan = "DEC_BILL_010_PAGE_21";
+const decTokens = billNumberTokens(decScan);
+check("page 21 is not a bill token", !decTokens.includes("21") && !decTokens.includes("021"));
+check("bill 010 is kept", decTokens.includes("010"));
+
+{
+  const exact = {
+    id: 21,
+    recordId: "S2025-0021",
+    billNumber: "10",
+    year: 2025,
+    scanFileName: decScan,
+    fileUrl: null,
+  };
+  const pageAsBill = {
+    id: 99,
+    recordId: "S2025-0099",
+    billNumber: "21",
+    year: 2025,
+    scanFileName: "DEC_BILL_021_PAGE_1",
+    fileUrl: null,
+  };
+  const hit = matchHistoricalScan(`${decScan}.pdf`, [pageAsBill, exact]);
+  check("exact scan name beats page number", hit.status === "matched" && hit.id === 21 && hit.matchedOn === "scanFileName", JSON.stringify(hit));
+}
+{
+  const bill10a = { id: 1, recordId: "S2017-0010", billNumber: "10", year: 2017, scanFileName: null, fileUrl: null };
+  const bill10b = { id: 2, recordId: "S2025-0021", billNumber: "10", year: 2025, scanFileName: null, fileUrl: null };
+  const bill21 = { id: 3, recordId: "S2025-0099", billNumber: "21", year: 2025, scanFileName: null, fileUrl: null };
+  const hit = matchHistoricalScan(`${decScan}.jpg`, [bill21, bill10b, bill10a]);
+  check("page filename without saved scan name is ambiguous", hit.status === "ambiguous", JSON.stringify(hit));
+  check("customer name is not a match key", matchHistoricalScan("Malde Dana Bamaniya.pdf", [bill10b]).status === "unmatched");
+}
+
+{
+  const headers = ["Scan_File", "Record ID", "Bill Number", "Customer Name"];
+  const mapped = mapHistoricalExcelHeaders(headers);
+  check("scan file header is not the record id", mapped.scanFileName === "Scan_File" && mapped.recordId === "Record ID");
+  check("saved scan name is not replaced", excelScanNameBackfill("DEC_BILL_010_PAGE_21", "OTHER") === null);
+  check("empty scan name can be filled", excelScanNameBackfill("", decScan) === decScan);
+  check("blank incoming scan name does not clear", excelScanNameBackfill(decScan, "  ") === null);
+}
+
+{
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const detail = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/bills/detail.tsx"), "utf8");
+  const bills = readFileSync(path.join(root, "artifacts/api-server/src/routes/bills.ts"), "utf8");
+  check("bill details shows saved scan file", detail.includes("bill.scanFileName") && detail.includes('t("scanFile")'));
+  check("backfill writes only the scan name", bills.includes(".set({ scanFileName: nextName })") && !bills.includes("scanFileName: nextName, fileUrl"));
 }
 
 if (failed) {

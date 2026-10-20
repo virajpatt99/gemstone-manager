@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { useLocation } from "wouter";
-import { ArrowLeft, Upload, X } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { useCreateProduct, useAddProductImage, getListProductsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -17,6 +17,8 @@ import {
   type ProductImageUploadPhase,
 } from "@/lib/productImageUpload";
 import { revokePreparedPreview } from "@/lib/prepareProductImageUpload";
+import { ProductPhotoPicker } from "@/components/ProductPhotoPicker";
+import { productImageRejectReason } from "@/lib/productImageAccept";
 
 const CATEGORIES = [
   { id: "chains", emoji: "⛓️" },
@@ -61,10 +63,13 @@ export default function NewProductPage() {
   const [uploadPhase, setUploadPhase] = useState<ProductImageUploadPhase | null>(null);
   const uploadBusyRef = useRef(false);
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file || uploadBusyRef.current) return;
+  const acceptPendingPhoto = (file: File) => {
+    if (uploadBusyRef.current) return;
+    const reject = productImageRejectReason(file);
+    if (reject) {
+      toast({ title: reject, variant: "destructive" });
+      return;
+    }
     const previewUrl = URL.createObjectURL(file);
     setPendingPhotos((prev) => [
       ...prev,
@@ -284,17 +289,12 @@ export default function NewProductPage() {
 
           <div>
             <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("photos")}</label>
-            <label className="flex flex-col items-center gap-2 p-6 bg-card border-2 border-dashed border-border rounded-2xl cursor-pointer hover:border-primary/50 transition-colors">
-              <Upload size={24} className="text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">
-                {uploading
-                  ? uploadPhase === "preparing"
-                    ? `${t("uploading")} (${t("photoOptimizing")})`
-                    : t("uploading")
-                  : t("tapToAddPhoto")}
-              </span>
-              <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" className="hidden" onChange={handleImageUpload} disabled={uploading} />
-            </label>
+            <ProductPhotoPicker disabled={uploading} onAccept={acceptPendingPhoto} />
+            {uploading && (
+              <p className="text-xs text-muted-foreground mt-2">
+                {uploadPhase === "preparing" ? `${t("uploading")} (${t("photoOptimizing")})` : t("uploading")}
+              </p>
+            )}
             {pendingPhotos.length > 0 && (
               <div className="flex gap-2 mt-3 flex-wrap">
                 {pendingPhotos.map((photo) => (

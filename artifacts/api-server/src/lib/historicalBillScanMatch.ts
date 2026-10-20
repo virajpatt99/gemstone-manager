@@ -70,6 +70,75 @@ function uniqueIds(rows: HistoricalScanCandidate[]): number[] {
   return [...new Set(rows.map((r) => r.id))];
 }
 
+const EXCEL_HEADER_ALIASES: Record<string, string[]> = {
+  recordId: ["record id", "record_id", "sr no", "sr.", "no.", "id", "sno"],
+  scanFileName: ["scan file", "scan_file", "scan filename", "filename", "file name", "pdf file", "scan"],
+  billNumber: ["bill number", "bill no", "bill_number", "bill_no", "invoice", "invoice no", "invoice number"],
+  billDate: ["bill date", "date", "bill_date", "invoice date"],
+  customerName: ["customer name", "customer", "name", "party name", "client"],
+  customerMobile: ["contact", "mobile", "phone", "contact number", "mobile number", "contact no", "phone no"],
+  city: ["city", "location", "place"],
+  item: ["item", "product", "description", "particulars", "item name"],
+  quantity: ["quantity", "qty", "pcs", "pieces"],
+  weight: ["weight", "wt", "gross weight", "net weight"],
+  gstAmount: ["gst", "gst amount", "tax", "tax amount"],
+  finalAmount: ["final amount", "amount", "total", "total amount", "net amount", "value"],
+};
+
+function excelHeaderKey(value: string): string {
+  return value.toLowerCase().trim().replace(/[\s_]+/g, " ");
+}
+
+/** Map Excel headers to fields. Short names such as "id" match only the whole header. */
+export function mapHistoricalExcelHeaders(headers: string[]): Record<string, string> {
+  const map: Record<string, string> = {};
+  const claimed = new Set<string>();
+  const fields = Object.keys(EXCEL_HEADER_ALIASES);
+
+  for (const header of headers) {
+    const key = excelHeaderKey(header);
+    if (!key) continue;
+    for (const field of fields) {
+      if (map[field]) continue;
+      const names = EXCEL_HEADER_ALIASES[field].map(excelHeaderKey);
+      if (names.some((name) => name === key)) {
+        map[field] = header;
+        claimed.add(header);
+        break;
+      }
+    }
+  }
+
+  for (const header of headers) {
+    if (claimed.has(header)) continue;
+    const key = excelHeaderKey(header);
+    for (const field of fields) {
+      if (map[field]) continue;
+      const names = EXCEL_HEADER_ALIASES[field].map(excelHeaderKey).filter((name) => name.length >= 5);
+      if (names.some((name) => key.includes(name))) {
+        map[field] = header;
+        claimed.add(header);
+        break;
+      }
+    }
+  }
+  return map;
+}
+
+/**
+ * Excel Scan_File to write onto an existing row.
+ * A saved name is kept. An empty incoming cell does not clear it.
+ */
+export function excelScanNameBackfill(
+  existingScanFileName: string | null | undefined,
+  incomingScanFileName: string | null | undefined,
+): string | null {
+  const incoming = String(incomingScanFileName ?? "").trim();
+  if (!incoming) return null;
+  if (String(existingScanFileName ?? "").trim()) return null;
+  return incoming;
+}
+
 /** Drop a trailing page index so page_1 and page_2 of one bill share a family. */
 export function scanFamilyKey(filename: string): string {
   return norm(scanBasename(filename)).replace(/(?:^|[_\-\s])page[_\-\s]*\d+$/i, "").replace(/[_\-\s]+$/g, "");

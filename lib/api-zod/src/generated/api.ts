@@ -13,7 +13,7 @@ import * as zod from 'zod';
  */
 export const HealthCheckResponse = zod.object({
   "status": zod.string(),
-  "database": zod.string().optional(),
+  "database": zod.string().optional()
 })
 
 
@@ -776,6 +776,7 @@ export const ListBillsResponseItem = zod.object({
   "finalAmount": zod.string().nullish(),
   "fileUrl": zod.string().nullish(),
   "fileType": zod.string().nullish(),
+  "scanFileName": zod.string().nullish().describe('Exact Excel Scan_File value. Not derived from the stored file URL.'),
   "notes": zod.string().nullish(),
   "importSource": zod.string().nullish(),
   "uploadedBy": zod.number().nullish(),
@@ -847,6 +848,7 @@ export const GetBillResponse = zod.object({
   "finalAmount": zod.string().nullish(),
   "fileUrl": zod.string().nullish(),
   "fileType": zod.string().nullish(),
+  "scanFileName": zod.string().nullish().describe('Exact Excel Scan_File value. Not derived from the stored file URL.'),
   "notes": zod.string().nullish(),
   "importSource": zod.string().nullish(),
   "uploadedBy": zod.number().nullish(),
@@ -898,6 +900,7 @@ export const UpdateBillResponse = zod.object({
   "finalAmount": zod.string().nullish(),
   "fileUrl": zod.string().nullish(),
   "fileType": zod.string().nullish(),
+  "scanFileName": zod.string().nullish().describe('Exact Excel Scan_File value. Not derived from the stored file URL.'),
   "notes": zod.string().nullish(),
   "importSource": zod.string().nullish(),
   "uploadedBy": zod.number().nullish(),

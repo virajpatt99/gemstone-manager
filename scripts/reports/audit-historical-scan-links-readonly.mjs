@@ -62,6 +62,14 @@ const missingScans = rows
   .filter((row) => row.import_source && String(row.import_source).startsWith("excel:") && !row.file_url)
   .map((row) => ({ id: row.id, recordId: row.record_id, scanFileName: row.scan_file_name, year: row.year }));
 
+const missingScanFileNames = rows
+  .filter((row) => row.import_source && String(row.import_source).startsWith("excel:") && !String(row.scan_file_name ?? "").trim())
+  .map((row) => ({ id: row.id, recordId: row.record_id, billNumber: row.bill_number, year: row.year }));
+
+const existingScanLinks = rows
+  .filter((row) => row.file_url)
+  .map((row) => ({ id: row.id, recordId: row.record_id, scanFileName: row.scan_file_name, year: row.year }));
+
 const candidates = rows.map((row) => ({
   id: row.id,
   recordId: row.record_id,
@@ -97,6 +105,10 @@ const report = {
   duplicateFileUrls,
   missingExcelScans: missingScans.slice(0, 200),
   missingExcelScanCount: missingScans.length,
+  missingScanFileNames: missingScanFileNames.slice(0, 200),
+  missingScanFileNameCount: missingScanFileNames.length,
+  existingScanLinks: existingScanLinks.slice(0, 200),
+  existingScanLinkCount: existingScanLinks.length,
   filenameMismatches,
   ambiguous,
   note: "No rows were updated. Review exceptions before any manual relink.",

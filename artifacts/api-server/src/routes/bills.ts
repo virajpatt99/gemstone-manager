@@ -23,7 +23,7 @@ import {
   resolveBillStorageLocation,
 } from "../lib/storageRefs";
 import { isSaleLinkedHistoricalBill, saleIdFromHistoricalBillImportSource } from "../lib/historicalBillGuards";
-import { matchHistoricalScan } from "../lib/historicalBillScanMatch";
+import { excelScanNameBackfill, mapHistoricalExcelHeaders, matchHistoricalScan } from "../lib/historicalBillScanMatch";
 import { assessHistoricalBillFileUrlPatch, consumeBillScanUploadGrant, issueBillScanUploadGrant } from "../lib/historicalBillFileUrl";
 import { insertAuditLog } from "../lib/auditLog";
 
@@ -700,30 +700,7 @@ function normalize(val: any): string | null {
 }
 
 function headerAlias(headers: string[]): Record<string, string> {
-  const map: Record<string, string> = {};
-  const aliases: Record<string, string[]> = {
-    recordId: ["record id", "record_id", "sr no", "sr.", "no.", "id", "sno"],
-    scanFileName: ["scan file", "scan_file", "scan filename", "filename", "file name", "pdf file", "scan"],
-    billNumber: ["bill number", "bill no", "bill_number", "bill_no", "invoice", "invoice no", "invoice number"],
-    billDate: ["bill date", "date", "bill_date", "invoice date"],
-    customerName: ["customer name", "customer", "name", "party name", "client"],
-    customerMobile: ["contact", "mobile", "phone", "contact number", "mobile number", "contact no", "phone no"],
-    city: ["city", "location", "place"],
-    item: ["item", "product", "description", "particulars", "item name"],
-    quantity: ["quantity", "qty", "pcs", "pieces"],
-    weight: ["weight", "wt", "gross weight", "net weight"],
-    gstAmount: ["gst", "gst amount", "tax", "tax amount"],
-    finalAmount: ["final amount", "amount", "total", "total amount", "net amount", "value"],
-  };
-  for (const h of headers) {
-    const lower = h.toLowerCase().trim();
-    for (const [field, names] of Object.entries(aliases)) {
-      if (names.some((n) => lower === n || lower.includes(n))) {
-        if (!map[field]) map[field] = h;
-      }
-    }
-  }
-  return map;
+  return mapHistoricalExcelHeaders(headers);
 }
 
 function parseSheet(rows: any[], sheetName: string, yearHint?: number): any[] {
@@ -791,13 +768,49 @@ router.post("/bills/import", requireRole("owner", "manager"), upload.single("fil
       return;
     }
 
-    const existingIds = await db
-      .select({ recordId: historicalBillsTable.recordId })
+    const existingRows = await db
+      .select({
+        id: historicalBillsTable.id,
+        recordId: historicalBillsTable.recordId,
+        scanFileName: historicalBillsTable.scanFileName,
+      })
       .from(historicalBillsTable)
       .where(sql`${historicalBillsTable.recordId} IS NOT NULL`);
-    const already = new Set(existingIds.map((row) => row.recordId).filter((id): id is string => !!id));
+    const byRecord = new Map<string, { id: number; scanFileName: string | null } | "ambiguous">();
+    for (const row of existingRows) {
+      if (!row.recordId) continue;
+      if (byRecord.has(row.recordId)) byRecord.set(row.recordId, "ambiguous");
+      else byRecord.set(row.recordId, { id: row.id, scanFileName: row.scanFileName });
+    }
+    const already = new Set(byRecord.keys());
     const fresh = allRecords.filter((row) => !row.recordId || !already.has(row.recordId));
     const skippedExisting = allRecords.length - fresh.length;
+
+    let scanNamesFilled = 0;
+    let scanNamesAmbiguous = 0;
+    for (const row of allRecords) {
+      if (!row.recordId) continue;
+      const existing = byRecord.get(row.recordId);
+      if (existing === "ambiguous") {
+        if (row.scanFileName) scanNamesAmbiguous++;
+        continue;
+      }
+      if (!existing) continue;
+      const nextName = excelScanNameBackfill(existing.scanFileName, row.scanFileName);
+      if (!nextName) continue;
+      const updated = await db
+        .update(historicalBillsTable)
+        .set({ scanFileName: nextName })
+        .where(and(
+          eq(historicalBillsTable.id, existing.id),
+          or(isNull(historicalBillsTable.scanFileName), eq(historicalBillsTable.scanFileName, "")),
+        ))
+        .returning({ id: historicalBillsTable.id });
+      if (updated.length > 0) {
+        existing.scanFileName = nextName;
+        scanNamesFilled++;
+      }
+    }
 
     const BATCH = 100;
     let inserted = 0;
@@ -814,7 +827,7 @@ router.post("/bills/import", requireRole("owner", "manager"), upload.single("fil
       await db.execute(sql`UPDATE historical_bills SET bill_type = ${billType} WHERE id = ANY(ARRAY[${sql.join(insertedIds.map((id) => sql`${id}`), sql`, `)}]::int[])`);
     }
 
-    res.json({ success: true, imported: inserted, skippedExisting, sheets: workbook.SheetNames.length });
+    res.json({ success: true, imported: inserted, skippedExisting, scanNamesFilled, scanNamesAmbiguous, sheets: workbook.SheetNames.length });
   } catch (err) {
     logger.error({ err }, "Import bills error");
     res.status(500).json({ error: "Failed to parse Excel file. Check the format and try again." });

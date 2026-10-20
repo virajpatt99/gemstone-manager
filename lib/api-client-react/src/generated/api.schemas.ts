@@ -392,6 +392,11 @@ export interface HistoricalBill {
   fileUrl?: string | null;
   /** @nullable */
   fileType?: string | null;
+  /**
+     * Exact Excel Scan_File value. Not derived from the stored file URL.
+     * @nullable
+     */
+  scanFileName?: string | null;
   /** @nullable */
   notes?: string | null;
   /** @nullable */

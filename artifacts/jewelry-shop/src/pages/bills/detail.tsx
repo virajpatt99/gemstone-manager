@@ -155,7 +155,7 @@ export default function BillDetailPage({ id }: Props) {
         <div className="text-muted-foreground shrink-0">{icon}</div>
         <div>
           <p className="text-xs text-muted-foreground">{label}</p>
-          <p className="text-sm font-medium text-foreground">{value}</p>
+          <p className="text-sm font-medium text-foreground break-all">{value}</p>
         </div>
       </div>
     );
@@ -241,6 +241,11 @@ export default function BillDetailPage({ id }: Props) {
           <div className="space-y-0">
             {row(<Hash size={15} />, t("billNumber"), bill.billNumber !== "N/A" ? bill.billNumber : null)}
             {row(<Hash size={15} />, t("recordId"), bill.recordId)}
+            {bill.scanFileName?.trim()
+              ? row(<FileText size={15} />, t("scanFile"), bill.scanFileName.trim())
+              : bill.importSource?.startsWith("excel")
+                ? row(<FileText size={15} />, t("scanFile"), t("scanFileMissing"))
+                : null}
             {row(<Package size={15} />, t("orderId"), bill.orderId)}
             {row(<Phone size={15} />, t("mobile"), bill.customerMobile)}
             {row(<MapPin size={15} />, t("city"), bill.city)}
@@ -284,7 +289,7 @@ export default function BillDetailPage({ id }: Props) {
             <div className="flex items-center justify-between px-4 py-3 border-b border-border">
               <div className="flex items-center gap-2">
                 {isPdf ? <FileText size={16} className="text-red-400" /> : <Image size={16} className="text-primary" />}
-                <span className="text-sm font-medium text-foreground">{isPdf ? "PDF" : t("billDetails")}</span>
+                <span className="text-sm font-medium text-foreground break-all">{bill.scanFileName?.trim() || (isPdf ? "PDF" : t("billDetails"))}</span>
               </div>
               {canManage && (
                 <button

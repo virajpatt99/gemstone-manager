@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { ArrowLeft, Trash2, Link, Gem, Star, Circle, CircleDot, Layers, Package, ChevronLeft, ChevronRight, Printer, Pencil, ScanBarcode, Loader2, Download } from "lucide-react";
-import { useGetProduct, useDeleteProduct, useUpdateProduct, getListProductsQueryKey, getGetProductQueryKey } from "@workspace/api-client-react";
+import { useGetProduct, useDeleteProduct, useUpdateProduct, useAddProductImage, getListProductsQueryKey, getGetProductQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
@@ -21,6 +21,9 @@ import { getApiErrorMessage } from "@/lib/apiErrorMessage";
 import { productStockBadgeKey } from "@/lib/productStockDisplay";
 import { parseProductQuantityInput } from "@/lib/productQuantityValidation";
 import { productStaffReference } from "@/lib/businessRefDisplay";
+import { ProductPhotoPicker } from "@/components/ProductPhotoPicker";
+import { uploadProductImage, ProductImageUploadError } from "@/lib/productImageUpload";
+import { revokePreparedPreview } from "@/lib/prepareProductImageUpload";
 
 const CATEGORY_ICONS: Record<string, any> = {
   chains: Link, earrings: Gem, pendants: Star, rings: Circle, bangles: CircleDot, necklaces: Layers,
@@ -34,6 +37,8 @@ export default function ProductDetailPage({ id }: { id: number }) {
   const { toast } = useToast();
   const deleteProduct = useDeleteProduct();
   const updateProduct = useUpdateProduct();
+  const addImage = useAddProductImage();
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [imgIndex, setImgIndex] = useState(0);
   const [showDelete, setShowDelete] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -198,6 +203,31 @@ export default function ProductDetailPage({ id }: { id: number }) {
         },
       },
     );
+  };
+
+  const handleAcceptProductPhoto = async (file: File) => {
+    if (photoBusy) return;
+    setPhotoBusy(true);
+    try {
+      const { url, prepared } = await uploadProductImage(file, undefined, { productId: id });
+      await new Promise<void>((resolve, reject) => {
+        addImage.mutate(
+          { id, data: { url } },
+          { onSuccess: () => resolve(), onError: (err) => reject(err) },
+        );
+      });
+      revokePreparedPreview(prepared);
+      queryClient.invalidateQueries({ queryKey: getGetProductQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+      toast({ title: t("photoUploaded") });
+    } catch (err) {
+      toast({
+        title: err instanceof ProductImageUploadError ? err.message : t("photoUploadFailedFormat"),
+        variant: "destructive",
+      });
+    } finally {
+      setPhotoBusy(false);
+    }
   };
 
   const handlePrintTag = async () => {
@@ -440,6 +470,14 @@ export default function ProductDetailPage({ id }: { id: number }) {
             />
             <textarea value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
               className="bg-background border border-border rounded-xl px-3 py-2 text-sm resize-none" rows={2} placeholder={t("notes")} />
+            <div>
+              <p className="text-xs text-muted-foreground font-medium mb-2">{t("photos")}</p>
+              <ProductPhotoPicker
+                disabled={photoBusy || updateProduct.isPending}
+                confirmGallery
+                onAccept={(file) => { void handleAcceptProductPhoto(file); }}
+              />
+            </div>
             <div className="flex gap-2">
               <button
                 type="button"

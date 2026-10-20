@@ -1356,6 +1356,9 @@ components:
           type: ["string", "null"]
         fileType:
           type: ["string", "null"]
+        scanFileName:
+          type: ["string", "null"]
+          description: Exact Excel Scan_File value. Not derived from the stored file URL.
         notes:
           type: ["string", "null"]
         importSource:
