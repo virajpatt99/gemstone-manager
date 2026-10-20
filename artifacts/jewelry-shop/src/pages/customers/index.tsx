@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { getCustomerDisplayName } from "@/lib/customerName";
 import { VoiceAwareInput } from "@/components/VoiceAwareField";
+import { ConsequentialConfirm } from "@/components/ConsequentialConfirm";
 
 export default function CustomersPage() {
   const [, navigate] = useLocation();
@@ -16,6 +17,7 @@ export default function CustomersPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [syncing, setSyncing] = useState(false);
+  const [askSync, setAskSync] = useState(false);
 
   const { data: customers, isLoading } = useListCustomers(
     { search: search || undefined },
@@ -50,7 +52,7 @@ export default function CustomersPage() {
           <h1 className="mlj-page-title">{t("customers")}</h1>
           <div className="flex items-center gap-2">
             <button
-              onClick={handleSync}
+              onClick={() => setAskSync(true)}
               disabled={syncing}
               title={t("syncCustomersFromBills")}
               className="w-11 h-11 bg-card border border-border rounded-xl flex items-center justify-center active:scale-90 transition-all hover:border-primary/40 disabled:opacity-50"
@@ -103,7 +105,7 @@ export default function CustomersPage() {
             </div>
             <div className="flex gap-3">
               <button
-                onClick={handleSync}
+                onClick={() => setAskSync(true)}
                 disabled={syncing}
                 className="px-5 py-3 bg-card border border-border text-foreground rounded-xl font-semibold active:scale-95 transition-all flex items-center gap-2"
               >
@@ -152,6 +154,19 @@ export default function CustomersPage() {
             ))}
           </div>
         )}
+        <ConsequentialConfirm
+          open={askSync}
+          title={t("syncCustomersFromBills")}
+          body={t("cannotBeUndone")}
+          confirmLabel={syncing ? t("importing") : t("relinkConfirmAction")}
+          cancelLabel={t("cancel")}
+          pending={syncing}
+          onCancel={() => setAskSync(false)}
+          onConfirm={() => {
+            setAskSync(false);
+            void handleSync();
+          }}
+        />
       </div>
     </div>
   );

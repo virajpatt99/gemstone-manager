@@ -1,6 +1,7 @@
 import { type Request, type Response, type NextFunction } from "express";
 import { logger } from "../lib/logger";
 import { refreshCurrentUser } from "../lib/sessionAuth";
+import type { BillScanUploadGrant } from "../lib/historicalBillFileUrl";
 
 export type UserRole = "owner" | "manager" | "worker" | "customer";
 
@@ -15,6 +16,8 @@ export interface SessionUser {
 declare module "express-session" {
   interface SessionData {
     user?: SessionUser;
+    /** One-time scan uploads bound to a historical bill id. */
+    billScanUploadGrants?: BillScanUploadGrant[];
   }
 }
 

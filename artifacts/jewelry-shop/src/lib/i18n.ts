@@ -278,7 +278,7 @@ export type Translations = {
   productAddedBarcode: string; failedAddProduct: string; editPurities: string;
   doneEditingPurities: string; autoBarcodePh: string; barcodeAssigned: string;
   failedAssignBarcode: string; productUpdated: string; failedUpdateProduct: string;
-  productDeleted: string; failedDeleteProduct: string; editProduct: string;
+  productDeleted: string; failedDeleteProduct: string; editProduct: string; editingProduct: string;
   stockQuantityReadOnlyHelp: string;
   productQuantityInvalid: string;
   makingChargeLabel: string; salesHistory: string; saleRef: string;
@@ -297,7 +297,7 @@ export type Translations = {
   billDeleted: string; failedDeleteBill: string; couldNotLoadPreview: string;
   pdfAttachedSuccess: string; failedAttachPdf: string; failedShareLink: string;
   billCopied: string; failedCopy: string; noPdfFiles: string; onlyPdfSupported: string;
-  relinkFailed: string; smartMatchingTitle: string; matchingByLabel: string;
+  relinkFailed: string; relinkConfirmTitle: string; relinkConfirmBody: string; relinkConfirmAction: string; smartMatchingTitle: string; matchingByLabel: string;
   sellerNameRequired: string; netPayableRequired: string; purchaseBillSaved: string;
   failedSavePurchaseBill: string; idProofUploaded: string; idProofUploadFailed: string;
   fullNameSellerPh: string; streetAreaPh: string; cityPh: string; ratePerGramPh: string;
@@ -716,6 +716,7 @@ const en: Translations = {
   productUpdated: "Product updated", failedUpdateProduct: "Failed to update product",
   productDeleted: "Product deleted", failedDeleteProduct: "Failed to delete",
   editProduct: "Edit Product",
+  editingProduct: "Editing {name}",
   stockQuantityReadOnlyHelp: "Stock quantity is changed through sales, purchases, exchanges, finished-product creation, or authorized inventory adjustments.",
   productQuantityInvalid: "Quantity must be a whole number (0 or greater).",
   makingChargeLabel: "Making Charge",
@@ -745,6 +746,9 @@ const en: Translations = {
   failedCopy: "Failed to copy", noPdfFiles: "No PDF files found",
   onlyPdfSupported: "Only PDF files are supported.",
   relinkFailed: "Re-link failed",
+  relinkConfirmTitle: "Re-link scanned bills?",
+  relinkConfirmBody: "This attaches unmatched scans only when the filename uniquely matches one open record. Existing linked scans are left unchanged.",
+  relinkConfirmAction: "Confirm",
   smartMatchingTitle: "How smart matching works",
   matchingByLabel: "Matching is done by:",
   sellerNameRequired: "Seller name and mobile are required",
@@ -1176,6 +1180,7 @@ const gu: Translations = {
   productUpdated: "ઉત્પાદન અપડેટ", failedUpdateProduct: "ઉત્પાદન અપડેટ નિષ્ફળ",
   productDeleted: "ઉત્પાદન કાઢ્યું", failedDeleteProduct: "કાઢવામાં નિષ્ફળ",
   editProduct: "ઉત્પાદન સંપાદિત",
+  editingProduct: "સંપાદન {name}",
   stockQuantityReadOnlyHelp: "સ્ટોક જથ્થો વેચાણ, ખરીદી, એક્સચેન્જ, તૈયાર ઉત્પાદન બનાવવા અથવા અધિકૃત ઇન્વેન્ટરી એડજસ્ટમેન્ટ દ્વારા બદલાય છે.",
   productQuantityInvalid: "જથ્થો પૂર્ણ સંખ્યા હોવી જોઈએ (0 અથવા વધુ).",
   makingChargeLabel: "મેકિંગ ચાર્જ",
@@ -1205,6 +1210,9 @@ const gu: Translations = {
   failedCopy: "કોપી નિષ્ફળ", noPdfFiles: "કોઈ PDF ફાઈલ નથી",
   onlyPdfSupported: "ફક્ત PDF ફાઈલો સપોર્ટ થાય છે.",
   relinkFailed: "રી-લિંક નિષ્ફળ",
+  relinkConfirmTitle: "સ્કેન કરેલા બિલ ફરી જોડવા?",
+  relinkConfirmBody: "ફાઇલનામ એક જ ખુલ્લા રેકોર્ડ સાથે બંધબેસે ત્યારે જ સ્કેન જોડાશે. પહેલેથી જોડાયેલા સ્કેન બદલાશે નહીં.",
+  relinkConfirmAction: "પુષ્ટિ",
   smartMatchingTitle: "સ્માર્ટ મેચિંગ કેવી રીતે કામ કરે",
   matchingByLabel: "મેચિંગ આના દ્વારા:",
   sellerNameRequired: "વિક્રેતા નામ અને મોબાઈલ જરૂરી",
@@ -1636,6 +1644,7 @@ const hi: Translations = {
   productUpdated: "उत्पाद अपडेट", failedUpdateProduct: "उत्पाद अपडेट विफल",
   productDeleted: "उत्पाद हटाया", failedDeleteProduct: "हटाने में विफल",
   editProduct: "उत्पाद संपादित",
+  editingProduct: "संपादन {name}",
   stockQuantityReadOnlyHelp: "स्टॉक मात्रा बिक्री, खरीद, एक्सचेंज, तैयार उत्पाद निर्माण या अधिकृत इन्वेंटरी समायोजन से बदलती है।",
   productQuantityInvalid: "मात्रा पूर्ण संख्या होनी चाहिए (0 या अधिक)।",
   makingChargeLabel: "मेकिंग चार्ज",
@@ -1665,6 +1674,9 @@ const hi: Translations = {
   failedCopy: "कॉपी विफल", noPdfFiles: "कोई PDF फ़ाइल नहीं",
   onlyPdfSupported: "केवल PDF फ़ाइल समर्थित।",
   relinkFailed: "री-लिंक विफल",
+  relinkConfirmTitle: "स्कैन बिल फिर से जोड़ें?",
+  relinkConfirmBody: "फ़ाइल नाम एक ही खुले रिकॉर्ड से मेल खाए तभी स्कैन जुड़ेगा। पहले से जुड़े स्कैन नहीं बदलेंगे।",
+  relinkConfirmAction: "पुष्टि करें",
   smartMatchingTitle: "स्मार्ट मैचिंग कैसे काम करती है",
   matchingByLabel: "मैचिंग इनसे:",
   sellerNameRequired: "विक्रेता नाम और मोबाइल आवश्यक",

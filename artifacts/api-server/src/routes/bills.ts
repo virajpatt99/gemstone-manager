@@ -23,6 +23,8 @@ import {
   resolveBillStorageLocation,
 } from "../lib/storageRefs";
 import { isSaleLinkedHistoricalBill, saleIdFromHistoricalBillImportSource } from "../lib/historicalBillGuards";
+import { matchHistoricalScan } from "../lib/historicalBillScanMatch";
+import { assessHistoricalBillFileUrlPatch, consumeBillScanUploadGrant, issueBillScanUploadGrant } from "../lib/historicalBillFileUrl";
 import { insertAuditLog } from "../lib/auditLog";
 
 async function uploadToReplitStorage(buffer: Buffer, originalname: string, mimetype: string): Promise<string> {
@@ -76,6 +78,37 @@ async function uploadBillWithEnvironmentFallback(buffer: Buffer, originalname: s
     return uploadToReplitStorage(buffer, originalname, mimetype);
   }
   return uploadToLocalDisk(buffer, originalname);
+}
+
+/** Remove an upload that was not referenced by a bill row. */
+async function discardUnlinkedUpload(storagePath: string): Promise<void> {
+  try {
+    if (storagePath.startsWith("/api/uploads/bills/")) {
+      const fs = await import("fs");
+      const path = await import("path");
+      const name = path.basename(storagePath);
+      if (!name || name !== path.basename(name)) return;
+      await fs.promises.unlink(path.join(process.cwd(), "uploads", "bills", name)).catch(() => undefined);
+      return;
+    }
+    const loc = resolveBillStorageLocation(storagePath);
+    if (loc) await deleteFromStorage(loc.bucket, loc.objectPath);
+  } catch (err) {
+    logger.error({ err }, "Failed to discard an unlinked bill upload");
+  }
+}
+
+function rememberBillScanGrant(req: { session: { billScanUploadGrants?: import("../lib/historicalBillFileUrl").BillScanUploadGrant[] } }, grant: import("../lib/historicalBillFileUrl").BillScanUploadGrant) {
+  const now = Date.now();
+  const open = (req.session.billScanUploadGrants ?? []).filter((row) => !row.used && row.expiresAt > now);
+  req.session.billScanUploadGrants = [grant, ...open.filter((row) => row.token !== grant.token)].slice(0, 20);
+}
+
+function preservedScanNote(source: { id: number; scanFileName?: string | null; notes?: string | null }): string {
+  const parts = [`Scan merged from historical bill #${source.id}`];
+  if (source.scanFileName) parts.push(`scan ${source.scanFileName}`);
+  if (source.notes) parts.push(`source notes: ${source.notes}`);
+  return parts.join("; ");
 }
 
 router.get("/bills", requireRole("owner", "manager"), async (req, res) => {
@@ -136,6 +169,10 @@ router.get("/bills", requireRole("owner", "manager"), async (req, res) => {
 router.post("/bills", requireRole("owner", "manager"), async (req, res) => {
   try {
     const { billNumber, recordId, orderId, customerName, customerMobile, city, billDate, year, item, quantity, weight, gstAmount, finalAmount, fileUrl, fileType, notes, billType, metalType } = req.body;
+    if (fileUrl !== undefined && fileUrl !== null && String(fileUrl).trim() !== "") {
+      res.status(400).json({ error: "Attach a scan from the bill page after uploading it for that bill" });
+      return;
+    }
     const uploadedBy = req.session.user?.id;
     const [bill] = await db.insert(historicalBillsTable).values({
       billNumber: billNumber || "N/A",
@@ -151,7 +188,7 @@ router.post("/bills", requireRole("owner", "manager"), async (req, res) => {
       weight: weight ? String(weight) : null,
       gstAmount: gstAmount ? String(gstAmount) : null,
       finalAmount: finalAmount ? String(finalAmount) : null,
-      fileUrl: fileUrl || null,
+      fileUrl: null,
       fileType: fileType || null,
       notes: notes || null,
       importSource: "manual",
@@ -208,7 +245,7 @@ router.patch("/bills/:id", requireRole("owner", "manager"), async (req, res) => 
       });
       return;
     }
-    const { billNumber, recordId, orderId, customerName, customerMobile, city, billDate, year, item, quantity, weight, gstAmount, finalAmount, fileUrl, fileType, notes } = req.body;
+    const { billNumber, recordId, orderId, customerName, customerMobile, city, billDate, year, item, quantity, weight, gstAmount, finalAmount, fileUrl, fileType, notes, uploadToken } = req.body;
     const updateData: Record<string, any> = {};
     if (billNumber !== undefined) updateData.billNumber = billNumber;
     if (recordId !== undefined) updateData.recordId = recordId;
@@ -223,7 +260,24 @@ router.patch("/bills/:id", requireRole("owner", "manager"), async (req, res) => 
     if (weight !== undefined) updateData.weight = weight ? String(weight) : null;
     if (gstAmount !== undefined) updateData.gstAmount = gstAmount ? String(gstAmount) : null;
     if (finalAmount !== undefined) updateData.finalAmount = finalAmount ? String(finalAmount) : null;
-    if (fileUrl !== undefined) updateData.fileUrl = fileUrl;
+    const fileDecision = assessHistoricalBillFileUrlPatch(existing.fileUrl, fileUrl);
+    if (fileDecision.action === "reject") {
+      res.status(fileDecision.status).json({ error: fileDecision.error });
+      return;
+    }
+    if (fileDecision.action === "set" && fileDecision.fileUrl !== existing.fileUrl?.trim()) {
+      const consumed = consumeBillScanUploadGrant(req.session.billScanUploadGrants ?? [], {
+        token: uploadToken,
+        billId: id,
+        fileUrl: fileDecision.fileUrl,
+      });
+      if (!consumed.ok) {
+        res.status(consumed.status).json({ error: consumed.error });
+        return;
+      }
+      req.session.billScanUploadGrants = consumed.grants;
+    }
+    if (fileDecision.action === "set") updateData.fileUrl = fileDecision.fileUrl;
     if (fileType !== undefined) updateData.fileType = fileType;
     if (notes !== undefined) updateData.notes = notes;
     const [bill] = await db.update(historicalBillsTable).set(updateData).where(eq(historicalBillsTable.id, id)).returning();
@@ -354,11 +408,43 @@ router.post("/bills/upload", requireRole("owner", "manager"), upload.single("fil
     if (!req.file) { res.status(400).json({ error: "No file uploaded" }); return; }
     const { originalname, buffer, mimetype } = req.file;
     const fileType = mimetype.includes("pdf") ? "pdf" : "image";
+    const rawBillId = req.body?.billId;
+    const targetBillId = rawBillId === undefined || rawBillId === null || String(rawBillId).trim() === ""
+      ? null
+      : Number(rawBillId);
+    if (targetBillId !== null && (!Number.isInteger(targetBillId) || targetBillId <= 0)) {
+      res.status(400).json({ error: "Invalid bill id" });
+      return;
+    }
+    if (targetBillId !== null) {
+      const [target] = await db.select().from(historicalBillsTable).where(eq(historicalBillsTable.id, targetBillId));
+      if (!target) {
+        res.status(404).json({ error: "Not found" });
+        return;
+      }
+      if (isSaleLinkedHistoricalBill(target) || target.fileUrl) {
+        res.status(409).json({
+          error: target.fileUrl
+            ? "This bill already has a scan; refusing to overwrite"
+            : "This bill is linked to a sale and cannot be edited here. Change the sale record instead (sale-linked historical bills are protected).",
+          stored: false,
+        });
+        return;
+      }
+    }
 
     const storagePath = await uploadBillWithEnvironmentFallback(buffer, originalname, mimetype);
+    if (targetBillId === null) {
+      const loc = resolveBillStorageLocation(storagePath);
+      const signedUrl = loc ? await createSignedStorageUrl(loc.bucket, loc.objectPath, 3600) : null;
+      res.json({ storagePath, signedUrl, fileType });
+      return;
+    }
+    const grant = issueBillScanUploadGrant(targetBillId, storagePath);
+    rememberBillScanGrant(req, grant);
     const loc = resolveBillStorageLocation(storagePath);
     const signedUrl = loc ? await createSignedStorageUrl(loc.bucket, loc.objectPath, 3600) : null;
-    res.json({ storagePath, signedUrl, fileType });
+    res.json({ storagePath, signedUrl, fileType, uploadToken: grant.token, billId: targetBillId });
   } catch (err) {
     logger.error({ err }, "Upload bill file error");
     const { status, error } = resolveUploadClientError(err, {
@@ -376,74 +462,102 @@ router.post("/bills/upload-and-match", requireRole("owner", "manager"), upload.s
     const uploadedBy = req.session.user?.id;
     const billType = req.body.billType === "purchase" ? "purchase" : "sales";
 
-    const storagePath = await uploadBillWithEnvironmentFallback(buffer, originalname, mimetype);
-
     const nameWithoutExt = originalname.replace(/\.[^.]+$/, "");
-    const numbers = nameWithoutExt.match(/\d+/g) ?? [];
-    const words = nameWithoutExt.replace(/[-_\d]+/g, " ").replace(/\s+/g, " ").trim();
-
-    let matched: typeof historicalBillsTable.$inferSelect | null = null;
-    let matchedOn: string | null = null;
-
-    for (const num of numbers) {
-      const candidates = Array.from(new Set([num, String(parseInt(num, 10))]));
-      for (const candidate of candidates) {
-        const [found] = await db.select().from(historicalBillsTable).where(
-          and(
-            or(
-              eq(historicalBillsTable.billNumber, candidate),
-              eq(historicalBillsTable.recordId, candidate),
-            )!,
-            isNull(historicalBillsTable.fileUrl),
-            sql`${historicalBillsTable.importSource} LIKE 'excel:%'`,
-          )!
-        ).limit(1);
-        if (found) { matched = found; matchedOn = "billNumber"; break; }
-      }
-      if (matched) break;
-    }
-
-    if (!matched && words.length > 1) {
-      const [found] = await db.select().from(historicalBillsTable).where(
-        and(
-          ilike(historicalBillsTable.customerName, `%${words}%`),
-          isNull(historicalBillsTable.fileUrl),
-          sql`${historicalBillsTable.importSource} LIKE 'excel:%'`,
-        )!
-      ).limit(1);
-      if (found) { matched = found; matchedOn = "customerName"; }
-    }
+    const excelRows = await db.select().from(historicalBillsTable).where(
+      sql`${historicalBillsTable.importSource} LIKE 'excel:%'`,
+    );
+    const decision = matchHistoricalScan(originalname, excelRows.map((row) => ({
+      id: row.id,
+      recordId: row.recordId,
+      billNumber: row.billNumber,
+      year: row.year,
+      scanFileName: row.scanFileName,
+      fileUrl: row.fileUrl,
+    })));
 
     const metalType = req.body.metalType === "silver" ? "silver" : "gold";
-    if (matched) {
-      // Defensive: never attach files onto sale-linked index rows via this path.
+    const sessionUser = req.session.user;
+    // historical_bills.file_url holds one scan. Decide before uploading so a refusal
+    // does not leave an unreferenced storage object or replace the existing file.
+    if (decision.status === "ambiguous") {
+      res.status(409).json({
+        error: decision.reason,
+        ambiguous: true,
+        candidateIds: decision.candidateIds,
+        stored: false,
+      });
+      return;
+    }
+    if (decision.status === "unmatched" && decision.reason.includes("already linked")) {
+      res.status(409).json({
+        error: decision.reason,
+        alreadyLinked: true,
+        stored: false,
+      });
+      return;
+    }
+
+    if (decision.status === "matched") {
+      const matched = excelRows.find((row) => row.id === decision.id) ?? null;
+      if (!matched || matched.fileUrl) {
+        res.status(409).json({ error: "Bill already has a scan; refusing to overwrite", stored: false });
+        return;
+      }
       if (isSaleLinkedHistoricalBill(matched)) {
         res.status(409).json({
           error:
             "This bill is linked to a sale and cannot be edited here. Change the sale record instead (sale-linked historical bills are protected).",
+          stored: false,
         });
         return;
       }
-      const [updated] = await db.update(historicalBillsTable)
-        .set({ fileUrl: storagePath, fileType })
-        .where(eq(historicalBillsTable.id, matched.id))
-        .returning();
-      await db.execute(sql`UPDATE historical_bills SET bill_type = ${billType}, metal_type = ${metalType} WHERE id = ${matched.id}`);
-      res.json({ matched: true, matchedOn, bill: updated });
-    } else {
-      const customerName = words.length > 1 ? words : nameWithoutExt;
-      const billNumber = numbers.length > 0 ? numbers[numbers.length - 1] : "N/A";
+      const storagePath = await uploadBillWithEnvironmentFallback(buffer, originalname, mimetype);
+      try {
+        const updated = await db.transaction(async (tx) => {
+          const [row] = await tx.update(historicalBillsTable)
+            .set({ fileUrl: storagePath, fileType })
+            .where(and(eq(historicalBillsTable.id, matched.id), isNull(historicalBillsTable.fileUrl))!)
+            .returning();
+          if (!row) return null;
+          await insertAuditLog(tx, sessionUser?.id ?? null, sessionUser?.name ?? null, "historical_bill_scan_attached", "historical_bill", row.id, {
+            matchedOn: decision.matchedOn,
+            fileUrl: storagePath,
+            scanFileName: nameWithoutExt,
+          });
+          return row;
+        });
+        if (!updated) {
+          await discardUnlinkedUpload(storagePath);
+          res.status(409).json({ error: "Bill already has a scan; refusing to overwrite", stored: false });
+          return;
+        }
+        await db.execute(sql`UPDATE historical_bills SET bill_type = ${billType}, metal_type = ${metalType} WHERE id = ${matched.id}`);
+        res.json({ matched: true, matchedOn: decision.matchedOn, bill: updated });
+      } catch (err) {
+        await discardUnlinkedUpload(storagePath);
+        throw err;
+      }
+      return;
+    }
+
+    const storagePath = await uploadBillWithEnvironmentFallback(buffer, originalname, mimetype);
+    try {
+      const customerName = nameWithoutExt;
       const [created] = await db.insert(historicalBillsTable).values({
-        billNumber,
+        billNumber: "N/A",
         customerName: customerName || nameWithoutExt,
         fileUrl: storagePath,
         fileType,
         year: new Date().getFullYear(),
         importSource: "upload:pdf",
         uploadedBy,
+        scanFileName: nameWithoutExt,
       }).returning();
       await db.execute(sql`UPDATE historical_bills SET bill_type = ${billType}, metal_type = ${metalType} WHERE id = ${created.id}`);
-      res.json({ matched: false, matchedOn: null, bill: created });
+      res.json({ matched: false, matchedOn: null, reason: decision.reason, bill: created });
+    } catch (err) {
+      await discardUnlinkedUpload(storagePath);
+      throw err;
     }
   } catch (err) {
     logger.error({ err }, "Upload and match error");
@@ -466,82 +580,95 @@ router.post("/bills/rematch", requireRole("owner", "manager"), async (req, res) 
     let linked = 0;
     let skipped = 0;
     let protectedSaleLinked = 0;
-    const deletedIds: number[] = [];
+    const merges: Array<{ sourceId: number; targetId: number; fileUrl: string; sourceScanFileName: string | null; targetRecordId: string | null }> = [];
+    const excelRows = await db.select().from(historicalBillsTable).where(
+      sql`${historicalBillsTable.importSource} LIKE 'excel:%'`,
+    );
+    const sessionUser = req.session.user;
 
     for (const pdfRow of pdfOnly) {
       if (!pdfRow.fileUrl) continue;
-      // Sale-linked index rows must not be rematched away or deleted.
       if (isSaleLinkedHistoricalBill(pdfRow)) {
         protectedSaleLinked++;
         skipped++;
         continue;
       }
 
-      const nameWithoutExt = (pdfRow.customerName ?? "").replace(/\.[^.]+$/, "");
-      const numbers = nameWithoutExt.match(/\d+/g) ?? [];
-      const words = nameWithoutExt.replace(/[-_\d]+/g, " ").replace(/\s+/g, " ").trim();
-
-      let matched: typeof historicalBillsTable.$inferSelect | null = null;
-
-      for (const num of numbers) {
-        const candidates = Array.from(new Set([num, String(parseInt(num, 10))]));
-        for (const candidate of candidates) {
-          const [found] = await db.select().from(historicalBillsTable).where(
-            and(
-              or(
-                eq(historicalBillsTable.billNumber, candidate),
-                eq(historicalBillsTable.recordId, candidate),
-              )!,
-              isNull(historicalBillsTable.fileUrl),
-              sql`${historicalBillsTable.importSource} LIKE 'excel:%'`,
-            )!
-          ).limit(1);
-          if (found && found.id !== pdfRow.id) { matched = found; break; }
-        }
-        if (matched) break;
+      const filename = pdfRow.scanFileName || pdfRow.customerName || "";
+      const decision = matchHistoricalScan(filename, excelRows.map((row) => ({
+        id: row.id,
+        recordId: row.recordId,
+        billNumber: row.billNumber,
+        year: row.year,
+        scanFileName: row.scanFileName,
+        fileUrl: row.fileUrl,
+      })));
+      if (decision.status !== "matched") {
+        skipped++;
+        continue;
+      }
+      const matched = excelRows.find((row) => row.id === decision.id);
+      if (!matched || matched.id === pdfRow.id || matched.fileUrl) {
+        skipped++;
+        continue;
+      }
+      if (isSaleLinkedHistoricalBill(matched)) {
+        protectedSaleLinked++;
+        skipped++;
+        continue;
       }
 
-      if (!matched && words.length > 1) {
-        const [found] = await db.select().from(historicalBillsTable).where(
-          and(
-            ilike(historicalBillsTable.customerName, `%${words}%`),
-            isNull(historicalBillsTable.fileUrl),
-            sql`${historicalBillsTable.importSource} LIKE 'excel:%'`,
-          )!
-        ).limit(1);
-        if (found && found.id !== pdfRow.id) matched = found;
-      }
-
-      if (matched) {
-        if (isSaleLinkedHistoricalBill(matched)) {
-          protectedSaleLinked++;
+      const sourceFileUrl = pdfRow.fileUrl;
+      try {
+        const merged = await db.transaction(async (tx) => {
+          const patch: { fileUrl: string; fileType: string | null; notes: string; scanFileName?: string | null } = {
+            fileUrl: sourceFileUrl,
+            fileType: pdfRow.fileType,
+            notes: [matched.notes, preservedScanNote(pdfRow)].filter(Boolean).join("\n"),
+          };
+          if (!matched.scanFileName?.trim() && pdfRow.scanFileName) patch.scanFileName = pdfRow.scanFileName;
+          const [target] = await tx.update(historicalBillsTable)
+            .set(patch)
+            .where(and(eq(historicalBillsTable.id, matched.id), isNull(historicalBillsTable.fileUrl))!)
+            .returning();
+          if (!target?.fileUrl || target.fileUrl !== sourceFileUrl) return null;
+          const [source] = await tx.select().from(historicalBillsTable).where(eq(historicalBillsTable.id, pdfRow.id));
+          if (!source?.fileUrl || source.fileUrl !== sourceFileUrl || isSaleLinkedHistoricalBill(source)) {
+            throw new Error("Source scan was not safe to remove");
+          }
+          await insertAuditLog(tx, sessionUser?.id ?? null, sessionUser?.name ?? null, "historical_bill_scan_merged", "historical_bill", target.id, {
+            sourceId: source.id,
+            targetId: target.id,
+            fileUrl: source.fileUrl,
+            sourceScanFileName: source.scanFileName,
+            sourceCustomerName: source.customerName,
+            sourceNotes: source.notes,
+            sourceImportSource: source.importSource,
+            matchedOn: decision.matchedOn,
+          });
+          await tx.delete(historicalBillsTable).where(eq(historicalBillsTable.id, source.id));
+          return {
+            sourceId: source.id,
+            targetId: target.id,
+            fileUrl: source.fileUrl,
+            sourceScanFileName: source.scanFileName,
+            targetRecordId: target.recordId,
+          };
+        });
+        if (!merged) {
           skipped++;
           continue;
         }
-        await db.update(historicalBillsTable)
-          .set({ fileUrl: pdfRow.fileUrl, fileType: pdfRow.fileType })
-          .where(eq(historicalBillsTable.id, matched.id));
-        deletedIds.push(pdfRow.id);
+        matched.fileUrl = sourceFileUrl;
+        merges.push(merged);
         linked++;
-      } else {
+      } catch (err) {
+        logger.error({ err, sourceId: pdfRow.id, targetId: matched.id }, "Historical scan merge rolled back");
         skipped++;
       }
     }
 
-    let deleted = 0;
-    if (deletedIds.length > 0) {
-      for (const delId of deletedIds) {
-        const [row] = await db.select().from(historicalBillsTable).where(eq(historicalBillsTable.id, delId));
-        if (!row || isSaleLinkedHistoricalBill(row)) {
-          protectedSaleLinked++;
-          continue;
-        }
-        await db.delete(historicalBillsTable).where(eq(historicalBillsTable.id, delId));
-        deleted++;
-      }
-    }
-
-    res.json({ success: true, linked, skipped, deleted, protectedSaleLinked });
+    res.json({ success: true, linked, skipped, deleted: linked, protectedSaleLinked, merges });
   } catch (err) {
     logger.error({ err }, "Rematch error");
     res.status(500).json({ error: "Internal server error" });
@@ -576,6 +703,7 @@ function headerAlias(headers: string[]): Record<string, string> {
   const map: Record<string, string> = {};
   const aliases: Record<string, string[]> = {
     recordId: ["record id", "record_id", "sr no", "sr.", "no.", "id", "sno"],
+    scanFileName: ["scan file", "scan_file", "scan filename", "filename", "file name", "pdf file", "scan"],
     billNumber: ["bill number", "bill no", "bill_number", "bill_no", "invoice", "invoice no", "invoice number"],
     billDate: ["bill date", "date", "bill_date", "invoice date"],
     customerName: ["customer name", "customer", "name", "party name", "client"],
@@ -622,6 +750,7 @@ function parseSheet(rows: any[], sheetName: string, yearHint?: number): any[] {
 
     records.push({
       recordId: normalize(get("recordId")),
+      scanFileName: normalize(get("scanFileName")),
       billNumber: normalize(get("billNumber")) ?? "N/A",
       customerName,
       customerMobile: normalize(get("customerMobile")),
@@ -662,11 +791,19 @@ router.post("/bills/import", requireRole("owner", "manager"), upload.single("fil
       return;
     }
 
+    const existingIds = await db
+      .select({ recordId: historicalBillsTable.recordId })
+      .from(historicalBillsTable)
+      .where(sql`${historicalBillsTable.recordId} IS NOT NULL`);
+    const already = new Set(existingIds.map((row) => row.recordId).filter((id): id is string => !!id));
+    const fresh = allRecords.filter((row) => !row.recordId || !already.has(row.recordId));
+    const skippedExisting = allRecords.length - fresh.length;
+
     const BATCH = 100;
     let inserted = 0;
     const insertedIds: number[] = [];
-    for (let i = 0; i < allRecords.length; i += BATCH) {
-      const batch = allRecords.slice(i, i + BATCH).map((r) => ({ ...r, uploadedBy }));
+    for (let i = 0; i < fresh.length; i += BATCH) {
+      const batch = fresh.slice(i, i + BATCH).map((r) => ({ ...r, uploadedBy }));
       const rows = await db.insert(historicalBillsTable).values(batch).returning({ id: historicalBillsTable.id });
       rows.forEach((r) => insertedIds.push(r.id));
       inserted += batch.length;
@@ -677,7 +814,7 @@ router.post("/bills/import", requireRole("owner", "manager"), upload.single("fil
       await db.execute(sql`UPDATE historical_bills SET bill_type = ${billType} WHERE id = ANY(ARRAY[${sql.join(insertedIds.map((id) => sql`${id}`), sql`, `)}]::int[])`);
     }
 
-    res.json({ success: true, imported: inserted, sheets: workbook.SheetNames.length });
+    res.json({ success: true, imported: inserted, skippedExisting, sheets: workbook.SheetNames.length });
   } catch (err) {
     logger.error({ err }, "Import bills error");
     res.status(500).json({ error: "Failed to parse Excel file. Check the format and try again." });

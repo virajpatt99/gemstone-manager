@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { FileText, Search, X, ChevronRight, Calendar, Phone, Hash, FileSpreadsheet, MapPin, IndianRupee, Upload, Link, RefreshCw, ShoppingBag, Package } from "lucide-react";
@@ -49,6 +49,8 @@ export default function BillsPage() {
   const [dateTo, setDateTo] = useState("");
   const [showDateFilter, setShowDateFilter] = useState(false);
   const [relinking, setRelinking] = useState(false);
+  const [confirmRelink, setConfirmRelink] = useState(false);
+  const relinkStarted = useRef(false);
   const [metalFilter, setMetalFilter] = useState("");
   const [purchaseBills, setPurchaseBills] = useState<any[]>([]);
   const [purchaseLoading, setPurchaseLoading] = useState(false);
@@ -291,7 +293,8 @@ export default function BillsPage() {
                 <p className="text-xs text-muted-foreground">{pdfOnlyCount} PDF · {excelOnlyCount} {t("importExcel")}</p>
               </div>
               <button
-                onClick={handleRematch}
+                type="button"
+                onClick={() => setConfirmRelink(true)}
                 disabled={relinking}
                 className="shrink-0 flex items-center gap-1.5 bg-amber-500 text-white rounded-xl px-3 py-2 text-xs font-bold hover:bg-amber-600 active:scale-95 transition-all disabled:opacity-60"
               >
@@ -493,6 +496,33 @@ export default function BillsPage() {
           );
         })}
       </div>
+
+      {confirmRelink && (
+        <div className="fixed inset-0 bg-black/60 flex items-end z-50 p-4">
+          <div className="w-full bg-card rounded-3xl p-6 flex flex-col gap-4 border border-primary/20">
+            <h3 className="text-xl font-bold text-foreground text-center">{t("relinkConfirmTitle")}</h3>
+            <p className="text-muted-foreground text-sm text-center">{t("relinkConfirmBody")}</p>
+            <button
+              type="button"
+              disabled={relinking}
+              onClick={() => {
+                if (relinkStarted.current || relinking) return;
+                relinkStarted.current = true;
+                setConfirmRelink(false);
+                void handleRematch().finally(() => {
+                  relinkStarted.current = false;
+                });
+              }}
+              className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-semibold disabled:opacity-50"
+            >
+              {relinking ? t("importing") : t("relinkConfirmAction")}
+            </button>
+            <button type="button" onClick={() => setConfirmRelink(false)} className="w-full h-14 bg-secondary rounded-2xl font-semibold text-foreground">
+              {t("cancel")}
+            </button>
+          </div>
+        </div>
+      )}
 
       <BottomNav />
     </div>

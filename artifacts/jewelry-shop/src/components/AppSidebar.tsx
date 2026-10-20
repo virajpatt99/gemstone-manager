@@ -43,7 +43,7 @@ export function AppSidebar() {
   };
 
   return (
-    <Sidebar collapsible="icon" className="mlj-sidebar-surface relative z-[2] border-r border-sidebar-border">
+    <Sidebar collapsible="icon" className="mlj-sidebar-surface z-[2] border-r border-sidebar-border">
       <SidebarHeader className="border-b border-sidebar-border p-3">
         <div className="flex items-center gap-2.5 px-1 py-1 group-data-[collapsible=icon]:justify-center">
           <div className="w-9 h-9 rounded-lg overflow-hidden border border-primary/30 shrink-0">

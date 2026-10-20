@@ -708,5 +708,9 @@ export async function initializeSchema(): Promise<void> {
     ALTER TABLE payments ADD COLUMN IF NOT EXISTS recorded_by INTEGER
   `);
 
-  logger.info({ steps: 133 }, "Schema initialization complete");
+  await runSchemaStep("step_134", sql`
+    ALTER TABLE historical_bills ADD COLUMN IF NOT EXISTS scan_file_name TEXT
+  `);
+
+  logger.info({ steps: 134 }, "Schema initialization complete");
 }

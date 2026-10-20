@@ -13,6 +13,7 @@ import {
 } from "@/lib/customOrderPrefill";
 import { formatCustomOrderSaleLinkLabel } from "@/lib/gst-invoice";
 import type { Translations } from "@/lib/i18n";
+import { ConsequentialConfirm } from "@/components/ConsequentialConfirm";
 
 const STATUS_KEYS: Record<string, keyof Translations> = {
   requested: "customOrderStatusRequested",
@@ -158,6 +159,9 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
 
   const primaryPhotoUrl = productImages[0]?.url ?? null;
 
+  const [pendingStatus, setPendingStatus] = useState<string | null>(null);
+  const [askRebill, setAskRebill] = useState(false);
+  const [askLink, setAskLink] = useState(false);
   const nextStatuses = useMemo(() => {
     if (!order) return [];
     return allowedNextStatuses(order.status);
@@ -436,7 +440,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
           <button
             type="button"
             className="h-12 rounded-2xl bg-secondary border border-border font-bold text-sm"
-            onClick={() => void approveRebill()}
+            onClick={() => setAskRebill(true)}
           >
             {t("customOrderApproveRebill")}
           </button>
@@ -469,7 +473,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
               type="button"
               disabled={linking || !linkSaleId.trim()}
               className="h-11 rounded-xl bg-secondary border border-border font-bold text-sm disabled:opacity-40"
-              onClick={() => void linkExistingSale()}
+              onClick={() => setAskLink(true)}
             >
               {t("customOrderLinkSaleButton")}
             </button>
@@ -482,7 +486,10 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
               <button
                 key={s}
                 type="button"
-                onClick={() => void setStatus(s)}
+                onClick={() => {
+                  if (s === "cancelled") setPendingStatus(s);
+                  else void setStatus(s);
+                }}
                 className="h-10 px-3 rounded-xl border text-xs font-semibold bg-secondary border-border"
               >
                 {t(STATUS_KEYS[s])}
@@ -490,6 +497,54 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
             ))}
           </div>
         )}
+        {pendingStatus && (
+          <div className="fixed inset-0 bg-black/60 flex items-end z-[70] p-4">
+            <div className="w-full bg-card rounded-3xl p-6 flex flex-col gap-4 border border-primary/20">
+              <h3 className="text-xl font-bold text-foreground text-center">{t("customOrderStatusCancelled")}</h3>
+              <p className="text-muted-foreground text-sm text-center">{order.description}</p>
+              <p className="text-muted-foreground text-sm text-center">{t("cannotBeUndone")}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = pendingStatus;
+                  setPendingStatus(null);
+                  void setStatus(next);
+                }}
+                className="w-full h-14 bg-destructive text-white rounded-2xl font-semibold"
+              >
+                {t("relinkConfirmAction")}
+              </button>
+              <button type="button" onClick={() => setPendingStatus(null)} className="w-full h-14 bg-secondary rounded-2xl font-semibold text-foreground">
+                {t("cancel")}
+              </button>
+            </div>
+          </div>
+        )}
+        <ConsequentialConfirm
+          open={askRebill}
+          title={t("customOrderApproveRebill")}
+          body={t("cannotBeUndone")}
+          confirmLabel={t("relinkConfirmAction")}
+          cancelLabel={t("cancel")}
+          onCancel={() => setAskRebill(false)}
+          onConfirm={() => {
+            setAskRebill(false);
+            void approveRebill();
+          }}
+        />
+        <ConsequentialConfirm
+          open={askLink}
+          title={t("customOrderLinkExistingSale")}
+          body={t("cannotBeUndone")}
+          confirmLabel={t("relinkConfirmAction")}
+          cancelLabel={t("cancel")}
+          pending={linking}
+          onCancel={() => setAskLink(false)}
+          onConfirm={() => {
+            setAskLink(false);
+            void linkExistingSale();
+          }}
+        />
       </div>
     </div>
   );

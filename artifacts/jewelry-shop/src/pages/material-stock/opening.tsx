@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import { ProductPurityPicker } from "@/components/ProductPurityPicker";
+import { ConsequentialConfirm } from "@/components/ConsequentialConfirm";
 import { defaultPurityForMetal } from "@workspace/jewellery-items";
 
 export default function MaterialOpeningPage() {
@@ -16,6 +17,7 @@ export default function MaterialOpeningPage() {
   const [openingWeight, setOpeningWeight] = useState("");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [askConfirm, setAskConfirm] = useState(false);
 
   const handleSubmit = async () => {
     const weight = parseFloat(openingWeight);
@@ -89,10 +91,23 @@ export default function MaterialOpeningPage() {
           <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3}
             className="w-full mt-1 bg-card border border-border rounded-xl px-4 py-3 resize-none" />
         </div>
-        <button onClick={handleSubmit} disabled={submitting}
+        <button onClick={() => setAskConfirm(true)} disabled={submitting}
           className="h-12 bg-primary text-primary-foreground rounded-xl font-semibold disabled:opacity-50">
           {submitting ? t("preparing") : t("confirmMaterialOpening")}
         </button>
+        <ConsequentialConfirm
+          open={askConfirm}
+          title={t("confirmMaterialOpening")}
+          body={t("cannotBeUndone")}
+          confirmLabel={t("relinkConfirmAction")}
+          cancelLabel={t("cancel")}
+          pending={submitting}
+          onCancel={() => setAskConfirm(false)}
+          onConfirm={() => {
+            setAskConfirm(false);
+            void handleSubmit();
+          }}
+        />
       </div>
     </div>
   );

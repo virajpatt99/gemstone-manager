@@ -19,6 +19,7 @@ function check(name, ok, detail = "") {
 check("normalize_empty", normalizeHuid("") === null);
 check("normalize_whitespace", normalizeHuid("  ") === null);
 check("normalize_upper", normalizeHuid("ab12cd") === "AB12CD");
+check("leading_zeroes_kept", normalizeHuid("00123") === "00123");
 check("validate_ok", validateHuidInput("AB12CD") === null);
 check("validate_optional", validateHuidInput(null) === null);
 check("validate_bad_chars", validateHuidInput("AB 12") != null);
@@ -30,9 +31,18 @@ check("sale_updates_product_huid", salesRoute.includes("productPatch.huid = line
 check("sale_validates_huid", salesRoute.includes("validateHuidInput"));
 
 const newSale = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/sales/new.tsx"), "utf8");
+const customerSheet = readFileSync(path.join(root, "artifacts/jewelry-shop/src/components/CustomerSelectSheet.tsx"), "utf8");
 check("bill_ui_huid_field", newSale.includes("huidField") && newSale.includes("huid:"));
-check("bill_ui_city_persisted", newSale.includes("city: newCustCity.trim()"));
-check("bill_ui_not_address_for_city", !newSale.includes("address: newCustCity.trim()"));
+// Customer create moved out of sales/new.tsx. City is still its own field on the sheet
+// and on the invoice snapshot. The old `newCustCity` expression is not a current regression.
+check(
+  "bill_ui_city_persisted",
+  customerSheet.includes("city: newCity.trim() || undefined") && newSale.includes("city: selectedCustomer?.city"),
+);
+check(
+  "bill_ui_not_address_for_city",
+  !newSale.includes("address: newCustCity.trim()") && !customerSheet.includes("address: newCity"),
+);
 
 const gst = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/gst-invoice.ts"), "utf8");
 check("invoice_city_only", gst.includes("cityOnly") && gst.includes("never fall back to address"));

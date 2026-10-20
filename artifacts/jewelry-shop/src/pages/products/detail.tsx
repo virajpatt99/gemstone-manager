@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { ArrowLeft, Trash2, Link, Gem, Star, Circle, CircleDot, Layers, Package, ChevronLeft, ChevronRight, Printer, Pencil, ScanBarcode, Loader2, Download } from "lucide-react";
@@ -42,10 +42,12 @@ export default function ProductDetailPage({ id }: { id: number }) {
   const [printingTag, setPrintingTag] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [assigningBarcode, setAssigningBarcode] = useState(false);
+  const editSectionRef = useRef<HTMLDivElement>(null);
+  const editNameRef = useRef<HTMLInputElement>(null);
   const [editForm, setEditForm] = useState({
     name: "", quantity: "", weight: "", grossWeight: "", purity: "",
     metalType: "gold" as "gold" | "silver", makingCharge: "", makingChargeType: "fixed" as "fixed" | "percentage",
-    notes: "", barcode: "",
+    notes: "", barcode: "", huid: "",
   });
 
   const {
@@ -66,8 +68,15 @@ export default function ProductDetailPage({ id }: { id: number }) {
   }, [id]);
 
   useEffect(() => {
+    if (!isEditing) return;
+    editSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const timer = window.setTimeout(() => editNameRef.current?.focus(), 60);
+    return () => window.clearTimeout(timer);
+  }, [isEditing]);
+
+  useEffect(() => {
     const p = product as any;
-    if (!p) return;
+    if (!p || isEditing) return;
     setEditForm({
       name: p.name ?? "",
       quantity: String(p.quantity ?? 0),
@@ -79,8 +88,9 @@ export default function ProductDetailPage({ id }: { id: number }) {
       makingChargeType: p.making_charge_type === "percentage" ? "percentage" : "fixed",
       notes: p.notes ?? "",
       barcode: p.barcode ?? "",
+      huid: p.huid ?? "",
     });
-  }, [product]);
+  }, [product, isEditing]);
 
   const Icon = CATEGORY_ICONS[(product as any)?.category] || Package;
   const images = (product as any)?.images ?? [];
@@ -167,6 +177,7 @@ export default function ProductDetailPage({ id }: { id: number }) {
           making_charge_type: editForm.makingChargeType,
           notes: editForm.notes.trim() || undefined,
           barcode: editForm.barcode.trim(),
+          huid: editForm.huid.trim(),
         } as any,
       },
       {
@@ -310,8 +321,11 @@ export default function ProductDetailPage({ id }: { id: number }) {
             <>
               <button
                 type="button"
-                onClick={() => setIsEditing((v) => !v)}
-                disabled={updateProduct.isPending}
+                onClick={() => {
+                  if (!product) return;
+                  setIsEditing(true);
+                }}
+                disabled={updateProduct.isPending || !product}
                 aria-label={t("editProduct")}
                 className="w-10 h-10 bg-black/40 backdrop-blur-sm rounded-xl flex items-center justify-center disabled:opacity-50"
               >
@@ -374,9 +388,11 @@ export default function ProductDetailPage({ id }: { id: number }) {
         )}
 
         {isEditing ? (
-          <div className="bg-card border border-primary/30 rounded-2xl p-4 mb-5 flex flex-col gap-3">
-            <p className="text-sm font-semibold text-foreground">{t("editProduct")}</p>
-            <input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+          <div ref={editSectionRef} data-testid="product-edit-form" className="bg-card border border-primary/40 rounded-2xl p-4 mb-5 flex flex-col gap-3 scroll-mt-4">
+            <p className="text-sm font-semibold text-foreground">
+              {t("editingProduct").replace("{name}", editForm.name || productDisplayName(p, lang))}
+            </p>
+            <input ref={editNameRef} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
               className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm" placeholder={t("productName")} />
             <input
               type="number"
@@ -390,6 +406,18 @@ export default function ProductDetailPage({ id }: { id: number }) {
             />
             <input value={editForm.barcode} onChange={(e) => setEditForm({ ...editForm, barcode: e.target.value })}
               className="h-11 bg-background border border-border rounded-xl px-3 text-sm font-mono" placeholder={t("barcodes")} />
+            <div>
+              <label className="text-xs text-muted-foreground font-medium">{t("huidField")}</label>
+              <input
+                value={editForm.huid}
+                onChange={(e) => setEditForm({ ...editForm, huid: e.target.value })}
+                className="mt-1 w-full h-11 bg-background border border-border rounded-xl px-3 text-sm font-mono"
+                placeholder={t("huidFieldPlaceholder")}
+                autoComplete="off"
+                inputMode="text"
+                data-testid="product-huid-input"
+              />
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <input type="number" min="0" step="0.001" value={editForm.grossWeight} onChange={(e) => setEditForm({ ...editForm, grossWeight: e.target.value })}
                 className="h-11 bg-background border border-border rounded-xl px-3 text-sm" placeholder={t("grossWtField")} />

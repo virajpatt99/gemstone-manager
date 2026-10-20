@@ -69,19 +69,20 @@ export default function BillDetailPage({ id }: Props) {
     try {
       const fd = new FormData();
       fd.append("file", file);
+      fd.append("billId", String(id));
       const uploadRes = await fetch("/api/bills/upload", {
         method: "POST",
         credentials: "include",
         body: fd,
       });
       if (!uploadRes.ok) throw new Error("Upload failed");
-      const { storagePath, fileType } = await uploadRes.json();
+      const { storagePath, fileType, uploadToken } = await uploadRes.json();
 
       const patchRes = await fetch(`/api/bills/${id}`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileUrl: storagePath, fileType }),
+        body: JSON.stringify({ fileUrl: storagePath, fileType, uploadToken }),
       });
       if (!patchRes.ok) throw new Error("Save failed");
 

@@ -37,8 +37,6 @@ export default function NewBillPage() {
   const [files, setFiles] = useState<FileProg[]>([]);
   const [uploading, setUploading] = useState(false);
   const [done, setDone] = useState(false);
-  const [merging, setMerging] = useState(false);
-  const [mergeResult, setMergeResult] = useState<{ linked: number; skipped: number } | null>(null);
 
   const isSales = billType === "sales";
   const accentClass = isSales ? "text-amber-500" : "text-violet-500";
@@ -76,7 +74,6 @@ export default function NewBillPage() {
     if (!files.length || uploading) return;
     setUploading(true);
     setDone(false);
-    setMergeResult(null);
 
     const updated = [...files];
     for (let i = 0; i < updated.length; i++) {
@@ -107,27 +104,6 @@ export default function NewBillPage() {
     }
 
     setUploading(false);
-
-    const anyUnmatched = updated.some((f) => f.status === "done" && !f.matched);
-    if (anyUnmatched) {
-      setMerging(true);
-      try {
-        const res = await fetch("/api/bills/rematch", { method: "POST", credentials: "include" });
-        if (res.ok) {
-          const data = await res.json();
-          setMergeResult(data);
-          if (data.linked > 0) {
-            updated.forEach((f, i) => {
-              if (f.status === "done" && !f.matched) updated[i] = { ...f, matched: true };
-            });
-            setFiles([...updated]);
-          }
-        }
-      } catch {} finally {
-        setMerging(false);
-      }
-    }
-
     setDone(true);
     const doneCount = updated.filter((f) => f.status === "done").length;
     const matchedDirect = updated.filter((f) => f.status === "done" && f.matched).length;
@@ -297,12 +273,10 @@ export default function NewBillPage() {
         {files.length > 0 && !done && (
           <button
             onClick={uploadAll}
-            disabled={uploading || merging || pendingCount + errorCount === 0}
+            disabled={uploading || pendingCount + errorCount === 0}
             className={`w-full text-white rounded-2xl py-4 text-base font-bold disabled:opacity-50 flex items-center justify-center gap-2 active:scale-95 transition-all ${accentBg}`}
           >
-            {merging
-              ? <><Loader2 size={18} className="animate-spin" />{t("importing")}…</>
-              : uploading
+            {uploading
               ? <><Loader2 size={18} className="animate-spin" />{t("uploading")} {doneCount}/{files.length}</>
               : <><Upload size={18} />{t("upload")} {pendingCount + errorCount} PDF{(pendingCount + errorCount) !== 1 ? "s" : ""}</>
             }

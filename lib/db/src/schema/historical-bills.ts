@@ -19,6 +19,8 @@ export const historicalBillsTable = pgTable("historical_bills", {
   finalAmount: numeric("final_amount", { precision: 12, scale: 2 }),
   fileUrl: text("file_url"),
   fileType: text("file_type"),
+  /** Excel Scan_File basename. Matching uses this, not upload order. */
+  scanFileName: text("scan_file_name"),
   notes: text("notes"),
   importSource: text("import_source"),
   uploadedBy: integer("uploaded_by"),

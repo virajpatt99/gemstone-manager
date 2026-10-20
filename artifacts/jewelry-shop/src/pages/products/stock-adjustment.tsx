@@ -7,6 +7,7 @@ import { useLang } from "@/contexts/LangContext";
 import { productDisplayName } from "@/lib/itemDisplay";
 import { getApiErrorMessage } from "@/lib/apiErrorMessage";
 import { isStockReasonValid, stockReasonFieldError } from "@/lib/stockReasonValidation";
+import { ConsequentialConfirm } from "@/components/ConsequentialConfirm";
 
 export default function ProductStockAdjustmentPage({ productId }: { productId: number }) {
   const [, navigate] = useLocation();
@@ -18,6 +19,7 @@ export default function ProductStockAdjustmentPage({ productId }: { productId: n
   const [reason, setReason] = useState("");
   const [reasonTouched, setReasonTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [askConfirm, setAskConfirm] = useState(false);
 
   const p = product as any;
   const systemQty = p?.quantity ?? 0;
@@ -173,12 +175,25 @@ export default function ProductStockAdjustmentPage({ productId }: { productId: n
         </div>
         <button
           type="button"
-          onClick={handleSubmit}
+          onClick={() => setAskConfirm(true)}
           disabled={!canSubmit}
           className="h-12 bg-primary text-primary-foreground rounded-xl font-semibold disabled:opacity-40"
         >
           {submitting ? t("preparing") : t("confirmStockAdjustment")}
         </button>
+        <ConsequentialConfirm
+          open={askConfirm}
+          title={t("confirmStockAdjustment")}
+          body={t("cannotBeUndone")}
+          confirmLabel={t("relinkConfirmAction")}
+          cancelLabel={t("cancel")}
+          pending={submitting}
+          onCancel={() => setAskConfirm(false)}
+          onConfirm={() => {
+            setAskConfirm(false);
+            void handleSubmit();
+          }}
+        />
       </div>
     </div>
   );

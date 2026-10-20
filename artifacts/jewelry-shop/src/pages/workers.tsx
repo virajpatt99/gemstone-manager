@@ -13,6 +13,7 @@ import { useLang } from "@/contexts/LangContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { docTypeLabel, DOC_TYPE_OPTIONS } from "@/lib/docTypeLabels";
 import { pickUserAvatarUrl, resolveAvatarDisplaySrc } from "@/lib/userAvatar";
+import { ConsequentialConfirm } from "@/components/ConsequentialConfirm";
 
 const ROLE_COLORS: Record<string, { bg: string; text: string; border: string }> = {
   owner:    { bg: "bg-primary/20",     text: "text-primary",     border: "border-primary/30" },
@@ -88,6 +89,7 @@ export default function WorkersPage() {
   const [newPin, setNewPin] = useState("");
   const [saving, setSaving] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [docToDelete, setDocToDelete] = useState<number | null>(null);
 
   const [documents, setDocuments] = useState<any[]>([]);
   const [docsLoading, setDocsLoading] = useState(false);
@@ -516,7 +518,7 @@ export default function WorkersPage() {
                                 className="w-8 h-8 bg-emerald-500/10 rounded-lg flex items-center justify-center hover:bg-emerald-500/20 transition-all">
                                 <Download size={14} className="text-emerald-400" />
                               </a>
-                              <button onClick={() => handleDeleteDoc(doc.id)}
+                              <button onClick={() => setDocToDelete(doc.id)}
                                 className="w-8 h-8 bg-destructive/10 rounded-lg flex items-center justify-center hover:bg-destructive/20 transition-all">
                                 <X size={14} className="text-destructive" />
                               </button>
@@ -632,6 +634,20 @@ export default function WorkersPage() {
           </motion.div>
         )}
       </AnimatePresence>
+      <ConsequentialConfirm
+        open={docToDelete != null}
+        title={t("delete")}
+        body={t("cannotBeUndone")}
+        confirmLabel={t("delete")}
+        cancelLabel={t("cancel")}
+        destructive
+        onCancel={() => setDocToDelete(null)}
+        onConfirm={() => {
+          const id = docToDelete;
+          setDocToDelete(null);
+          if (id != null) void handleDeleteDoc(id);
+        }}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
+import { ConsequentialConfirm } from "@/components/ConsequentialConfirm";
 
 export default function MaterialAdjustPage({ lotId }: { lotId: number }) {
   const [, navigate] = useLocation();
@@ -12,6 +13,7 @@ export default function MaterialAdjustPage({ lotId }: { lotId: number }) {
   const [physicalWeight, setPhysicalWeight] = useState("");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [askConfirm, setAskConfirm] = useState(false);
 
   useEffect(() => {
     fetch(`/api/material-stock/${lotId}`, { credentials: "include" })
@@ -96,10 +98,23 @@ export default function MaterialAdjustPage({ lotId }: { lotId: number }) {
           <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3}
             className="w-full mt-1 bg-card border border-border rounded-xl px-4 py-3 resize-none" />
         </div>
-        <button onClick={handleSubmit} disabled={submitting}
+        <button onClick={() => setAskConfirm(true)} disabled={submitting}
           className="h-12 bg-primary text-primary-foreground rounded-xl font-semibold disabled:opacity-50">
           {submitting ? t("preparing") : t("confirmMaterialAdjustment")}
         </button>
+        <ConsequentialConfirm
+          open={askConfirm}
+          title={t("confirmMaterialAdjustment")}
+          body={t("cannotBeUndone")}
+          confirmLabel={t("relinkConfirmAction")}
+          cancelLabel={t("cancel")}
+          pending={submitting}
+          onCancel={() => setAskConfirm(false)}
+          onConfirm={() => {
+            setAskConfirm(false);
+            void handleSubmit();
+          }}
+        />
       </div>
     </div>
   );

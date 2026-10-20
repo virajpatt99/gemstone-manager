@@ -5,6 +5,7 @@ import { useGetProduct } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import { productDisplayName } from "@/lib/itemDisplay";
+import { ConsequentialConfirm } from "@/components/ConsequentialConfirm";
 
 export default function ProductOpeningStockPage({ productId }: { productId: number }) {
   const [, navigate] = useLocation();
@@ -15,6 +16,7 @@ export default function ProductOpeningStockPage({ productId }: { productId: numb
   const [effectiveDate, setEffectiveDate] = useState(new Date().toISOString().split("T")[0]);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [askConfirm, setAskConfirm] = useState(false);
 
   const p = product as any;
   const weightPerPiece = parseFloat(String(p?.weight ?? 0));
@@ -102,10 +104,23 @@ export default function ProductOpeningStockPage({ productId }: { productId: numb
         <div className="bg-secondary/50 rounded-xl p-3 text-xs text-muted-foreground">
           {t("openingStockConfirmHint").replace("{qty}", String(openQty)).replace("{total}", String(totalWeight))}
         </div>
-        <button onClick={handleSubmit} disabled={submitting || hasMaterialOrigin}
+        <button onClick={() => setAskConfirm(true)} disabled={submitting || hasMaterialOrigin}
           className="h-12 bg-primary text-primary-foreground rounded-xl font-semibold disabled:opacity-50">
           {submitting ? t("preparing") : t("confirmOpeningStock")}
         </button>
+        <ConsequentialConfirm
+          open={askConfirm}
+          title={t("confirmOpeningStock")}
+          body={t("cannotBeUndone")}
+          confirmLabel={t("relinkConfirmAction")}
+          cancelLabel={t("cancel")}
+          pending={submitting}
+          onCancel={() => setAskConfirm(false)}
+          onConfirm={() => {
+            setAskConfirm(false);
+            void handleSubmit();
+          }}
+        />
       </div>
     </div>
   );

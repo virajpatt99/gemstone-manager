@@ -7,6 +7,7 @@ import { ProductPurityPicker } from "@/components/ProductPurityPicker";
 import { getItemDisplayName } from "@/lib/itemDisplay";
 import { formatPurityValue } from "@/lib/purity";
 import { materialLotStatusLabel, canRefineMaterialLot } from "@/lib/materialStockStatus";
+import { ConsequentialConfirm } from "@/components/ConsequentialConfirm";
 
 const fmt = (v: number | string | null | undefined) =>
   v != null ? "₹" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
@@ -39,6 +40,7 @@ export default function MaterialStockRefinePage() {
   const [selected, setSelected] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [askConfirm, setAskConfirm] = useState(false);
   const [notes, setNotes] = useState("");
   const [inputWeight, setInputWeight] = useState("");
   const [outputWeight, setOutputWeight] = useState("");
@@ -286,13 +288,26 @@ export default function MaterialStockRefinePage() {
 
             <button
               type="button"
-              onClick={handleConfirm}
+              onClick={() => setAskConfirm(true)}
               disabled={saving || loading}
               className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground font-bold flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <FlaskConical size={18} />
               {saving ? t("saving") : t("refineReworkConfirm")}
             </button>
+            <ConsequentialConfirm
+              open={askConfirm}
+              title={t("refineReworkConfirm")}
+              body={t("cannotBeUndone")}
+              confirmLabel={saving ? t("saving") : t("relinkConfirmAction")}
+              cancelLabel={t("cancel")}
+              pending={saving}
+              onCancel={() => setAskConfirm(false)}
+              onConfirm={() => {
+                setAskConfirm(false);
+                void handleConfirm();
+              }}
+            />
           </section>
         )}
       </div>

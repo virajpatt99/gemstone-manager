@@ -6,6 +6,7 @@ import { invoiceFromExchange, printGSTInvoice } from "@/lib/gst-invoice";
 import { formatPurityLabel } from "@/lib/purity";
 import { useLang } from "@/contexts/LangContext";
 import { lineItemDisplayName } from "@/lib/itemDisplay";
+import { ConsequentialConfirm } from "@/components/ConsequentialConfirm";
 
 const fmt = (v: number | string) => "₹" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2 });
 
@@ -16,6 +17,7 @@ export default function ExchangeDetailPage({ id }: { id: number }) {
   const [ex, setEx] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] = useState(false);
+  const [askConfirm, setAskConfirm] = useState(false);
 
   const load = () => {
     setLoading(true);
@@ -106,7 +108,7 @@ export default function ExchangeDetailPage({ id }: { id: number }) {
 
         <div className="flex gap-2">
           {ex.status === "draft" && (
-            <button disabled={confirming} onClick={handleConfirm} className="flex-1 py-3 rounded-xl bg-primary text-primary-foreground font-semibold">
+            <button disabled={confirming} onClick={() => setAskConfirm(true)} className="flex-1 py-3 rounded-xl bg-primary text-primary-foreground font-semibold">
               {confirming ? t("confirming") : t("confirmExchange")}
             </button>
           )}
@@ -116,6 +118,19 @@ export default function ExchangeDetailPage({ id }: { id: number }) {
             </button>
           )}
         </div>
+        <ConsequentialConfirm
+          open={askConfirm}
+          title={t("confirmExchange")}
+          body={t("cannotBeUndone")}
+          confirmLabel={confirming ? t("confirming") : t("relinkConfirmAction")}
+          cancelLabel={t("cancel")}
+          pending={confirming}
+          onCancel={() => setAskConfirm(false)}
+          onConfirm={() => {
+            setAskConfirm(false);
+            void handleConfirm();
+          }}
+        />
       </div>
     </div>
   );
