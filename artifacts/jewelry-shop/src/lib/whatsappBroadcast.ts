@@ -1,6 +1,12 @@
 /** WhatsApp broadcast helpers — opens wa.me with a prepared message; does not API-send. */
 
 export const SHOP_BRAND = "Mavjibhai Laxmanbhai Jewellers";
+export const BROADCAST_SIGNATURES = {
+  en: "– Mavjibhai Laxmanbhai Jewellers (Meghpur Vada)",
+  gu: "– માવજીભાઈ લક્ષ્મણભાઈ જવેલર્સ (મેઘપુર વાડા)",
+  hi: "– मावजीभाई लक्ष्मणभाई ज्वेलर्स (मेघपुर वाले)",
+} as const;
+export const BROADCAST_SIGNATURE = BROADCAST_SIGNATURES.en;
 
 /** Normalize Indian mobile to 10 digits, or null if invalid. */
 export function normalizeIndianMobile(raw: string | null | undefined): string | null {

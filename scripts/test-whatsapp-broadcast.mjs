@@ -34,6 +34,8 @@ const {
   planBroadcastSend,
   generateVCard,
   SHOP_BRAND,
+  BROADCAST_SIGNATURE,
+  BROADCAST_SIGNATURES,
 } = await loadHelpers();
 
 let passed = 0;
@@ -156,6 +158,39 @@ check("vcard_uses_city_not_address_fallback", () => {
 
 check("brand_constant", () => {
   assert.equal(SHOP_BRAND, "Mavjibhai Laxmanbhai Jewellers");
+  assert.equal(BROADCAST_SIGNATURE, BROADCAST_SIGNATURES.en);
+  assert.equal(BROADCAST_SIGNATURES.en, "– Mavjibhai Laxmanbhai Jewellers (Meghpur Vada)");
+  assert.equal(BROADCAST_SIGNATURES.gu, "– માવજીભાઈ લક્ષ્મણભાઈ જવેલર્સ (મેઘપુર વાડા)");
+  assert.equal(BROADCAST_SIGNATURES.hi, "– मावजीभाई लक्ष्मणभाई ज्वेलर्स (मेघपुर वाले)");
+  assert.ok(BROADCAST_SIGNATURES.en.includes("Mavjibhai Laxmanbhai Jewellers"));
+  assert.ok(BROADCAST_SIGNATURES.en.includes("Meghpur Vada"));
+  assert.ok(BROADCAST_SIGNATURES.gu.includes("માવજીભાઈ લક્ષ્મણભાઈ જવેલર્સ"));
+  assert.ok(BROADCAST_SIGNATURES.gu.includes("મેઘપુર વાડા"));
+  assert.ok(BROADCAST_SIGNATURES.hi.includes("मावजीभाई लक्ष्मणभाई ज्वेलर्स"));
+  assert.ok(BROADCAST_SIGNATURES.hi.includes("मेघपुर वाले"));
+  assert.ok(!BROADCAST_SIGNATURES.hi.includes("मेघपुर वाडा"));
+});
+
+const broadcastPage = readFileSync(
+  path.join(__dirname, "../artifacts/jewelry-shop/src/pages/customers/broadcast.tsx"),
+  "utf8",
+);
+check("preset_signatures_and_compact_open_bar", () => {
+  assert.equal(broadcastPage.split("${BROADCAST_SIGNATURES.en}").length - 1, 4);
+  assert.equal(broadcastPage.split("${BROADCAST_SIGNATURES.gu}").length - 1, 4);
+  assert.equal(broadcastPage.split("${BROADCAST_SIGNATURES.hi}").length - 1, 4);
+  assert.ok(!broadcastPage.includes("मेघपुर वाडा"));
+  assert.ok(broadcastPage.includes("જય શ્રી કૃષ્ણ {name}"));
+  assert.ok(broadcastPage.includes("नमस्ते {name} जी"));
+  assert.ok(broadcastPage.includes("{name}"));
+  assert.ok(broadcastPage.includes("Open chats"));
+  assert.ok(broadcastPage.includes("Opens chats only — you tap Send"));
+  assert.ok(broadcastPage.includes("Messages"));
+  assert.ok(broadcastPage.includes("Group Invite"));
+  assert.ok(broadcastPage.includes("Export"));
+  assert.ok(broadcastPage.includes("py-2 shadow-lg"));
+  assert.ok(!broadcastPage.includes("py-3.5"));
+  assert.ok(!broadcastPage.includes("float-above-bottom-nav"));
 });
 
 const customersIndex = readFileSync(

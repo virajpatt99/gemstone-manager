@@ -7,8 +7,8 @@ import {
 } from "lucide-react";
 import { useListCustomers } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
-import { FLOAT_ABOVE_BOTTOM_NAV_CLASS } from "@/lib/layoutConstants";
 import {
+  BROADCAST_SIGNATURES,
   SHOP_BRAND,
   buildMessage,
   generateVCard,
@@ -24,57 +24,57 @@ const TEMPLATES: Record<string, Record<Lang, { label: string; text: string }>> =
   festive: {
     en: {
       label: "🪔 Festive Greeting",
-      text: `Namaste {name} ji! 🙏 Wishing you and your family a very Happy Diwali! May this festival of lights bring joy, prosperity and blessings to your home. ✨🪔\n\n– ${SHOP_BRAND}`,
+      text: `Namaste {name} ji! 🙏 Wishing you and your family a very Happy Diwali! May this festival of lights bring joy, prosperity and blessings to your home. ✨🪔\n\n${BROADCAST_SIGNATURES.en}`,
     },
     gu: {
       label: "🪔 તહેવારની શુભેચ્છા",
-      text: `જય શ્રી કૃષ્ણ {name}! 🙏 આપને અને આપના સમગ્ર પરિવારને દીપાવળીની હાર્દિક શુભકામનાઓ! આ પ્રકાશના પર્વ પર આપ પર સુખ, સમૃદ્ધિ અને ઈશ્વરના આશીર્વાદ વરસે. ✨🪔\n\n– માવજીભાઈ લક્ષ્મણભાઈ જ્વેલર્સ`,
+      text: `જય શ્રી કૃષ્ણ {name}! 🙏 આપને અને આપના સમગ્ર પરિવારને દીપાવળીની હાર્દિક શુભકામનાઓ! આ પ્રકાશના પર્વ પર આપ પર સુખ, સમૃદ્ધિ અને ઈશ્વરના આશીર્વાદ વરસે. ✨🪔\n\n${BROADCAST_SIGNATURES.gu}`,
     },
     hi: {
       label: "🪔 त्योहार की शुभकामना",
-      text: `नमस्ते {name} जी! 🙏 आपको और आपके पूरे परिवार को दीपावली की हार्दिक शुभकामनाएँ! यह प्रकाश का पर्व आपके घर में सुख, समृद्धि और ईश्वर के आशीर्वाद लेकर आए। ✨🪔\n\n– मावजीभाई लक्ष्मणभाई ज्वेलर्स`,
+      text: `नमस्ते {name} जी! 🙏 आपको और आपके पूरे परिवार को दीपावली की हार्दिक शुभकामनाएँ! यह प्रकाश का पर्व आपके घर में सुख, समृद्धि और ईश्वर के आशीर्वाद लेकर आए। ✨🪔\n\n${BROADCAST_SIGNATURES.hi}`,
     },
   },
   payment: {
     en: {
       label: "💳 Payment Reminder",
-      text: `Hello {name} ji, this is a gentle reminder regarding your pending payment at ${SHOP_BRAND}. Please contact us at your convenience. Thank you! 🙏\n\n– ${SHOP_BRAND}`,
+      text: `Hello {name} ji, this is a gentle reminder regarding your pending payment at ${SHOP_BRAND}. Please contact us at your convenience. Thank you! 🙏\n\n${BROADCAST_SIGNATURES.en}`,
     },
     gu: {
       label: "💳 ચૂકવણી રીમાઇન્ડર",
-      text: `જય શ્રી કૃષ્ણ {name}! 🙏 આ સંદેશ માવજીભાઈ લક્ષ્મણભાઈ જ્વેલર્સ ખાતે આપની બાકી ચૂકવણી અંગે નમ્ર સ્મૃતિ અપાવવા માટે છે. કૃપા કરી આપની સગવડ મુજબ અમારો સંપર્ક કરો. આભાર! 🙏\n\n– માવજીભાઈ લક્ષ્મણભાઈ જ્વેલર્સ`,
+      text: `જય શ્રી કૃષ્ણ {name}! 🙏 આ સંદેશ માવજીભાઈ લક્ષ્મણભાઈ જ્વેલર્સ ખાતે આપની બાકી ચૂકવણી અંગે નમ્ર સ્મૃતિ અપાવવા માટે છે. કૃપા કરી આપની સગવડ મુજબ અમારો સંપર્ક કરો. આભાર! 🙏\n\n${BROADCAST_SIGNATURES.gu}`,
     },
     hi: {
       label: "💳 भुगतान याद दिलाना",
-      text: `नमस्ते {name} जी, यह संदेश मावजीभाई लक्ष्मणभाई ज्वेलर्स की ओर से आपके बकाया भुगतान की विनम्र याद दिलाने के लिए है। कृपया अपनी सुविधा अनुसार हमसे संपर्क करें। धन्यवाद! 🙏\n\n– मावजीभाई लक्ष्मणभाई ज्वेलर्स`,
+      text: `नमस्ते {name} जी, यह संदेश मावजीभाई लक्ष्मणभाई ज्वेलर्स की ओर से आपके बकाया भुगतान की विनम्र याद दिलाने के लिए है। कृपया अपनी सुविधा अनुसार हमसे संपर्क करें। धन्यवाद! 🙏\n\n${BROADCAST_SIGNATURES.hi}`,
     },
   },
   collection: {
     en: {
       label: "💍 New Collection",
-      text: `Hello {name} ji! ✨ We have an exciting new jewellery collection at ${SHOP_BRAND}. Come visit us and explore the latest designs! 💍\n\n– ${SHOP_BRAND}`,
+      text: `Hello {name} ji! ✨ We have an exciting new jewellery collection at ${SHOP_BRAND}. Come visit us and explore the latest designs! 💍\n\n${BROADCAST_SIGNATURES.en}`,
     },
     gu: {
       label: "💍 નવો સંગ્રહ",
-      text: `જય શ્રી કૃષ્ણ {name}! ✨ માવજીભાઈ લક્ષ્મણભાઈ જ્વેલર્સ ખાતે સુંદર નવા ઘરેણાંનો સંગ્રહ આવ્યો છે. પધારો અને નવીનતમ ડિઝાઇન નિહાળો! 💍\n\n– માવજીભાઈ લક્ષ્મણભાઈ જ્વેલર્સ`,
+      text: `જય શ્રી કૃષ્ણ {name}! ✨ માવજીભાઈ લક્ષ્મણભાઈ જ્વેલર્સ ખાતે સુંદર નવા ઘરેણાંનો સંગ્રહ આવ્યો છે. પધારો અને નવીનતમ ડિઝાઇન નિહાળો! 💍\n\n${BROADCAST_SIGNATURES.gu}`,
     },
     hi: {
       label: "💍 नया संग्रह",
-      text: `नमस्ते {name} जी! ✨ मावजीभाई लक्ष्मणभाई ज्वेलर्स में नया और सुंदर आभूषण संग्रह आ गया है। पधारिए और नवीनतम डिज़ाइन देखिए! 💍\n\n– मावजीभाई लक्ष्मणभाई ज्वेलर्स`,
+      text: `नमस्ते {name} जी! ✨ मावजीभाई लक्ष्मणभाई ज्वेलर्स में नया और सुंदर आभूषण संग्रह आ गया है। पधारिए और नवीनतम डिज़ाइन देखिए! 💍\n\n${BROADCAST_SIGNATURES.hi}`,
     },
   },
   invite: {
     en: {
       label: "📲 Group Invite",
-      text: `Hello {name} ji! 🙏 We have created a WhatsApp Community for ${SHOP_BRAND} where we share jewellery photos, new arrivals and special offers. Please join us:\n\n{link}\n\n– ${SHOP_BRAND}`,
+      text: `Hello {name} ji! 🙏 We have created a WhatsApp Community for ${SHOP_BRAND} where we share jewellery photos, new arrivals and special offers. Please join us:\n\n{link}\n\n${BROADCAST_SIGNATURES.en}`,
     },
     gu: {
       label: "📲 ગ્રુપ ઈન્વિટ",
-      text: `જય શ્રી કૃષ્ણ {name}! 🙏 અમે માવજીભાઈ લક્ષ્મણભાઈ જ્વેલર્સ માટે WhatsApp Community બનાવી છે. અહીં અમે ઘરેણાંના ફોટા, નવો સંગ્રહ અને ખાસ ઓફર્સ શેર કરીશું. કૃપા કરી અમારી સાથે જોડાઓ:\n\n{link}\n\n– માવજીભાઈ લક્ષ્મણભાઈ જ્વેલર્સ`,
+      text: `જય શ્રી કૃષ્ણ {name}! 🙏 અમે માવજીભાઈ લક્ષ્મણભાઈ જ્વેલર્સ માટે WhatsApp Community બનાવી છે. અહીં અમે ઘરેણાંના ફોટા, નવો સંગ્રહ અને ખાસ ઓફર્સ શેર કરીશું. કૃપા કરી અમારી સાથે જોડાઓ:\n\n{link}\n\n${BROADCAST_SIGNATURES.gu}`,
     },
     hi: {
       label: "📲 ग्रुप इन्वाइट",
-      text: `नमस्ते {name} जी! 🙏 हमने मावजीभाई लक्ष्मणभाई ज्वेलर्स की WhatsApp Community बनाई है जहाँ हम आभूषणों के फ़ोटो, नया संग्रह और ख़ास ऑफ़र शेयर करते हैं। कृपया हमसे जुड़ें:\n\n{link}\n\n– मावजीभाई लक्ष्मणभाई ज्वेलर्स`,
+      text: `नमस्ते {name} जी! 🙏 हमने मावजीभाई लक्ष्मणभाई ज्वेलर्स की WhatsApp Community बनाई है जहाँ हम आभूषणों के फ़ोटो, नया संग्रह और ख़ास ऑफ़र शेयर करते हैं। कृपया हमसे जुड़ें:\n\n{link}\n\n${BROADCAST_SIGNATURES.hi}`,
     },
   },
   custom: {
@@ -228,7 +228,7 @@ export default function BroadcastPage() {
   };
 
   return (
-    <div className="mlj-page-canvas pb-32">
+    <div className="mlj-page-canvas pb-8">
       <div className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border">
         <div className="px-4 pt-4 pb-3">
           <div className="flex items-center gap-3 mb-3">
@@ -445,6 +445,24 @@ export default function BroadcastPage() {
                 )}
               </div>
             </div>
+
+            <div className="bg-[#25D366] rounded-xl px-3 py-2 shadow-lg flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-white text-sm font-semibold leading-tight truncate">
+                  {selectedWithMobile.length > 0
+                    ? `${selectedWithMobile.length} ready to open`
+                    : "Select customers to message"}
+                </p>
+                <p className="text-white/80 text-[11px] leading-tight">Opens chats only — you tap Send</p>
+              </div>
+              <button
+                onClick={sendToSelected}
+                className="flex items-center gap-1.5 bg-white text-[#25D366] px-3 py-1.5 rounded-lg font-semibold text-xs shrink-0 active:scale-95 transition-all"
+              >
+                <MessageCircle size={16} />
+                Open chats
+              </button>
+            </div>
           </>
         )}
 
@@ -521,35 +539,6 @@ export default function BroadcastPage() {
           </>
         )}
       </div>
-
-      <AnimatePresence>
-        {(activeTab === "whatsapp" || activeTab === "group") && (
-          <motion.div
-            initial={{ y: 80, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 80, opacity: 0 }}
-            className={`fixed left-4 right-4 z-[60] ${FLOAT_ABOVE_BOTTOM_NAV_CLASS}`}
-          >
-            <div className="bg-[#25D366] rounded-2xl px-4 py-3.5 shadow-2xl flex items-center justify-between gap-3">
-              <div>
-                <p className="text-white font-bold">
-                  {selectedWithMobile.length > 0
-                    ? `${selectedWithMobile.length} ready to open`
-                    : "Select customers to message"}
-                </p>
-                <p className="text-white/70 text-xs">Opens chats only — you tap Send</p>
-              </div>
-              <button
-                onClick={sendToSelected}
-                className="flex items-center gap-2 bg-white text-[#25D366] px-4 py-2.5 rounded-xl font-bold text-sm active:scale-95 transition-all"
-              >
-                <MessageCircle size={16} />
-                Open chats
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
