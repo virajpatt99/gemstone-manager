@@ -2,6 +2,8 @@ export const CUSTOM_ORDER_STATUSES = [
   "requested",
   "in_progress",
   "ready",
+  /** Pre-sale draft from Add to Bill; eligible for fulfilment, not shop-ready. */
+  "bill_draft",
   "fulfilled",
   "fulfilment_review",
   "ready_for_rebill",
@@ -28,9 +30,11 @@ export function canTransitionCustomOrderStatus(from: string, to: string): boolea
   if (to === "fulfilled" || to === "fulfilment_review" || to === "ready_for_rebill") return false;
 
   const allowed: Record<string, CustomOrderStatus[]> = {
-    requested: ["in_progress", "cancelled"],
+    requested: ["in_progress", "cancelled", "bill_draft"],
     in_progress: ["ready", "cancelled", "requested"],
     ready: ["in_progress", "cancelled"],
+    // Bill drafts: cancel if abandoned, or leave for sale to fulfil (sale bypasses this map).
+    bill_draft: ["cancelled"],
   };
   return allowed[from]?.includes(to as CustomOrderStatus) ?? false;
 }
@@ -47,7 +51,7 @@ export function canFulfilCustomOrder(order: {
   }
   if (order.status === "fulfilled") return false;
   if (order.saleId != null) return false;
-  return order.status === "ready" || order.status === "in_progress";
+  return order.status === "ready" || order.status === "in_progress" || order.status === "bill_draft";
 }
 
 export function isRebillFulfilment(order: {
@@ -102,7 +106,12 @@ export function canRetrospectivelyLinkSale(order: {
   if (order.saleId != null || order.replacementSaleId != null) return false;
   if (order.status === "cancelled" || order.status === "fulfilled") return false;
   if (order.status === "fulfilment_review" || order.status === "ready_for_rebill") return false;
-  return order.status === "requested" || order.status === "in_progress" || order.status === "ready";
+  return (
+    order.status === "requested"
+    || order.status === "in_progress"
+    || order.status === "ready"
+    || order.status === "bill_draft"
+  );
 }
 
 /**

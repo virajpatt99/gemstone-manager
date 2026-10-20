@@ -2,7 +2,7 @@ import { Router } from "express";
 import * as XLSX from "xlsx";
 import { db, customOrdersTable, customersTable, salesTable } from "@workspace/db";
 import { eq, desc, and, sql } from "drizzle-orm";
-import { requireStaff, requireManagement, requireOwner } from "../middlewares/auth";
+import { requireStaff, requireManagement } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import {
   canApproveRebill,
@@ -129,7 +129,12 @@ router.get("/custom-orders/:id", requireStaff, async (req, res) => {
   }
 });
 
-router.post("/custom-orders", requireOwner, async (req, res) => {
+/**
+ * Staff may create orders as part of New Sale → Customised / Add to Bill.
+ * Dedicated Custom Orders "New" / recreate / field-edit remain owner-gated in the UI;
+ * field PATCH still enforces owner-only for commercial fields.
+ */
+router.post("/custom-orders", requireStaff, async (req, res) => {
   try {
     const {
       customerId,
@@ -351,7 +356,7 @@ router.post("/custom-orders/:id/link-sale", requireManagement, async (req, res) 
         WHERE id = ${id}
           AND sale_id IS NULL
           AND replacement_sale_id IS NULL
-          AND status IN ('requested', 'in_progress', 'ready')
+          AND status IN ('requested', 'in_progress', 'ready', 'bill_draft')
         RETURNING id
       `);
       if (linked.rows.length === 0) {

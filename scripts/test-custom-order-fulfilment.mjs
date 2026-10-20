@@ -1,9 +1,13 @@
 /**
  * Custom-order fulfilment from New Sale (no DB): the Customised sheet must reuse the order being
- * fulfilled instead of registering a second one, and the sale must keep the original order ID.
+ * fulfilled instead of registering a second one, keep drafts as bill_draft (never ready) until
+ * sale commit, and abandon sheet-created drafts when the cart line is removed/replaced.
  */
 import {
+  BILL_DRAFT_STATUS,
+  abandonSheetCreatedBillDraft,
   attachCustomisedLineOrder,
+  isSheetCreatedBillDraft,
   parseFulfilmentOrderId,
   resolveSaleCustomOrderId,
 } from "../artifacts/jewelry-shop/src/lib/customOrderFulfilment.ts";
@@ -55,12 +59,15 @@ check("parse_garbage_rejected", parseFulfilmentOrderId("?customOrderId=abc") ===
   check("new_bill_creates_order", id === 31 && api.calls.create.length === 1);
   check("new_bill_order_payload", api.calls.create[0]?.customerId === 25 && api.calls.create[0]?.description === "Ring");
   check(
-    "new_bill_order_to_ready_with_product",
-    api.calls.patch.length === 2
+    "new_bill_order_stays_bill_draft_with_product",
+    api.calls.patch.length === 1
       && api.calls.patch[0].id === 31
-      && api.calls.patch[0].patch.status === "in_progress"
-      && api.calls.patch[0].patch.productId === 137
-      && api.calls.patch[1].patch.status === "ready",
+      && api.calls.patch[0].patch.status === BILL_DRAFT_STATUS
+      && api.calls.patch[0].patch.productId === 137,
+  );
+  check(
+    "new_bill_never_marks_ready_before_sale",
+    !api.calls.patch.some((p) => p.patch.status === "ready"),
   );
 }
 
@@ -85,6 +92,41 @@ check("sale_keeps_fulfilment_without_ref", resolveSaleCustomOrderId(30, null, 31
 check("ordinary_bill_uses_sheet_order", resolveSaleCustomOrderId(null, null, 31) === 31);
 check("ordinary_bill_keeps_current_when_no_sheet_order", resolveSaleCustomOrderId(null, 12, undefined) === 12);
 
+{
+  const cancelled = [];
+  const sheetCreated = new Set([41, 42]);
+  check("sheet_created_recognized", isSheetCreatedBillDraft(41, null, sheetCreated));
+  check("fulfilment_not_sheet_created", !isSheetCreatedBillDraft(30, 30, sheetCreated));
+  check("unknown_id_not_sheet_created", !isSheetCreatedBillDraft(99, null, sheetCreated));
+
+  const abandoned = await abandonSheetCreatedBillDraft(41, {
+    fulfilmentOrderId: null,
+    sheetCreatedOrderIds: sheetCreated,
+    cancelOrder: async (id) => {
+      cancelled.push(id);
+    },
+  });
+  check("abandon_cancels_sheet_draft", abandoned.cancelled && cancelled.length === 1 && cancelled[0] === 41);
+
+  const skipFulfil = await abandonSheetCreatedBillDraft(30, {
+    fulfilmentOrderId: 30,
+    sheetCreatedOrderIds: new Set([30]),
+    cancelOrder: async (id) => {
+      cancelled.push(id);
+    },
+  });
+  check("abandon_skips_fulfilment_order", !skipFulfil.cancelled && cancelled.length === 1);
+
+  const skipUnknown = await abandonSheetCreatedBillDraft(77, {
+    fulfilmentOrderId: null,
+    sheetCreatedOrderIds: sheetCreated,
+    cancelOrder: async (id) => {
+      cancelled.push(id);
+    },
+  });
+  check("abandon_skips_unknown_order", !skipUnknown.cancelled && cancelled.length === 1);
+}
+
 const sheet = readFileSync(path.join(root, "artifacts/jewelry-shop/src/components/SaleAddProductSheet.tsx"), "utf8");
 check("sheet_uses_attach_helper", sheet.includes("attachCustomisedLineOrder(") && sheet.includes("fulfilmentOrderId,"));
 check(
@@ -98,13 +140,23 @@ const newSale = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/s
 check("new_sale_parses_fulfilment_id", newSale.includes("parseFulfilmentOrderId(window.location.search)"));
 check("new_sale_passes_fulfilment_to_sheet", newSale.includes("fulfilmentOrderId={fulfilmentOrderId}"));
 check("new_sale_guards_order_id", newSale.includes("resolveSaleCustomOrderId("));
+check("new_sale_abandons_sheet_drafts", newSale.includes("abandonSheetCreatedBillDraft") || newSale.includes("abandonDraftIfSheetCreated"));
+check("new_sale_tracks_sheet_created_ids", newSale.includes("sheetCreatedOrderIdsRef"));
 check(
   "new_sale_no_unguarded_overwrite",
   !/customOrderIdRef\.current\s*=\s*meta\.customOrderId/.test(newSale),
 );
 
+const salesRoute = readFileSync(path.join(root, "artifacts/api-server/src/routes/sales.ts"), "utf8");
+check(
+  "sale_fulfils_bill_draft",
+  salesRoute.includes("status IN ('ready', 'in_progress', 'bill_draft')")
+    || salesRoute.includes('status IN (\'ready\', \'in_progress\', \'bill_draft\')'),
+);
+
 const i18n = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/i18n.ts"), "utf8");
 check("fulfil_hint_all_languages", (i18n.match(/saleCustomisedProductFulfilHint:/g) ?? []).length === 4);
+check("bill_draft_i18n", i18n.includes("customOrderStatusBillDraft"));
 
 if (failed) {
   console.error(`\n${failed} check(s) failed`);

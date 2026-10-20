@@ -17,6 +17,7 @@ const STATUS_KEYS: Record<string, keyof Translations> = {
   requested: "customOrderStatusRequested",
   in_progress: "customOrderStatusInProgress",
   ready: "customOrderStatusReady",
+  bill_draft: "customOrderStatusBillDraft",
   fulfilled: "customOrderStatusFulfilled",
   fulfilment_review: "customOrderStatusFulfilmentReview",
   ready_for_rebill: "customOrderStatusReadyForRebill",
@@ -29,6 +30,7 @@ function allowedNextStatuses(current: string): string[] {
     requested: ["in_progress", "cancelled"],
     in_progress: ["ready", "cancelled", "requested"],
     ready: ["in_progress", "cancelled"],
+    bill_draft: ["cancelled"],
   };
   return map[current] ?? [];
 }
@@ -43,7 +45,7 @@ function canFulfilOrder(order: {
   if (order.status === "ready_for_rebill") return order.saleId != null;
   if (order.saleId != null) return false;
   if (order.status === "fulfilled") return false;
-  return order.status === "ready" || order.status === "in_progress";
+  return order.status === "ready" || order.status === "in_progress" || order.status === "bill_draft";
 }
 
 export default function CustomOrderDetailPage({ id }: { id: number }) {

@@ -54,7 +54,12 @@ async function createCustomOrderForBill(payload: Record<string, unknown>): Promi
     body: JSON.stringify(payload),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(String(body.error ?? "Custom order failed"));
+  if (!res.ok) {
+    if (res.status === 403) {
+      throw new Error("You do not have permission to create a custom order for this bill");
+    }
+    throw new Error(String(body.error ?? "Custom order failed"));
+  }
   const id = Number(body.id);
   if (!Number.isFinite(id)) throw new Error("Custom order failed");
   return id;

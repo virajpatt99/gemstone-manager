@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { ArrowLeft } from "lucide-react";
 import { useListCustomers } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { CustomerSelectSheet } from "@/components/CustomerSelectSheet";
 import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
@@ -12,6 +13,8 @@ export default function NewCustomOrderPage() {
   const [, navigate] = useLocation();
   const { t } = useLang();
   const { toast } = useToast();
+  const { user } = useAuth();
+  const isOwner = user?.role === "owner";
   const { data: customers = [] } = useListCustomers();
   const [customerId, setCustomerId] = useState("");
   const [customerLabel, setCustomerLabel] = useState("");
@@ -30,6 +33,13 @@ export default function NewCustomOrderPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (user && !isOwner) {
+      navigate("/custom-orders");
+    }
+  }, [user, isOwner, navigate]);
+
+  useEffect(() => {
+    if (!isOwner) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("prefill") !== "1") return;
     const draft = consumeCustomOrderPrefill();
@@ -50,7 +60,7 @@ export default function NewCustomOrderPage() {
     if (draft.agreedPrice != null && draft.agreedPrice !== "") setAgreedPrice(String(draft.agreedPrice));
     if (draft.notes) setNotes(String(draft.notes));
     if (draft.sourceOrderId != null) setPrefillSourceId(Number(draft.sourceOrderId));
-  }, []);
+  }, [isOwner]);
 
   useEffect(() => {
     if (!customerId) {
@@ -62,6 +72,10 @@ export default function NewCustomOrderPage() {
   }, [customerId, customers]);
 
   const submit = async () => {
+    if (!isOwner) {
+      toast({ title: t("failed"), variant: "destructive" });
+      return;
+    }
     if (!customerId || !description.trim()) {
       toast({ title: t("fillRequiredFields"), variant: "destructive" });
       return;

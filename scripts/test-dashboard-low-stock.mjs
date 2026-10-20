@@ -1,7 +1,10 @@
 /**
- * Dashboard inventory-alerts eligibility (no DB).
+ * Dashboard inventory-alerts + Products KPI eligibility (no DB).
  */
-import { productMatchesLowStockAlert } from "../lib/jewellery-items/src/inventoryCatalog.ts";
+import {
+  isInventoryCatalogProduct,
+  productMatchesLowStockAlert,
+} from "../lib/jewellery-items/src/inventoryCatalog.ts";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,8 +44,38 @@ check(
   !productMatchesLowStockAlert({ quantity: 0, status: "in_stock", origin_type: "custom_order" }),
 );
 
+check("catalog_null_origin", isInventoryCatalogProduct({ origin_type: null }));
+check("catalog_undefined_origin", isInventoryCatalogProduct({}));
+check("catalog_empty_string_origin", isInventoryCatalogProduct({ origin_type: "" }));
+check("catalog_excludes_bill_only", !isInventoryCatalogProduct({ origin_type: "bill_only" }));
+check("catalog_excludes_custom_order", !isInventoryCatalogProduct({ originType: "custom_order" }));
+check("catalog_includes_purchase", isInventoryCatalogProduct({ origin_type: "purchase" }));
+check("catalog_includes_null_as_stock", isInventoryCatalogProduct({ origin_type: null }));
+
+const stockLib = readFileSync(path.join(root, "artifacts/api-server/src/lib/inventoryStock.ts"), "utf8");
+check(
+  "sql_catalog_where_matches_non_inventory_set",
+  stockLib.includes("inventoryCatalogWhere")
+    && stockLib.includes("NON_INVENTORY_ORIGIN_TYPES")
+    && stockLib.includes("isNull(productsTable.originType)")
+    && stockLib.includes("notInArray(productsTable.originType"),
+);
+
 const dashboard = readFileSync(path.join(root, "artifacts/api-server/src/routes/dashboard.ts"), "utf8");
 check("api_uses_low_stock_where", dashboard.includes("lowStockAlertWhere()"));
+check("api_products_kpi_uses_catalog_where", dashboard.includes("inventoryCatalogWhere()"));
+check("api_category_counts_use_catalog_where", dashboard.includes("catalogWhere") && dashboard.includes("groupBy(productsTable.category)"));
+check(
+  "api_products_kpi_not_raw_table_count",
+  !/select\(\{\s*count:\s*count\(\)\s*\}\)\.from\(productsTable\);/.test(dashboard.replace(/\s+/g, "")),
+);
+
+const productsRoute = readFileSync(path.join(root, "artifacts/api-server/src/routes/products.ts"), "utf8");
+check("products_list_filters_catalog", productsRoute.includes("isInventoryCatalogProduct"));
+check(
+  "catalog_where_excludes_non_inventory",
+  stockLib.includes("inventoryCatalogWhere") && stockLib.includes("NON_INVENTORY_ORIGIN_TYPES"),
+);
 
 const dashboardUi = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/dashboard.tsx"), "utf8");
 check("ui_filters_inventory_alerts", dashboardUi.includes("productMatchesLowStockAlert"));

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, productsTable, customersTable, salesTable } from "@workspace/db";
 import { eq, sum, count, desc, gte, and, lt, inArray } from "drizzle-orm";
-import { lowStockAlertWhere } from "../lib/inventoryStock";
+import { inventoryCatalogWhere, lowStockAlertWhere } from "../lib/inventoryStock";
 import { requireRole, requireStaff } from "../middlewares/auth";
 import { sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
@@ -47,7 +47,8 @@ router.get("/dashboard/today-stats", requireRole("owner", "manager"), async (_re
 
 router.get("/dashboard/summary", requireRole("owner", "worker", "manager"), async (_req, res) => {
   try {
-    const [totalProductsRow] = await db.select({ count: count() }).from(productsTable);
+    const catalogWhere = inventoryCatalogWhere();
+    const [totalProductsRow] = await db.select({ count: count() }).from(productsTable).where(catalogWhere);
     const [totalCustomersRow] = await db.select({ count: count() }).from(customersTable);
     const activeSalesFilter = inArray(salesTable.status, [...ACTIVE_SALE_STATUSES]);
     const [totalSalesRow] = await db.select({ count: count() }).from(salesTable).where(activeSalesFilter);
@@ -56,7 +57,11 @@ router.get("/dashboard/summary", requireRole("owner", "worker", "manager"), asyn
     const partialSales = await db.select({ remaining: sum(salesTable.remainingAmount) }).from(salesTable).where(eq(salesTable.status, "partial"));
     const lowStockRow = await db.select({ count: count() }).from(productsTable).where(lowStockAlertWhere());
 
-    const categoryCountsRaw = await db.select({ category: productsTable.category, count: count() }).from(productsTable).groupBy(productsTable.category);
+    const categoryCountsRaw = await db
+      .select({ category: productsTable.category, count: count() })
+      .from(productsTable)
+      .where(catalogWhere)
+      .groupBy(productsTable.category);
 
     const pendingAmount = parseFloat(String(pendingSales[0]?.remaining ?? 0)) + parseFloat(String(partialSales[0]?.remaining ?? 0));
 

@@ -639,7 +639,7 @@ router.post("/sales", requireStaff, async (req, res) => {
             WHERE id = ${parsedCustomOrderId}
               AND sale_id IS NULL
               AND replacement_sale_id IS NULL
-              AND status IN ('ready', 'in_progress')
+              AND status IN ('ready', 'in_progress', 'bill_draft')
             RETURNING id
           `);
           if (linked.rows.length === 0) {

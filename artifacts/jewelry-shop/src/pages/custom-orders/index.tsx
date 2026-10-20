@@ -11,6 +11,7 @@ const STATUS_KEYS: Record<string, keyof Translations> = {
   requested: "customOrderStatusRequested",
   in_progress: "customOrderStatusInProgress",
   ready: "customOrderStatusReady",
+  bill_draft: "customOrderStatusBillDraft",
   fulfilled: "customOrderStatusFulfilled",
   cancelled: "customOrderStatusCancelled",
 };

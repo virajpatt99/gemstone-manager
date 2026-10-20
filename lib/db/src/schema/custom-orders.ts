@@ -9,6 +9,8 @@ export const customOrderStatusEnum = [
   "requested",
   "in_progress",
   "ready",
+  /** Created by New Sale → Customised / Add to Bill; not ready until the sale commits. */
+  "bill_draft",
   "fulfilled",
   "fulfilment_review",
   "ready_for_rebill",

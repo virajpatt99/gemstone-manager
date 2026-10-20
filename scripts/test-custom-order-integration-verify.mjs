@@ -397,14 +397,9 @@ async function main() {
 
     const linkProduct = await api(apiBase, `/custom-orders/${customisedOrderId}`, owner.cookie, {
       method: "PATCH",
-      body: JSON.stringify({ status: "in_progress", productId: customisedProductId }),
+      body: JSON.stringify({ status: "bill_draft", productId: customisedProductId }),
     });
-    check("customised_order_in_progress", linkProduct.status === 200);
-    const toReadyCustom = await api(apiBase, `/custom-orders/${customisedOrderId}`, owner.cookie, {
-      method: "PATCH",
-      body: JSON.stringify({ status: "ready" }),
-    });
-    check("customised_order_ready", toReadyCustom.status === 200);
+    check("customised_order_bill_draft", linkProduct.status === 200 && linkProduct.body?.status === "bill_draft");
 
     const movCustomBefore = customisedProductId
       ? await stockMovementCount(pool, customisedProductId)
@@ -778,16 +773,134 @@ async function main() {
     );
     const newOrder = await loadOrder(newOrderId);
     check(
-      "new_customised_order_ready_with_product",
-      newOrder?.status === "ready" && newOrder?.productId === newLineId,
+      "new_customised_order_bill_draft_with_product",
+      newOrder?.status === "bill_draft" && newOrder?.productId === newLineId,
       `status=${newOrder?.status} productId=${newOrder?.productId}`,
     );
-    const newOrderSale = await sale(apiBase, owner.cookie, customerA, newLineId, { customOrderId: newOrderId });
-    const newOrderAfter = await loadOrder(newOrderId);
+    check(
+      "new_customised_order_not_ready_before_sale",
+      newOrder?.status !== "ready" && newOrder?.saleId == null,
+    );
+
+    const abandonKey = randomUUID();
+    const abandonFail = await sale(apiBase, owner.cookie, customerB, newLineId, {
+      customOrderId: newOrderId,
+      idempotencyKey: abandonKey,
+    });
+    check("abandoned_draft_failed_sale_rejected", abandonFail.status === 400, `status=${abandonFail.status}`);
+    const afterAbandonFail = await loadOrder(newOrderId);
+    check(
+      "abandoned_draft_stays_bill_draft_after_failed_sale",
+      afterAbandonFail?.status === "bill_draft" && afterAbandonFail?.saleId == null,
+      `status=${afterAbandonFail?.status} saleId=${afterAbandonFail?.saleId}`,
+    );
+    check("abandoned_draft_failed_sale_wrote_no_row", (await salesForKey(abandonKey)) === 0);
+
+    const cancelDraft = await api(apiBase, `/custom-orders/${newOrderId}`, owner.cookie, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "cancelled" }),
+    });
+    check("abandon_cancels_bill_draft", cancelDraft.status === 200 && cancelDraft.body?.status === "cancelled");
+    const cancelledDraft = await loadOrder(newOrderId);
+    check(
+      "cancelled_draft_not_fulfilable",
+      cancelledDraft?.status === "cancelled" && cancelledDraft?.saleId == null,
+    );
+    const saleOnCancelled = await sale(apiBase, owner.cookie, customerA, newLineId, {
+      customOrderId: newOrderId,
+    });
+    check("sale_on_cancelled_draft_blocked", saleOnCancelled.status === 400, `status=${saleOnCancelled.status}`);
+
+    // Fresh draft for successful linkage + retry/idempotency (products are not deleted).
+    const successLineId = await createBillOnly("Success customised line");
+    const successOrderId = await attachCustomisedLineOrder(
+      null,
+      successLineId,
+      {
+        customerId: customerA,
+        description: e2eName("Success customised order"),
+        category: "rings",
+        metalType: "gold",
+        purity: "22K",
+        grossWeight: "10",
+        netWeight: "10",
+        makingChargeType: "fixed",
+      },
+      orderApiDeps,
+    );
+    const successDraft = await loadOrder(successOrderId);
+    check(
+      "retry_draft_is_bill_draft",
+      successDraft?.status === "bill_draft" && successDraft?.productId === successLineId,
+    );
+
+    const retryDraftKey = randomUUID();
+    const retryWrong = await sale(apiBase, owner.cookie, customerB, successLineId, {
+      customOrderId: successOrderId,
+      idempotencyKey: retryDraftKey,
+    });
+    check("retry_draft_wrong_customer_rejected", retryWrong.status === 400);
+    const afterRetryFail = await loadOrder(successOrderId);
+    check(
+      "retry_draft_still_bill_draft",
+      afterRetryFail?.status === "bill_draft" && afterRetryFail?.saleId == null,
+    );
+    const newOrderSale = await sale(apiBase, owner.cookie, customerA, successLineId, {
+      customOrderId: successOrderId,
+      idempotencyKey: retryDraftKey,
+    });
+    const newOrderAfter = await loadOrder(successOrderId);
     check(
       "new_customised_order_bill_links",
       newOrderSale.status === 201 && newOrderAfter?.status === "fulfilled" && newOrderAfter?.saleId === newOrderSale.body?.id,
       `status=${newOrderSale.status}`,
+    );
+    const draftReplay = await sale(apiBase, owner.cookie, customerA, successLineId, {
+      customOrderId: successOrderId,
+      idempotencyKey: retryDraftKey,
+    });
+    check(
+      "draft_sale_idempotent_replay",
+      draftReplay.status === 200 && draftReplay.body?.id === newOrderSale.body?.id,
+      `status=${draftReplay.status}`,
+    );
+
+    // Repeated Add to Bill: second draft replaces first; cancel previous sheet draft.
+    const firstRepeatLine = await createBillOnly("Repeat first line");
+    const firstRepeatOrder = await attachCustomisedLineOrder(
+      null,
+      firstRepeatLine,
+      { customerId: customerA, description: e2eName("Repeat first") },
+      orderApiDeps,
+    );
+    const secondRepeatLine = await createBillOnly("Repeat second line");
+    const secondRepeatOrder = await attachCustomisedLineOrder(
+      null,
+      secondRepeatLine,
+      { customerId: customerA, description: e2eName("Repeat second") },
+      orderApiDeps,
+    );
+    check("repeated_add_creates_distinct_drafts", firstRepeatOrder !== secondRepeatOrder);
+    const cancelFirst = await api(apiBase, `/custom-orders/${firstRepeatOrder}`, owner.cookie, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "cancelled" }),
+    });
+    check("repeated_add_previous_draft_cancellable", cancelFirst.status === 200);
+    const firstAfterCancel = await loadOrder(firstRepeatOrder);
+    const secondStillDraft = await loadOrder(secondRepeatOrder);
+    check("repeated_add_previous_cancelled", firstAfterCancel?.status === "cancelled");
+    check(
+      "repeated_add_current_still_draft",
+      secondStillDraft?.status === "bill_draft" && secondStillDraft?.saleId == null,
+    );
+    // bill-only products retained (no delete) even after draft cancel
+    const firstProd = await api(apiBase, `/products/${firstRepeatLine}`, owner.cookie);
+    const secondProd = await api(apiBase, `/products/${secondRepeatLine}`, owner.cookie);
+    check(
+      "repeated_add_keeps_bill_only_products",
+      firstProd.status === 200 && secondProd.status === 200
+        && firstProd.body?.originType === "bill_only"
+        && secondProd.body?.originType === "bill_only",
     );
   } finally {
     if (apiPid) {

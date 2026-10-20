@@ -71,7 +71,11 @@ check("prefill_consumed_once", consumeCustomOrderPrefill() === null);
 const route = readFileSync(path.join(root, "artifacts/api-server/src/routes/custom-orders.ts"), "utf8");
 check("api_blocks_cancelled_patch", route.includes('existing.status === "fulfilled" || existing.status === "cancelled"'));
 check("api_409_cannot_edit", route.includes("This order cannot be edited in its current status"));
-check("api_post_require_owner", /router\.post\(\s*"\/custom-orders"\s*,\s*requireOwner/.test(route));
+check(
+  "api_post_require_staff_for_bill_flow",
+  /router\.post\(\s*"\/custom-orders"\s*,\s*requireStaff/.test(route)
+    && !/router\.post\(\s*"\/custom-orders"\s*,\s*requireOwner/.test(route),
+);
 check("api_patch_owner_only_fields", route.includes("touchesOwnerOnlyFields") && route.includes('role !== "owner"'));
 
 const detail = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/custom-orders/detail.tsx"), "utf8");
@@ -86,6 +90,8 @@ const indexPage = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages
 check("index_new_owner_only", indexPage.includes("isOwner") && indexPage.includes("customOrderNew"));
 
 const news = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/custom-orders/new.tsx"), "utf8");
+check("new_page_owner_redirect", news.includes("useAuth") && news.includes('navigate("/custom-orders")'));
+check("new_submit_owner_guard", news.includes("if (!isOwner)"));
 check("new_consumes_prefill", news.includes("consumeCustomOrderPrefill"));
 check("new_uses_customer_sheet", news.includes("CustomerSelectSheet"));
 check("new_prefills_making_charge", news.includes("makingChargeValue") && news.includes("makingChargeType"));

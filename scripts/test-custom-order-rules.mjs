@@ -33,7 +33,14 @@ check("fulfilled_locked", !canTransitionCustomOrderStatus("fulfilled", "cancelle
 check("ready_to_in_progress", canTransitionCustomOrderStatus("ready", "in_progress"));
 
 check("fulfil_ready", canFulfilCustomOrder({ status: "ready", saleId: null }));
+check("fulfil_in_progress", canFulfilCustomOrder({ status: "in_progress", saleId: null }));
+check("fulfil_bill_draft", canFulfilCustomOrder({ status: "bill_draft", saleId: null }));
+check("fulfil_requested_denied", !canFulfilCustomOrder({ status: "requested", saleId: null }));
 check("fulfil_with_sale", !canFulfilCustomOrder({ status: "ready", saleId: 99 }));
+check("requested_to_bill_draft", canTransitionCustomOrderStatus("requested", "bill_draft"));
+check("bill_draft_to_cancelled", canTransitionCustomOrderStatus("bill_draft", "cancelled"));
+check("bill_draft_to_ready_denied", !canTransitionCustomOrderStatus("bill_draft", "ready"));
+check("bill_draft_status_valid", isCustomOrderStatus("bill_draft"));
 check("fulfil_cancelled", !canFulfilCustomOrder({ status: "cancelled", saleId: null }));
 check("fulfil_review_blocked", !canFulfilCustomOrder({ status: "fulfilment_review", saleId: 1 }));
 check("rebill_when_ready", canFulfilCustomOrder({ status: "ready_for_rebill", saleId: 10, replacementSaleId: null }));

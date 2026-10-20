@@ -215,7 +215,8 @@ export type Translations = {
   saleCustomisedProductShort: string; saleCustomisedProductAdded: string;
   customOrderSelectCustomerFirst: string; customProductPhoto: string; customProductPhotoSaved: string;
   customOrders: string; customOrderNew: string; customOrderStatusRequested: string;
-  customOrderStatusInProgress: string; customOrderStatusReady: string; customOrderStatusFulfilled: string;
+  customOrderStatusInProgress: string; customOrderStatusReady: string; customOrderStatusBillDraft: string;
+  customOrderStatusFulfilled: string;
   customOrderStatusCancelled: string; customOrderAgreedPrice: string;
   customOrderCancelledImmutableHint: string; customOrderCreateFromDetails: string;
   exportAllCustomOrders: string; exportSpecificDay: string; exportMonthlyReport: string; exportYearlyReport: string;
@@ -612,6 +613,7 @@ const en: Translations = {
   customOrderStatusRequested: "Requested",
   customOrderStatusInProgress: "In progress",
   customOrderStatusReady: "Ready",
+  customOrderStatusBillDraft: "Bill draft",
   customOrderStatusFulfilled: "Fulfilled",
   customOrderStatusCancelled: "Cancelled",
   customOrderAgreedPrice: "Agreed price",
@@ -1064,6 +1066,7 @@ const gu: Translations = {
   customOrderStatusRequested: "વિનંતી",
   customOrderStatusInProgress: "પ્રગતિમાં",
   customOrderStatusReady: "તૈયાર",
+  customOrderStatusBillDraft: "બિલ ડ્રાફ્ટ",
   customOrderStatusFulfilled: "પૂર્ણ",
   customOrderStatusCancelled: "રદ",
   customOrderAgreedPrice: "સંમત કિંમત",
@@ -1516,6 +1519,7 @@ const hi: Translations = {
   customOrderStatusRequested: "अनुरोधित",
   customOrderStatusInProgress: "प्रगति में",
   customOrderStatusReady: "तैयार",
+  customOrderStatusBillDraft: "बिल ड्राफ्ट",
   customOrderStatusFulfilled: "पूर्ण",
   customOrderStatusCancelled: "रद्द",
   customOrderAgreedPrice: "सहमत मूल्य",

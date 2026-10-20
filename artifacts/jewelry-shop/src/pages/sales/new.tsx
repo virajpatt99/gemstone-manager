@@ -22,7 +22,11 @@ import { STICKY_ABOVE_BOTTOM_NAV_CLASS } from "@/lib/layoutConstants";
 import { productNeedsStockBeforeSale } from "@/lib/saleStockIntake";
 import { SaleAddProductSheet } from "@/components/SaleAddProductSheet";
 import { CustomerSelectSheet } from "@/components/CustomerSelectSheet";
-import { parseFulfilmentOrderId, resolveSaleCustomOrderId } from "@/lib/customOrderFulfilment";
+import {
+  abandonSheetCreatedBillDraft,
+  parseFulfilmentOrderId,
+  resolveSaleCustomOrderId,
+} from "@/lib/customOrderFulfilment";
 import { normalizeHuid, validateHuidInput } from "@/lib/huid";
 import {
   filterSaleNameSearchProducts,
@@ -77,7 +81,39 @@ export default function NewSalePage() {
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const itemKeyRef = useRef(0);
   const customOrderIdRef = useRef<number | null>(null);
+  /** Orders created by Add to Bill on this page (never includes a fulfilment ?customOrderId=). */
+  const sheetCreatedOrderIdsRef = useRef<Set<number>>(new Set());
   const [fulfilmentOrderId] = useState(() => parseFulfilmentOrderId(window.location.search));
+
+  const cancelBillDraftOrder = useCallback(async (orderId: number) => {
+    const res = await fetch(`/api/custom-orders/${orderId}`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "cancelled" }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(String(body.error ?? "Failed to cancel bill draft"));
+    }
+  }, []);
+
+  const abandonDraftIfSheetCreated = useCallback(
+    async (orderId: number | null | undefined) => {
+      const result = await abandonSheetCreatedBillDraft(orderId, {
+        fulfilmentOrderId,
+        sheetCreatedOrderIds: sheetCreatedOrderIdsRef.current,
+        cancelOrder: cancelBillDraftOrder,
+      });
+      if (result.cancelled && orderId != null) {
+        sheetCreatedOrderIdsRef.current.delete(orderId);
+        if (customOrderIdRef.current === orderId) {
+          customOrderIdRef.current = fulfilmentOrderId;
+        }
+      }
+    },
+    [cancelBillDraftOrder, fulfilmentOrderId],
+  );
   const [customOrderBanner, setCustomOrderBanner] = useState<string | null>(null);
   const [customOrderLockCustomer, setCustomOrderLockCustomer] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -261,11 +297,24 @@ export default function NewSalePage() {
     queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
     applyProduct(product, meta?.customOrderId);
     if (meta?.customOrderId != null) {
-      customOrderIdRef.current = resolveSaleCustomOrderId(
+      const previousHeld = customOrderIdRef.current;
+      const nextHeld = resolveSaleCustomOrderId(
         fulfilmentOrderId,
         customOrderIdRef.current,
         meta.customOrderId,
       );
+      // Ordinary bill: sheet created this order — track for abandon cleanup.
+      if (fulfilmentOrderId == null) {
+        if (
+          previousHeld != null
+          && previousHeld !== meta.customOrderId
+          && sheetCreatedOrderIdsRef.current.has(previousHeld)
+        ) {
+          void abandonDraftIfSheetCreated(previousHeld);
+        }
+        sheetCreatedOrderIdsRef.current.add(meta.customOrderId);
+      }
+      customOrderIdRef.current = nextHeld;
       setCustomProductPhotoProductId(product.id);
     }
     toast({ title: t("saleCustomisedProductAdded") });
@@ -362,8 +411,19 @@ export default function NewSalePage() {
       return next;
     }));
   };
-  const removeItem = (key: string) =>
-    setLineItems((prev) => prev.filter((it) => it.key !== key));
+  const removeItem = (key: string) => {
+    setLineItems((prev) => {
+      const removed = prev.find((it) => it.key === key);
+      const next = prev.filter((it) => it.key !== key);
+      if (removed?.customOrderId != null) {
+        const stillUsed = next.some((it) => it.customOrderId === removed.customOrderId);
+        if (!stillUsed) {
+          void abandonDraftIfSheetCreated(removed.customOrderId);
+        }
+      }
+      return next;
+    });
+  };
 
   const handleNameSearch = () => {
     const q = nameSearchQuery.trim();
