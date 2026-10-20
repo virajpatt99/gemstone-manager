@@ -1,7 +1,14 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Search, ScanBarcode, User, ChevronDown, X, Calculator, Printer, CheckCircle2, Plus, Camera, Users2, PackagePlus } from "lucide-react";
+import { ArrowLeft, Search, ScanBarcode, User, ChevronDown, X, Calculator, Printer, CheckCircle2, Plus, Camera, ImagePlus, Users2, PackagePlus } from "lucide-react";
+import {
+  ProductImageUploadError,
+  uploadProductImage,
+  type ProductImageUploadPhase,
+} from "@/lib/productImageUpload";
+import { PRODUCT_IMAGE_ACCEPT_ATTR, productImageRejectReason } from "@/lib/productImageAccept";
+import { revokePreparedPreview } from "@/lib/prepareProductImageUpload";
 import { BarcodeCameraScanner } from "@/components/BarcodeCameraScanner";
 import { useListCustomers, useListUsers, useListProducts, getListSalesQueryKey, getListCustomersQueryKey, getListProductsQueryKey, getListUsersQueryKey } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -189,6 +196,9 @@ export default function NewSalePage() {
   const [saving, setSaving] = useState(false);
   const saleIdempotencyRef = useRef<string | null>(null);
   const canUploadBillPhoto = authUser?.role === "owner" || authUser?.role === "manager";
+  /** Customised-line reference photos: all staff (same as POST /upload/image). */
+  const canUploadCustomProductPhoto =
+    authUser?.role === "owner" || authUser?.role === "manager" || authUser?.role === "worker";
   const [completedSale, setCompletedSale] = useState<any>(null);
   const [invoiceSnapshot, setInvoiceSnapshot] = useState<InvoiceSnapshot | null>(null);
   const [showInvoicePreview, setShowInvoicePreview] = useState(false);
@@ -196,6 +206,11 @@ export default function NewSalePage() {
   const [addProductSheetMode, setAddProductSheetMode] = useState<"create" | "addStock" | "customisedProduct">("customisedProduct");
   const [customProductPhotoProductId, setCustomProductPhotoProductId] = useState<number | null>(null);
   const [addProductSheetProduct, setAddProductSheetProduct] = useState<any>(undefined);
+  const [photoUploadPhase, setPhotoUploadPhase] = useState<ProductImageUploadPhase | null>(null);
+  /** True only after storage upload + product image attach both succeed. */
+  const [customProductPhotoAttached, setCustomProductPhotoAttached] = useState(false);
+  const photoUploadBusyRef = useRef(false);
+  const galleryRef = useRef<HTMLInputElement>(null);
 
   const canManageStock = authUser?.role === "owner" || authUser?.role === "manager";
   const scanSectionRef = useRef<HTMLDivElement>(null);
@@ -497,35 +512,87 @@ export default function NewSalePage() {
   }, [scannerReady]);
 
   const handlePhotoCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file || photoUploadBusyRef.current) return;
+
+    const forCustomProduct = hasCustomOrderLine && customProductPhotoProductId != null;
+    if (forCustomProduct && !canUploadCustomProductPhoto) {
+      toast({ title: t("uploadFailed"), variant: "destructive" });
+      return;
+    }
+    if (!forCustomProduct && !canUploadBillPhoto) {
+      toast({ title: t("uploadFailed"), variant: "destructive" });
+      return;
+    }
+
+    const reject = productImageRejectReason(file);
+    if (reject) {
+      toast({ title: t("photoUploadFailedFormat"), description: reject, variant: "destructive" });
+      return;
+    }
+
+    photoUploadBusyRef.current = true;
     setUploadingPhoto(true);
-    setBillPhotoPreview(URL.createObjectURL(file));
+    setPhotoUploadPhase("preparing");
+    setCustomProductPhotoAttached(false);
+    let localPreview: string | null = URL.createObjectURL(file);
+    setBillPhotoPreview(localPreview);
+
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const uploadRes = await fetch("/api/bills/upload", { method: "POST", credentials: "include", body: fd });
-      if (!uploadRes.ok) throw new Error();
-      const { storagePath } = await uploadRes.json();
-      if (hasCustomOrderLine && customProductPhotoProductId) {
+      if (forCustomProduct) {
+        const { url, prepared } = await uploadProductImage(file, setPhotoUploadPhase, {
+          productId: customProductPhotoProductId,
+        });
+        if (localPreview) {
+          URL.revokeObjectURL(localPreview);
+          localPreview = null;
+        }
+        setBillPhotoPreview(prepared.previewUrl);
         const imgRes = await fetch(`/api/products/${customProductPhotoProductId}/images`, {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: storagePath }),
+          body: JSON.stringify({ url }),
         });
-        if (!imgRes.ok) throw new Error();
+        if (!imgRes.ok) {
+          const body = await imgRes.json().catch(() => ({}));
+          revokePreparedPreview(prepared);
+          throw new ProductImageUploadError(String(body.error ?? "Failed to attach photo to product"));
+        }
+        // Keep prepared.previewUrl as billPhotoPreview until the user clears it.
+        setCustomProductPhotoAttached(true);
         toast({ title: t("customProductPhotoSaved") });
       } else {
+        setPhotoUploadPhase("uploading");
+        const fd = new FormData();
+        fd.append("file", file);
+        const uploadRes = await fetch("/api/bills/upload", { method: "POST", credentials: "include", body: fd });
+        if (!uploadRes.ok) {
+          const body = await uploadRes.json().catch(() => ({}));
+          throw new Error(String(body.error ?? "Upload failed"));
+        }
+        const { storagePath } = await uploadRes.json();
         setBillPhotoUrl(storagePath);
         toast({ title: t("documentUploaded") });
       }
-    } catch {
-      toast({ title: t("uploadFailed"), variant: "destructive" });
+    } catch (err) {
+      const description =
+        err instanceof ProductImageUploadError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : undefined;
+      toast({ title: t("photoUploadFailedFormat"), description, variant: "destructive" });
+      if (localPreview) URL.revokeObjectURL(localPreview);
       setBillPhotoPreview(null);
+      setBillPhotoUrl(null);
+      setCustomProductPhotoAttached(false);
     } finally {
+      photoUploadBusyRef.current = false;
       setUploadingPhoto(false);
-      if (cameraRef.current) cameraRef.current.value = "";
+      setPhotoUploadPhase(null);
     }
   };
 
@@ -1170,8 +1237,11 @@ export default function NewSalePage() {
           </motion.div>
         )}
 
-        {/* Bill photo (inventory sales) or product reference photo (custom order lines) */}
-        {hasItems && selectedCustomer && canUploadBillPhoto && (
+        {/* Bill photo (management) or customised product reference photo (all staff) */}
+        {hasItems && selectedCustomer && (
+          (hasCustomOrderLine && canUploadCustomProductPhoto && customProductPhotoProductId != null)
+          || (!hasCustomOrderLine && canUploadBillPhoto)
+        ) && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="bg-card border border-border rounded-2xl p-4">
             <p className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
               <Camera size={16} className="text-primary" /> {hasCustomOrderLine ? t("customProductPhoto") : t("billPhoto")}
@@ -1179,19 +1249,30 @@ export default function NewSalePage() {
             </p>
             {billPhotoPreview ? (
               <div className="relative">
-                <img src={billPhotoPreview} alt={t("billPhoto")} className="w-full h-36 object-cover rounded-xl" />
+                <img src={billPhotoPreview} alt={hasCustomOrderLine ? t("customProductPhoto") : t("billPhoto")} className="w-full h-36 object-cover rounded-xl" />
                 {uploadingPhoto && (
                   <div className="absolute inset-0 bg-black/60 flex items-center justify-center rounded-xl">
-                    <span className="text-white text-xs font-medium">{t("uploading")}</span>
+                    <span className="text-white text-xs font-medium">
+                      {photoUploadPhase === "preparing"
+                        ? `${t("uploading")} (${t("photoOptimizing")})`
+                        : t("uploading")}
+                    </span>
                   </div>
                 )}
                 {!uploadingPhoto && (
-                  <button onClick={() => { setBillPhotoUrl(null); setBillPhotoPreview(null); }}
-                    className="absolute top-2 right-2 w-7 h-7 bg-black/60 rounded-full flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBillPhotoUrl(null);
+                      setBillPhotoPreview(null);
+                      setCustomProductPhotoAttached(false);
+                    }}
+                    className="absolute top-2 right-2 w-7 h-7 bg-black/60 rounded-full flex items-center justify-center"
+                  >
                     <X size={14} className="text-white" />
                   </button>
                 )}
-                {hasCustomOrderLine && billPhotoPreview && !uploadingPhoto && (
+                {hasCustomOrderLine && customProductPhotoAttached && !uploadingPhoto && (
                   <p className="mt-1.5 text-xs text-emerald-500 text-center font-medium">✓ {t("customProductPhotoSaved")}</p>
                 )}
                 {!hasCustomOrderLine && billPhotoUrl && (
@@ -1199,13 +1280,44 @@ export default function NewSalePage() {
                 )}
               </div>
             ) : (
-              <button onClick={() => cameraRef.current?.click()} disabled={uploadingPhoto}
-                className="w-full h-24 border-2 border-dashed border-border rounded-xl flex flex-col items-center justify-center gap-2 text-muted-foreground hover:border-primary/50 hover:text-primary transition-all active:scale-95 disabled:opacity-50">
-                <Camera size={24} />
-                <span className="text-xs font-medium">{t("tapUploadPhoto")}</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => galleryRef.current?.click()}
+                  disabled={uploadingPhoto}
+                  className="h-24 border-2 border-dashed border-border rounded-xl flex flex-col items-center justify-center gap-2 text-muted-foreground hover:border-primary/50 hover:text-primary transition-all active:scale-95 disabled:opacity-50"
+                >
+                  <ImagePlus size={22} />
+                  <span className="text-xs font-medium px-1 text-center">{t("chooseFromGallery")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cameraRef.current?.click()}
+                  disabled={uploadingPhoto}
+                  className="h-24 border-2 border-dashed border-border rounded-xl flex flex-col items-center justify-center gap-2 text-muted-foreground hover:border-primary/50 hover:text-primary transition-all active:scale-95 disabled:opacity-50"
+                >
+                  <Camera size={22} />
+                  <span className="text-xs font-medium px-1 text-center">{t("takePhoto")}</span>
+                </button>
+              </div>
             )}
-            <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoCapture} />
+            {/* Gallery: no capture attribute so mobile OS opens the photo library. */}
+            <input
+              ref={galleryRef}
+              type="file"
+              accept={PRODUCT_IMAGE_ACCEPT_ATTR}
+              className="hidden"
+              onChange={handlePhotoCapture}
+            />
+            {/* Camera: capture hints the rear camera when the user chooses Take photo. */}
+            <input
+              ref={cameraRef}
+              type="file"
+              accept={PRODUCT_IMAGE_ACCEPT_ATTR}
+              capture="environment"
+              className="hidden"
+              onChange={handlePhotoCapture}
+            />
           </motion.div>
         )}
 

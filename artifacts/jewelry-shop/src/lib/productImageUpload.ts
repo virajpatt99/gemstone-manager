@@ -6,6 +6,11 @@ import {
 
 export type ProductImageUploadPhase = "preparing" | "uploading";
 
+export type UploadProductImageOptions = {
+  /** When set, storage path is bound to this product (required for safe attach). */
+  productId?: number;
+};
+
 export class ProductImageUploadError extends Error {
   constructor(message: string) {
     super(message);
@@ -17,6 +22,7 @@ export class ProductImageUploadError extends Error {
 export async function uploadProductImage(
   file: File,
   onPhase?: (phase: ProductImageUploadPhase) => void,
+  options?: UploadProductImageOptions,
 ): Promise<{ url: string; previewUrl: string; prepared: PreparedProductImage }> {
   onPhase?.("preparing");
   const prepared = await prepareProductImageForUpload(file);
@@ -24,6 +30,9 @@ export async function uploadProductImage(
   onPhase?.("uploading");
   const formData = new FormData();
   formData.append("file", prepared.blob, prepared.fileName);
+  if (options?.productId != null && options.productId > 0) {
+    formData.append("productId", String(options.productId));
+  }
 
   const res = await fetch("/api/upload/image", {
     method: "POST",

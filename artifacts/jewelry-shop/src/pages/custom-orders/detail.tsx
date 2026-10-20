@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { useLocation } from "wouter";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
@@ -11,6 +11,7 @@ import {
   isCustomOrderTerminalLocked,
   storeCustomOrderPrefill,
 } from "@/lib/customOrderPrefill";
+import { formatCustomOrderSaleLinkLabel } from "@/lib/gst-invoice";
 import type { Translations } from "@/lib/i18n";
 
 const STATUS_KEYS: Record<string, keyof Translations> = {
@@ -63,6 +64,8 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   const [editNetWeight, setEditNetWeight] = useState("");
   const [editAgreedPrice, setEditAgreedPrice] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  const [productImages, setProductImages] = useState<Array<{ id?: number; url: string }>>([]);
+  const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
   const isOwner = user?.role === "owner";
   const isManager = user?.role === "owner" || user?.role === "manager";
 
@@ -74,6 +77,34 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   useEffect(() => {
     void reload();
   }, [id]);
+
+  useEffect(() => {
+    const productId = order?.productId;
+    if (productId == null || !(Number(productId) > 0)) {
+      setProductImages([]);
+      return;
+    }
+    let cancelled = false;
+    void fetch(`/api/products/${productId}`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((product) => {
+        if (cancelled) return;
+        const images = Array.isArray(product?.images) ? product.images : [];
+        setProductImages(
+          images
+            .map((img: any) => ({ id: img.id, url: String(img.url ?? "") }))
+            .filter((img: { url: string }) => img.url.length > 0),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setProductImages([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [order?.productId]);
+
+  const primaryPhotoUrl = productImages[0]?.url ?? null;
 
   const nextStatuses = useMemo(() => {
     if (!order) return [];
@@ -248,15 +279,77 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
           )}
           {order.saleId && (
             <button type="button" className="block text-primary font-semibold text-left" onClick={() => navigate(`/sales/${order.saleId}`)}>
-              {order.fulfilmentSaleVoided ? t("customOrderOriginalVoidedSale") : t("viewSaleDetails")} #{order.saleId}
+              {order.fulfilmentSaleVoided ? t("customOrderOriginalVoidedSale") : t("viewSaleDetails")}{" "}
+              {formatCustomOrderSaleLinkLabel(order.saleId)}
             </button>
           )}
           {order.replacementSaleId && (
             <button type="button" className="block text-primary font-semibold text-left" onClick={() => navigate(`/sales/${order.replacementSaleId}`)}>
-              {order.replacementSaleVoided ? t("customOrderReplacementVoidedSale") : t("customOrderReplacementSale")} #{order.replacementSaleId}
+              {order.replacementSaleVoided ? t("customOrderReplacementVoidedSale") : t("customOrderReplacementSale")}{" "}
+              {formatCustomOrderSaleLinkLabel(order.replacementSaleId)}
             </button>
           )}
         </div>
+
+        <div className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-3">
+          <p className="text-sm font-semibold">{t("customOrderScreenshot")}</p>
+          {primaryPhotoUrl ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setPhotoPreviewOpen(true)}
+                className="w-full overflow-hidden rounded-xl border border-border bg-background active:scale-[0.99] transition-transform"
+                data-testid="custom-order-screenshot"
+              >
+                <img
+                  src={primaryPhotoUrl}
+                  alt={t("customOrderScreenshot")}
+                  className="w-full max-h-48 object-cover"
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPhotoPreviewOpen(true)}
+                className="h-11 rounded-xl bg-secondary border border-border text-sm font-semibold"
+              >
+                {t("customOrderScreenshot")}
+              </button>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">{t("customOrderNoPhoto")}</p>
+          )}
+        </div>
+
+        {photoPreviewOpen && primaryPhotoUrl && (
+          <div
+            className="fixed inset-0 z-[80] bg-black/90 flex flex-col"
+            role="dialog"
+            aria-modal="true"
+            data-testid="custom-order-photo-lightbox"
+          >
+            <div className="flex justify-end p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+              <button
+                type="button"
+                onClick={() => setPhotoPreviewOpen(false)}
+                className="w-11 h-11 rounded-full bg-white/15 flex items-center justify-center"
+                aria-label={t("close")}
+              >
+                <X size={22} className="text-white" />
+              </button>
+            </div>
+            <button
+              type="button"
+              className="flex-1 flex items-center justify-center px-3 pb-8"
+              onClick={() => setPhotoPreviewOpen(false)}
+            >
+              <img
+                src={primaryPhotoUrl}
+                alt={t("customOrderScreenshot")}
+                className="max-w-full max-h-[80vh] object-contain"
+              />
+            </button>
+          </div>
+        )}
 
         {isOwner && order.status === "cancelled" && !editing && (
           <div className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-3">

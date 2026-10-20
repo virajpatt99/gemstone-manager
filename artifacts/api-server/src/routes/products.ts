@@ -28,6 +28,7 @@ import {
 } from "../lib/productQuantityEdit";
 import { quantityEditBlockedReason } from "../lib/inventoryEligibility";
 import { normalizeHuid, validateHuidInput } from "../lib/huid";
+import { validateProductBoundImageUrl } from "../lib/productImageBinding";
 
 const router = Router();
 
@@ -497,7 +498,34 @@ router.delete("/products/:id", requireManagement, async (req, res) => {
 router.post("/products/:id/images", requireStaff, async (req, res) => {
   try {
     const id = parseInt(req.params.id as string);
-    const { url } = req.body;
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid product ID" });
+      return;
+    }
+
+    const url = typeof req.body?.url === "string" ? req.body.url.trim() : "";
+    if (!url) {
+      res.status(400).json({ error: "Image URL is required" });
+      return;
+    }
+
+    const [product] = await db
+      .select({ id: productsTable.id })
+      .from(productsTable)
+      .where(eq(productsTable.id, id))
+      .limit(1);
+    if (!product) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+
+    // Reject retargeting: URL object path must be under products/{id}/…
+    const bound = validateProductBoundImageUrl(url, id);
+    if (!bound.ok) {
+      res.status(400).json({ error: bound.error });
+      return;
+    }
+
     const [image] = await db.insert(productImagesTable).values({ productId: id, url }).returning();
     res.status(201).json(image);
   } catch (err) {

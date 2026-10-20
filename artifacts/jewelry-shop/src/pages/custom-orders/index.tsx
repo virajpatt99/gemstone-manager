@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { MljPageShell, MljPrimaryIconButton, MljEmptyState } from "@/components/MljPageLayout";
 import type { Translations } from "@/lib/i18n";
+import { formatCustomOrderSaleLinkLabel } from "@/lib/gst-invoice";
 
 const STATUS_KEYS: Record<string, keyof Translations> = {
   requested: "customOrderStatusRequested",
@@ -258,7 +259,7 @@ export default function CustomOrdersPage() {
               <p className="text-xs text-muted-foreground mt-1">{o.customerName} · {o.customerMobile}</p>
               <p className="text-xs text-primary mt-2 font-medium">
                 {t(STATUS_KEYS[o.status] ?? "customOrderStatusRequested")}
-                {o.saleId ? ` · ${t("viewSaleDetails")} #${o.saleId}` : ""}
+                {o.saleId ? ` · ${t("viewSaleDetails")} ${formatCustomOrderSaleLinkLabel(o.saleId)}` : ""}
               </p>
             </button>
           ))}

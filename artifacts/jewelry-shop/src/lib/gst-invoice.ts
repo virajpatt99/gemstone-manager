@@ -817,6 +817,16 @@ export function invoiceNoFromSaleId(id: number): string {
   return `MLJ-${String(id).padStart(6, "0")}`;
 }
 
+/**
+ * Custom Orders list/detail "View Sale Details #N" uses the sales table primary key (serial),
+ * not a separate invoice counter. The printable invoice number is invoiceNoFromSaleId(N).
+ */
+export function formatCustomOrderSaleLinkLabel(saleId: number): string {
+  const id = Number(saleId);
+  if (!Number.isFinite(id) || id <= 0) return "";
+  return `#${id} · ${invoiceNoFromSaleId(id)}`;
+}
+
 export function invoiceNoFromExchangeNumber(exchangeNumber: string): string {
   return exchangeNumber || "MLJ-EX-00000";
 }

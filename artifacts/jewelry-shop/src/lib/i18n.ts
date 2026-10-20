@@ -304,6 +304,8 @@ export type Translations = {
   recordPurchaseBill: string; sellerDetails: string; itemDetails: string;
   // Sales form extended
   validNetWeightRequired: string; noCustomersFor: string; tapUploadPhoto: string;
+  chooseFromGallery: string; takePhoto: string;
+  customOrderScreenshot: string; customOrderNoPhoto: string;
   grossWtField: string; netWtField: string; makingChargeField: string;
   selectWorkerTitle: string; scanBarcodePh: string; searchProductNamePh: string;
   searchProductIdPh: string;   newSaleTitle: string; addItemsBelow: string;
@@ -756,6 +758,11 @@ const en: Translations = {
   validNetWeightRequired: "Enter a valid net weight greater than zero.",
   noCustomersFor: "No customers found for \"{query}\"",
   tapUploadPhoto: "Tap to take or upload photo",
+  chooseFromGallery: "Gallery",
+  takePhoto: "Camera",
+  customOrderScreenshot: "Screenshot",
+  customOrderNoPhoto: "No photo attached to this order",
+
   grossWtField: "Gross wt (g)", netWtField: "Net wt (g)", makingChargeField: "Making Charge",
   selectWorkerTitle: "Select Staff Member",
   scanBarcodePh: "Scan or type barcode…", searchProductNamePh: "Search product name…",
@@ -1209,6 +1216,11 @@ const gu: Translations = {
   validNetWeightRequired: "માન્ય નેટ વજન દાખલ કરો.",
   noCustomersFor: "\"{query}\" માટે કોઈ ગ્રાહક નથી",
   tapUploadPhoto: "ફોટો લો અથવા અપલોડ કરો",
+  chooseFromGallery: "ગેલેરી",
+  takePhoto: "કૅમેરા",
+  customOrderScreenshot: "સ્ક્રીનશોટ",
+  customOrderNoPhoto: "આ ઓર્ડર સાથે કોઈ ફોટો નથી",
+
   grossWtField: "કુલ વજન (ગ્રા)", netWtField: "શુદ્ધ વજન (ગ્રા)", makingChargeField: "મેકિંગ ચાર્જ",
   selectWorkerTitle: "સ્ટાફ પસંદ કરો",
   scanBarcodePh: "બારકોડ સ્કેન અથવા ટાઈપ…", searchProductNamePh: "ઉત્પાદન નામ શોધો…",
@@ -1662,6 +1674,11 @@ const hi: Translations = {
   validNetWeightRequired: "मान्य शुद्ध वजन दर्ज करें।",
   noCustomersFor: "\"{query}\" के लिए कोई ग्राहक नहीं",
   tapUploadPhoto: "फ़ोटो लें या अपलोड करें",
+  chooseFromGallery: "गैलरी",
+  takePhoto: "कैमरा",
+  customOrderScreenshot: "स्क्रीनशॉट",
+  customOrderNoPhoto: "इस ऑर्डर से कोई फ़ोटो जुड़ा नहीं है",
+
   grossWtField: "कुल वजन (ग्रा)", netWtField: "शुद्ध वजन (ग्रा)", makingChargeField: "मेकिंग चार्ज",
   selectWorkerTitle: "स्टाफ चुनें",
   scanBarcodePh: "बारकोड स्कैन या टाइप…", searchProductNamePh: "उत्पाद नाम खोजें…",

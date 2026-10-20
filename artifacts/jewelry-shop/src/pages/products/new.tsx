@@ -13,7 +13,6 @@ import { defaultPurityForMetal } from "@workspace/jewellery-items";
 import type { JewelleryItemType } from "@workspace/jewellery-items";
 import { VoiceAwareTextarea } from "@/components/VoiceAwareField";
 import {
-  ProductImageUploadError,
   uploadProductImage,
   type ProductImageUploadPhase,
 } from "@/lib/productImageUpload";
@@ -56,37 +55,36 @@ export default function NewProductPage() {
   const [makingCharge, setMakingCharge] = useState("");
   const [barcode, setBarcode] = useState("");
   const [notes, setNotes] = useState("");
-  const [uploadedImages, setUploadedImages] = useState<string[]>([]);
+  /** Local files held until the product exists so uploads can be path-bound to that product id. */
+  const [pendingPhotos, setPendingPhotos] = useState<Array<{ key: string; file: File; previewUrl: string }>>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadPhase, setUploadPhase] = useState<ProductImageUploadPhase | null>(null);
   const uploadBusyRef = useRef(false);
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || uploadBusyRef.current) return;
+    const previewUrl = URL.createObjectURL(file);
+    setPendingPhotos((prev) => [
+      ...prev,
+      { key: `${Date.now()}-${file.name}`, file, previewUrl },
+    ]);
+    toast({ title: t("photoUploaded") });
+  };
 
-    uploadBusyRef.current = true;
-    setUploading(true);
-    setUploadPhase("preparing");
-    try {
-      const { url, prepared } = await uploadProductImage(file, setUploadPhase);
-      setUploadedImages((prev) => [...prev, url]);
-      revokePreparedPreview(prepared);
-      toast({ title: t("photoUploaded") });
-    } catch (err) {
-      const description =
-        err instanceof ProductImageUploadError ? err.message : undefined;
-      toast({
-        title: t("photoUploadFailedFormat"),
-        description,
-        variant: "destructive",
-      });
-    } finally {
-      uploadBusyRef.current = false;
-      setUploading(false);
-      setUploadPhase(null);
-    }
+  const removePendingPhoto = (key: string) => {
+    setPendingPhotos((prev) => {
+      const target = prev.find((p) => p.key === key);
+      if (target) {
+        try {
+          URL.revokeObjectURL(target.previewUrl);
+        } catch {
+          /* ignore */
+        }
+      }
+      return prev.filter((p) => p.key !== key);
+    });
   };
 
   const handleMetalChange = (m: "gold" | "silver") => {
@@ -131,17 +129,37 @@ export default function NewProductPage() {
       },
       {
         onSuccess: async (product: any) => {
-          await Promise.all(
-            uploadedImages.map(
-              (url) =>
-                new Promise<void>((resolve) => {
+          uploadBusyRef.current = true;
+          setUploading(true);
+          try {
+            for (const pending of pendingPhotos) {
+              setUploadPhase("preparing");
+              try {
+                const { url, prepared } = await uploadProductImage(pending.file, setUploadPhase, {
+                  productId: product.id,
+                });
+                await new Promise<void>((resolve) => {
                   addImage.mutate(
                     { id: product.id, data: { url } },
                     { onSuccess: () => resolve(), onError: () => resolve() },
                   );
-                }),
-            ),
-          );
+                });
+                revokePreparedPreview(prepared);
+              } catch {
+                /* continue remaining photos; product already created */
+              }
+              try {
+                URL.revokeObjectURL(pending.previewUrl);
+              } catch {
+                /* ignore */
+              }
+            }
+            setPendingPhotos([]);
+          } finally {
+            uploadBusyRef.current = false;
+            setUploading(false);
+            setUploadPhase(null);
+          }
           queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
           toast({
             title: t("productAdded"),
@@ -275,15 +293,18 @@ export default function NewProductPage() {
                     : t("uploading")
                   : t("tapToAddPhoto")}
               </span>
-              <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} disabled={uploading} />
+              <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" className="hidden" onChange={handleImageUpload} disabled={uploading} />
             </label>
-            {uploadedImages.length > 0 && (
+            {pendingPhotos.length > 0 && (
               <div className="flex gap-2 mt-3 flex-wrap">
-                {uploadedImages.map((url, i) => (
-                  <div key={i} className="relative w-16 h-16">
-                    <img src={url} alt="" className="w-full h-full object-cover rounded-xl" />
-                    <button onClick={() => setUploadedImages((prev) => prev.filter((_, j) => j !== i))}
-                      className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-destructive rounded-full flex items-center justify-center">
+                {pendingPhotos.map((photo) => (
+                  <div key={photo.key} className="relative w-16 h-16">
+                    <img src={photo.previewUrl} alt="" className="w-full h-full object-cover rounded-xl" />
+                    <button
+                      type="button"
+                      onClick={() => removePendingPhoto(photo.key)}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-destructive rounded-full flex items-center justify-center"
+                    >
                       <X size={10} className="text-white" />
                     </button>
                   </div>
