@@ -115,9 +115,47 @@ check("storage_buckets_created_private", readFileSync(path.join(root, "artifacts
 
 const detail = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/custom-orders/detail.tsx"), "utf8");
 check("detail_loads_product_images", detail.includes("/api/products/"));
-check("detail_screenshot_action", detail.includes("customOrderScreenshot") && detail.includes("custom-order-screenshot"));
+check(
+  "detail_design_reference_label",
+  detail.includes("customOrderDesignReference") && detail.includes("custom-order-screenshot"),
+);
 check("detail_photo_lightbox", detail.includes("custom-order-photo-lightbox"));
+check("detail_hides_empty_photo_section", !detail.includes("customOrderNoPhoto"));
+check("detail_sale_fallback_for_images", detail.includes("/api/sales/") && detail.includes("order?.saleId"));
+check(
+  "detail_sale_fallback_only_bill_only_or_custom_order",
+  detail.includes("loadCustomisedProductImages")
+    && detail.includes('o === "bill_only" || o === "custom_order"'),
+);
 check("detail_sale_label_helper", detail.includes("formatCustomOrderSaleLinkLabel"));
+
+const fulfilment = readFileSync(
+  path.join(root, "artifacts/jewelry-shop/src/lib/customOrderFulfilment.ts"),
+  "utf8",
+);
+check(
+  "fulfil_patches_product_id",
+  fulfilment.includes("await deps.patchOrder(fulfilmentOrderId, { productId })"),
+);
+
+const salesRoute = readFileSync(path.join(root, "artifacts/api-server/src/routes/sales.ts"), "utf8");
+check(
+  "sale_fulfil_unique_customised_product_helper",
+  salesRoute.includes("function uniqueCustomisedLineProductId")
+    && salesRoute.includes("uniqueCustomisedLineProductId(lineItems, productMap)"),
+);
+check(
+  "sale_fulfil_coalesce_only_when_unique",
+  salesRoute.includes("product_id = COALESCE(product_id, ${bindProductId})")
+    && salesRoute.includes("bindProductId != null")
+    && !/linkedProductId = Number\(lineItems\[0\]/.test(salesRoute),
+);
+
+const invSummary = readFileSync(path.join(root, "artifacts/api-server/src/lib/inventoryReports.ts"), "utf8");
+check(
+  "inventory_summary_excludes_bill_only",
+  /products_in_stock[\s\S]*origin_type NOT IN \('bill_only', 'custom_order'\)/.test(invSummary),
+);
 
 const indexPage = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/custom-orders/index.tsx"), "utf8");
 check("index_sale_label_helper", indexPage.includes("formatCustomOrderSaleLinkLabel"));

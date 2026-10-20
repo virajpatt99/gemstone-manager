@@ -559,7 +559,9 @@ export default function NewSalePage() {
         if (!imgRes.ok) {
           const body = await imgRes.json().catch(() => ({}));
           revokePreparedPreview(prepared);
-          throw new ProductImageUploadError(String(body.error ?? "Failed to attach photo to product"));
+          throw new ProductImageUploadError(
+            String(body.error ?? t("customProductPhotoAttachFailed") ?? "Failed to attach photo to product"),
+          );
         }
         // Keep prepared.previewUrl as billPhotoPreview until the user clears it.
         setCustomProductPhotoAttached(true);

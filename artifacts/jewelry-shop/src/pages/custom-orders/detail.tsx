@@ -66,6 +66,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   const [editNotes, setEditNotes] = useState("");
   const [productImages, setProductImages] = useState<Array<{ id?: number; url: string }>>([]);
   const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
+  const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
   const isOwner = user?.role === "owner";
   const isManager = user?.role === "owner" || user?.role === "manager";
 
@@ -79,30 +80,81 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   }, [id]);
 
   useEffect(() => {
-    const productId = order?.productId;
-    if (productId == null || !(Number(productId) > 0)) {
-      setProductImages([]);
-      return;
-    }
     let cancelled = false;
-    void fetch(`/api/products/${productId}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((product) => {
-        if (cancelled) return;
-        const images = Array.isArray(product?.images) ? product.images : [];
-        setProductImages(
-          images
-            .map((img: any) => ({ id: img.id, url: String(img.url ?? "") }))
-            .filter((img: { url: string }) => img.url.length > 0),
-        );
-      })
-      .catch(() => {
+    setPhotoLoadFailed(false);
+
+    const toImages = (product: any): Array<{ id?: number; url: string }> => {
+      const images = Array.isArray(product?.images) ? product.images : [];
+      return images
+        .map((img: any) => ({ id: img.id, url: String(img.url ?? "") }))
+        .filter((img: { url: string }) => img.url.length > 0);
+    };
+
+    const isCustomisedOrigin = (origin: unknown) => {
+      const o = String(origin ?? "").trim();
+      return o === "bill_only" || o === "custom_order";
+    };
+
+    const loadCustomisedProductImages = async (productId: number) => {
+      const res = await fetch(`/api/products/${productId}`, { credentials: "include" });
+      if (!res.ok) return [];
+      const product = await res.json();
+      if (!isCustomisedOrigin(product?.originType ?? product?.origin_type)) return [];
+      return toImages(product);
+    };
+
+    void (async () => {
+      try {
+        const linkedId = order?.productId != null ? Number(order.productId) : NaN;
+        if (Number.isFinite(linkedId) && linkedId > 0) {
+          // Linked productId is authoritative for this order (already the design product).
+          const res = await fetch(`/api/products/${linkedId}`, { credentials: "include" });
+          const images = res.ok ? toImages(await res.json()) : [];
+          if (!cancelled) setProductImages(images);
+          return;
+        }
+
+        // Historical fulfilment orders may lack productId. Only use bill-only/custom-order
+        // lines from the linked sale — never a catalog product that happens to have photos.
+        const saleId = order?.saleId != null ? Number(order.saleId) : NaN;
+        if (!Number.isFinite(saleId) || saleId <= 0) {
+          if (!cancelled) setProductImages([]);
+          return;
+        }
+        const saleRes = await fetch(`/api/sales/${saleId}`, { credentials: "include" });
+        if (!saleRes.ok) {
+          if (!cancelled) setProductImages([]);
+          return;
+        }
+        const sale = await saleRes.json();
+        const items = Array.isArray(sale?.items) ? sale.items : [];
+        const candidateIds: number[] = [];
+        for (const it of items) {
+          const pid = Number(it.productId ?? it.product_id);
+          if (!Number.isFinite(pid) || pid <= 0) continue;
+          const origin = it.originType ?? it.origin_type;
+          if (origin == null || String(origin).trim() === "" || isCustomisedOrigin(origin)) {
+            // Missing origin (legacy sale payload): verify on product fetch before showing.
+            candidateIds.push(pid);
+          }
+        }
+        for (const pid of candidateIds) {
+          const images = await loadCustomisedProductImages(pid);
+          if (images.length > 0) {
+            if (!cancelled) setProductImages(images);
+            return;
+          }
+        }
         if (!cancelled) setProductImages([]);
-      });
+      } catch {
+        if (!cancelled) setProductImages([]);
+      }
+    })();
+
     return () => {
       cancelled = true;
     };
-  }, [order?.productId]);
+  }, [order?.productId, order?.saleId]);
 
   const primaryPhotoUrl = productImages[0]?.url ?? null;
 
@@ -291,36 +343,36 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
           )}
         </div>
 
-        <div className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-3">
-          <p className="text-sm font-semibold">{t("customOrderScreenshot")}</p>
-          {primaryPhotoUrl ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setPhotoPreviewOpen(true)}
-                className="w-full overflow-hidden rounded-xl border border-border bg-background active:scale-[0.99] transition-transform"
-                data-testid="custom-order-screenshot"
-              >
-                <img
-                  src={primaryPhotoUrl}
-                  alt={t("customOrderScreenshot")}
-                  className="w-full max-h-48 object-cover"
-                />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPhotoPreviewOpen(true)}
-                className="h-11 rounded-xl bg-secondary border border-border text-sm font-semibold"
-              >
-                {t("customOrderScreenshot")}
-              </button>
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">{t("customOrderNoPhoto")}</p>
-          )}
-        </div>
+        {primaryPhotoUrl && !photoLoadFailed && (
+          <div className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-3">
+            <p className="text-sm font-semibold">{t("customOrderDesignReference")}</p>
+            <button
+              type="button"
+              onClick={() => setPhotoPreviewOpen(true)}
+              className="w-full overflow-hidden rounded-2xl border border-border bg-muted/30 active:scale-[0.99] transition-transform"
+              data-testid="custom-order-screenshot"
+            >
+              <img
+                src={primaryPhotoUrl}
+                alt={t("customOrderDesignReference")}
+                className="w-full max-h-64 object-contain bg-black/5"
+                onError={() => {
+                  setPhotoLoadFailed(true);
+                  setPhotoPreviewOpen(false);
+                }}
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => setPhotoPreviewOpen(true)}
+              className="h-11 rounded-xl bg-secondary border border-border text-sm font-semibold"
+            >
+              {t("customOrderDesignReference")}
+            </button>
+          </div>
+        )}
 
-        {photoPreviewOpen && primaryPhotoUrl && (
+        {photoPreviewOpen && primaryPhotoUrl && !photoLoadFailed && (
           <div
             className="fixed inset-0 z-[80] bg-black/90 flex flex-col"
             role="dialog"
@@ -344,8 +396,12 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
             >
               <img
                 src={primaryPhotoUrl}
-                alt={t("customOrderScreenshot")}
+                alt={t("customOrderDesignReference")}
                 className="max-w-full max-h-[80vh] object-contain"
+                onError={() => {
+                  setPhotoLoadFailed(true);
+                  setPhotoPreviewOpen(false);
+                }}
               />
             </button>
           </div>

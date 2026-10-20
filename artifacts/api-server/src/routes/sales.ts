@@ -45,6 +45,27 @@ function customerFieldsForSale(saleRow: any, customer: any) {
   };
 }
 
+/**
+ * Resolve the product to bind onto a custom order during sale fulfilment.
+ * Only returns an id when exactly one bill_only/custom_order line product is on the sale.
+ * Never guesses from lineItems[0] on multi-line bills.
+ */
+function uniqueCustomisedLineProductId(
+  lineItems: Array<{ productId?: number | null }>,
+  productById: Map<number, { originType?: string | null; origin_type?: string | null }>,
+): number | null {
+  const ids = new Set<number>();
+  for (const it of lineItems) {
+    const pid = Number(it.productId);
+    if (!Number.isFinite(pid) || pid <= 0) continue;
+    const prod = productById.get(pid);
+    const origin = String(prod?.originType ?? prod?.origin_type ?? "").trim();
+    if (origin === "bill_only" || origin === "custom_order") ids.add(pid);
+  }
+  if (ids.size !== 1) return null;
+  return [...ids][0]!;
+}
+
 const FINANCIAL_PATCH_FIELDS = [
   "advancePaid",
   "remainingAmount",
@@ -613,35 +634,68 @@ router.post("/sales", requireStaff, async (req, res) => {
           throw new DomainError("CUSTOM_ORDER_INVALID", linkErr);
         }
         const fulfilDate = saleDate || new Date().toISOString().split("T")[0];
+        // Only bind product_id when exactly one customised line uniquely matches this order.
+        // Never use lineItems[0] on multi-line bills; leave existing product_id unchanged if ambiguous.
+        const bindProductId = uniqueCustomisedLineProductId(lineItems, productMap);
         if (isRebillFulfilment(orderSnapshot)) {
-          const rebill = await tx.execute(sql`
-            UPDATE custom_orders
-            SET replacement_sale_id = ${created.id},
-                status = 'fulfilled',
-                fulfilled_date = ${fulfilDate}::date,
-                updated_at = now()
-            WHERE id = ${parsedCustomOrderId}
-              AND status = 'ready_for_rebill'
-              AND sale_id IS NOT NULL
-              AND replacement_sale_id IS NULL
-            RETURNING id
-          `);
+          const rebill =
+            bindProductId != null
+              ? await tx.execute(sql`
+                  UPDATE custom_orders
+                  SET replacement_sale_id = ${created.id},
+                      product_id = COALESCE(product_id, ${bindProductId}),
+                      status = 'fulfilled',
+                      fulfilled_date = ${fulfilDate}::date,
+                      updated_at = now()
+                  WHERE id = ${parsedCustomOrderId}
+                    AND status = 'ready_for_rebill'
+                    AND sale_id IS NOT NULL
+                    AND replacement_sale_id IS NULL
+                  RETURNING id
+                `)
+              : await tx.execute(sql`
+                  UPDATE custom_orders
+                  SET replacement_sale_id = ${created.id},
+                      status = 'fulfilled',
+                      fulfilled_date = ${fulfilDate}::date,
+                      updated_at = now()
+                  WHERE id = ${parsedCustomOrderId}
+                    AND status = 'ready_for_rebill'
+                    AND sale_id IS NOT NULL
+                    AND replacement_sale_id IS NULL
+                  RETURNING id
+                `);
           if (rebill.rows.length === 0) {
             throw new DomainError("CUSTOM_ORDER_INVALID", "Custom order is no longer eligible for rebill");
           }
         } else {
-          const linked = await tx.execute(sql`
-            UPDATE custom_orders
-            SET sale_id = ${created.id},
-                status = 'fulfilled',
-                fulfilled_date = ${fulfilDate}::date,
-                updated_at = now()
-            WHERE id = ${parsedCustomOrderId}
-              AND sale_id IS NULL
-              AND replacement_sale_id IS NULL
-              AND status IN ('ready', 'in_progress', 'bill_draft')
-            RETURNING id
-          `);
+          const linked =
+            bindProductId != null
+              ? await tx.execute(sql`
+                  UPDATE custom_orders
+                  SET sale_id = ${created.id},
+                      product_id = COALESCE(product_id, ${bindProductId}),
+                      status = 'fulfilled',
+                      fulfilled_date = ${fulfilDate}::date,
+                      updated_at = now()
+                  WHERE id = ${parsedCustomOrderId}
+                    AND sale_id IS NULL
+                    AND replacement_sale_id IS NULL
+                    AND status IN ('ready', 'in_progress', 'bill_draft')
+                  RETURNING id
+                `)
+              : await tx.execute(sql`
+                  UPDATE custom_orders
+                  SET sale_id = ${created.id},
+                      status = 'fulfilled',
+                      fulfilled_date = ${fulfilDate}::date,
+                      updated_at = now()
+                  WHERE id = ${parsedCustomOrderId}
+                    AND sale_id IS NULL
+                    AND replacement_sale_id IS NULL
+                    AND status IN ('ready', 'in_progress', 'bill_draft')
+                  RETURNING id
+                `);
           if (linked.rows.length === 0) {
             throw new DomainError("CUSTOM_ORDER_INVALID", "Custom order is no longer eligible for fulfilment");
           }

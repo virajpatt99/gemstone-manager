@@ -50,7 +50,14 @@ check("parse_garbage_rejected", parseFulfilmentOrderId("?customOrderId=abc") ===
   const id = await attachCustomisedLineOrder(30, 137, { customerId: 25, description: "Ring" }, api.deps);
   check("fulfil_reuses_original_order", id === 30, `id=${id}`);
   check("fulfil_creates_no_order", api.calls.create.length === 0, `creates=${api.calls.create.length}`);
-  check("fulfil_does_not_touch_order_before_sale", api.calls.patch.length === 0, `patches=${api.calls.patch.length}`);
+  check(
+    "fulfil_binds_line_product_for_photos",
+    api.calls.patch.length === 1
+      && api.calls.patch[0].id === 30
+      && api.calls.patch[0].patch.productId === 137
+      && api.calls.patch[0].patch.status == null,
+    `patches=${JSON.stringify(api.calls.patch)}`,
+  );
 }
 
 {

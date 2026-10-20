@@ -455,9 +455,17 @@ export async function queryInventorySummary(
   const [productRow, materialRow, payableRow, movementRow] = await Promise.all([
     db.execute(sql`
       SELECT
-        COUNT(*) FILTER (WHERE quantity > 0)::int AS products_in_stock,
-        COALESCE(SUM(quantity) FILTER (WHERE quantity > 0), 0)::int AS total_pieces,
-        COALESCE(SUM(quantity * CAST(weight AS DECIMAL)), 0) AS total_product_weight
+        COUNT(*) FILTER (
+          WHERE quantity > 0
+            AND (origin_type IS NULL OR origin_type NOT IN ('bill_only', 'custom_order'))
+        )::int AS products_in_stock,
+        COALESCE(SUM(quantity) FILTER (
+          WHERE quantity > 0
+            AND (origin_type IS NULL OR origin_type NOT IN ('bill_only', 'custom_order'))
+        ), 0)::int AS total_pieces,
+        COALESCE(SUM(quantity * CAST(weight AS DECIMAL)) FILTER (
+          WHERE origin_type IS NULL OR origin_type NOT IN ('bill_only', 'custom_order')
+        ), 0) AS total_product_weight
       FROM products
     `),
     db.execute(sql`

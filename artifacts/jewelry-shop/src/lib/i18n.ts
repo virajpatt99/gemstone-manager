@@ -214,6 +214,7 @@ export type Translations = {
   saleCustomisedProductFulfilHint: string;
   saleCustomisedProductShort: string; saleCustomisedProductAdded: string;
   customOrderSelectCustomerFirst: string; customProductPhoto: string; customProductPhotoSaved: string;
+  customProductPhotoAttachFailed: string;
   customOrders: string; customOrderNew: string; customOrderStatusRequested: string;
   customOrderStatusInProgress: string; customOrderStatusReady: string; customOrderStatusBillDraft: string;
   customOrderStatusFulfilled: string;
@@ -305,7 +306,7 @@ export type Translations = {
   // Sales form extended
   validNetWeightRequired: string; noCustomersFor: string; tapUploadPhoto: string;
   chooseFromGallery: string; takePhoto: string;
-  customOrderScreenshot: string; customOrderNoPhoto: string;
+  customOrderScreenshot: string; customOrderDesignReference: string; customOrderNoPhoto: string;
   grossWtField: string; netWtField: string; makingChargeField: string;
   selectWorkerTitle: string; scanBarcodePh: string; searchProductNamePh: string;
   searchProductIdPh: string;   newSaleTitle: string; addItemsBelow: string;
@@ -610,6 +611,7 @@ const en: Translations = {
   customOrderSelectCustomerFirst: "Select a customer before adding a customised product.",
   customProductPhoto: "Add product photo",
   customProductPhotoSaved: "Photo saved on product",
+  customProductPhotoAttachFailed: "Photo uploaded but could not be linked to this product. Try again.",
   customOrders: "Custom orders",
   customOrderNew: "New custom order",
   customOrderStatusRequested: "Requested",
@@ -760,7 +762,8 @@ const en: Translations = {
   tapUploadPhoto: "Tap to take or upload photo",
   chooseFromGallery: "Gallery",
   takePhoto: "Camera",
-  customOrderScreenshot: "Screenshot",
+  customOrderScreenshot: "Design Reference",
+  customOrderDesignReference: "Design Reference",
   customOrderNoPhoto: "No photo attached to this order",
 
   grossWtField: "Gross wt (g)", netWtField: "Net wt (g)", makingChargeField: "Making Charge",
@@ -1068,6 +1071,7 @@ const gu: Translations = {
   customOrderSelectCustomerFirst: "કસ્ટમાઇઝ્ડ ઉત્પાદન પહેલાં ગ્રાહક પસંદ કરો.",
   customProductPhoto: "ઉત્પાદન ફોટો ઉમેરો",
   customProductPhotoSaved: "ફોટો ઉત્પાદન પર સાચવ્યો",
+  customProductPhotoAttachFailed: "ફોટો અપલોડ થયો પણ આ ઉત્પાદન સાથે જોડાયો નહીં. ફરી પ્રયાસ કરો.",
   customOrders: "કસ્ટમ ઓર્ડર",
   customOrderNew: "નવો કસ્ટમ ઓર્ડર",
   customOrderStatusRequested: "વિનંતી",
@@ -1218,7 +1222,8 @@ const gu: Translations = {
   tapUploadPhoto: "ફોટો લો અથવા અપલોડ કરો",
   chooseFromGallery: "ગેલેરી",
   takePhoto: "કૅમેરા",
-  customOrderScreenshot: "સ્ક્રીનશોટ",
+  customOrderScreenshot: "ડિઝાઇન રેફરન્સ",
+  customOrderDesignReference: "ડિઝાઇન રેફરન્સ",
   customOrderNoPhoto: "આ ઓર્ડર સાથે કોઈ ફોટો નથી",
 
   grossWtField: "કુલ વજન (ગ્રા)", netWtField: "શુદ્ધ વજન (ગ્રા)", makingChargeField: "મેકિંગ ચાર્જ",
@@ -1524,8 +1529,9 @@ const hi: Translations = {
   saleCustomisedProductShort: "कस्टमाइज़्ड उत्पाद",
   saleCustomisedProductAdded: "कस्टम ऑर्डर लाइन बिल में जोड़ी गई",
   customOrderSelectCustomerFirst: "कस्टमाइज़्ड उत्पाद से पहले ग्राहक चुनें.",
-  customProductPhoto: "उत्पाद फото जोड़ें",
+  customProductPhoto: "उत्पाद फ़ोटो जोड़ें",
   customProductPhotoSaved: "फोटो उत्पाद पर सहेजा",
+  customProductPhotoAttachFailed: "फोटो अपलोड हुआ पर इस उत्पाद से नहीं जुड़ा। फिर कोशिश करें।",
   customOrders: "कस्टम ऑर्डर",
   customOrderNew: "नया कस्टम ऑर्डर",
   customOrderStatusRequested: "अनुरोधित",
@@ -1676,7 +1682,8 @@ const hi: Translations = {
   tapUploadPhoto: "फ़ोटो लें या अपलोड करें",
   chooseFromGallery: "गैलरी",
   takePhoto: "कैमरा",
-  customOrderScreenshot: "स्क्रीनशॉट",
+  customOrderScreenshot: "डिज़ाइन रेफ़रेंस",
+  customOrderDesignReference: "डिज़ाइन रेफ़रेंस",
   customOrderNoPhoto: "इस ऑर्डर से कोई फ़ोटो जुड़ा नहीं है",
 
   grossWtField: "कुल वजन (ग्रा)", netWtField: "शुद्ध वजन (ग्रा)", makingChargeField: "मेकिंग चार्ज",

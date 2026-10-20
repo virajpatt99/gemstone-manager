@@ -27,7 +27,11 @@ export async function attachCustomisedLineOrder(
   newOrderPayload: Record<string, unknown>,
   deps: CustomisedLineOrderDeps,
 ): Promise<number> {
-  if (fulfilmentOrderId != null && fulfilmentOrderId > 0) return fulfilmentOrderId;
+  // Fulfilment of an existing order: still bind the bill-line product so design photos resolve.
+  if (fulfilmentOrderId != null && fulfilmentOrderId > 0) {
+    await deps.patchOrder(fulfilmentOrderId, { productId });
+    return fulfilmentOrderId;
+  }
   const orderId = await deps.createOrder(newOrderPayload);
   await deps.patchOrder(orderId, { status: BILL_DRAFT_STATUS, productId });
   return orderId;
