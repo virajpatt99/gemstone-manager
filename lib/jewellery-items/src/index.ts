@@ -112,6 +112,20 @@ export const JEWELLERY_ITEM_TYPES: readonly JewelleryItemType[] = [
   { key: "silver_kada", en: "Silver Kada", gu: "ચાંદીનો કડા", hi: "चांदी का कड़ा", category: "bangle", metals: ["silver"], aliases: ["silver kada", "chandi kada"] },
   { key: "silver_pendant", en: "Silver Pendant", gu: "ચાંદીનું પેન્ડન્ટ", hi: "चांदी का पेंडेंट", category: "pendant", metals: ["silver"], aliases: ["silver pendant", "chandi pendant"] },
   { key: "kamarbandh", en: "Kamarbandh", gu: "કમરબંધ", hi: "कमरबंद", category: "waist", metals: ["silver"], aliases: ["kamarbandh", "waist chain", "kamar band"] },
+  { key: "needle_thread_earring", en: "Needle and Thread Earrings", gu: "સોય દોરાની બુટ્ટી", hi: "सुई धागे की बूटी", category: "earring", metals: ["both"], aliases: ["needle and thread", "sui dhaga", "sui dhaga earring"] },
+  { key: "sarnami_pendant", en: "Sarnami Pendant", gu: "સરનામી પેન્ડન્ટ", hi: "सरनामी पेंडेंट", category: "pendant", metals: ["both"], aliases: ["sarnami", "sarnami pendant"] },
+  { key: "rudraksha_mala", en: "Rudraksha Mala", gu: "રૂદ્રાક્ષ માળા", hi: "रुद्राक्ष माला", category: "necklace", metals: ["both"], aliases: ["rudraksha mala", "rudraksh mala"] },
+  { key: "rudraksha_bracelet", en: "Rudraksha Bracelet", gu: "રૂદ્રાક્ષ બ્રેસલેટ", hi: "रुद्राक्ष ब्रेसलेट", category: "bangle", metals: ["both"], aliases: ["rudraksha bracelet", "rudraksh bracelet"] },
+  { key: "rudraksha_pendant", en: "Rudraksha Pendant", gu: "રૂદ્રાક્ષ પેન્ડન્ટ", hi: "रुद्राक्ष पेंडेंट", category: "pendant", metals: ["both"], aliases: ["rudraksha pendant", "rudraksh pendant"] },
+  { key: "ad_earring", en: "A.D. Earring", gu: "અમેરિકન ડાયમંડ બુટ્ટી", hi: "अमेरिकन डायमंड बूटी", category: "earring", metals: ["both"], aliases: ["a.d. earring", "ad earring", "american diamond", "american diamond earring"] },
+  { key: "hexagon_pendant", en: "Hexagon Pendant", gu: "લટકણ પેન્ડન્ટ", hi: "षट्कोण पेंडेंट", category: "pendant", metals: ["both"], aliases: ["hexagon pendant", "latkan pendant"] },
+  { key: "hexagon_earring", en: "Hexagon Earring", gu: "લટકણ બુટ્ટી", hi: "षट्कोण बूटी", category: "earring", metals: ["both"], aliases: ["hexagon earring", "latkan butti"] },
+  { key: "rudraksha_om_pendant", en: "Rudraksha Om Pendant", gu: "રૂદ્રાક્ષ ઓમ પેન્ડન્ટ", hi: "रुद्राक्ष ॐ पेंडेंट", category: "pendant", metals: ["both"], aliases: ["rudraksha om", "rudraksh om pendant"] },
+  { key: "chevron_gold_bali", en: "Chevron Gold Bali", gu: "ગોલ્ડ બાલી", hi: "शेवरॉन गोल्ड बाली", category: "earring", metals: ["both"], aliases: ["chevron bali", "gold bali", "chevron gold bali"] },
+  { key: "floral_jhumka", en: "Floral Jhumka Earring", gu: "ફ્લોરલ ઝુમખા બુટ્ટી", hi: "फ्लोरल झुमका", category: "earring", metals: ["both"], aliases: ["floral jhumka", "floral jhumka earring"] },
+  { key: "circular_ad_stud", en: "Circular A.D. Stud", gu: "સર્ક્યુલર એ.ડી. ટોપ્સ", hi: "सर्कुलर ए.डी. टॉप्स", category: "earring", metals: ["both"], aliases: ["circular ad stud", "circular a.d. stud", "circular ad tops"] },
+  { key: "hollow_heart_italy_stud", en: "Hollow Heart Italy Stud", gu: "હોલો હાર્ટ ઇટલી ટોપ્સ", hi: "होलो हार्ट इटली टॉप्स", category: "earring", metals: ["both"], aliases: ["hollow heart", "italy stud", "hollow heart italy"] },
+  { key: "javla_madediya", en: "Javla Madediya", gu: "જવલા મડેડિયા", hi: "जवला मडेडिया", category: "earring", metals: ["both"], aliases: ["javla", "madediya", "javla madediya"] },
 ] as const;
 
 const ITEM_BY_KEY = new Map<string, JewelleryItemType>(

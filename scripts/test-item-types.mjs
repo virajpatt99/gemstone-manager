@@ -86,6 +86,45 @@ assert(isItemTypeApplicableToMetal("payal", "silver"), "Payal applicable to silv
 const goldOnly = listItemTypes({ metal: "gold", query: "payal" });
 assert(!goldOnly.some((i) => i.key === "payal"), "Gold filter hides silver-only payal");
 
+console.log("\n=== New shop item types ===");
+const addedItemTypes = [
+  ["needle_thread_earring", "Needle and Thread Earrings", "સોય દોરાની બુટ્ટી", "सुई धागे की बूटी", "earrings"],
+  ["sarnami_pendant", "Sarnami Pendant", "સરનામી પેન્ડન્ટ", "सरनामी पेंडेंट", "pendants"],
+  ["rudraksha_mala", "Rudraksha Mala", "રૂદ્રાક્ષ માળા", "रुद्राक्ष माला", "necklaces"],
+  ["rudraksha_bracelet", "Rudraksha Bracelet", "રૂદ્રાક્ષ બ્રેસલેટ", "रुद्राक्ष ब्रेसलेट", "bangles"],
+  ["rudraksha_pendant", "Rudraksha Pendant", "રૂદ્રાક્ષ પેન્ડન્ટ", "रुद्राक्ष पेंडेंट", "pendants"],
+  ["ad_earring", "A.D. Earring", "અમેરિકન ડાયમંડ બુટ્ટી", "अमेरिकन डायमंड बूटी", "earrings"],
+  ["hexagon_pendant", "Hexagon Pendant", "લટકણ પેન્ડન્ટ", "षट्कोण पेंडेंट", "pendants"],
+  ["hexagon_earring", "Hexagon Earring", "લટકણ બુટ્ટી", "षट्कोण बूटी", "earrings"],
+  ["rudraksha_om_pendant", "Rudraksha Om Pendant", "રૂદ્રાક્ષ ઓમ પેન્ડન્ટ", "रुद्राक्ष ॐ पेंडेंट", "pendants"],
+  ["chevron_gold_bali", "Chevron Gold Bali", "ગોલ્ડ બાલી", "शेवरॉन गोल्ड बाली", "earrings"],
+  ["floral_jhumka", "Floral Jhumka Earring", "ફ્લોરલ ઝુમખા બુટ્ટી", "फ्लोरल झुमका", "earrings"],
+  ["circular_ad_stud", "Circular A.D. Stud", "સર્ક્યુલર એ.ડી. ટોપ્સ", "सर्कुलर ए.डी. टॉप्स", "earrings"],
+  ["hollow_heart_italy_stud", "Hollow Heart Italy Stud", "હોલો હાર્ટ ઇટલી ટોપ્સ", "होलो हार्ट इटली टॉप्स", "earrings"],
+  ["javla_madediya", "Javla Madediya", "જવલા મડેડિયા", "जवला मडेडिया", "earrings"],
+];
+assert(addedItemTypes.length === 14, "Fourteen new item types are defined");
+assert(
+  !JEWELLERY_ITEM_TYPES.some((row) => row.key === "diamond_earring" || row.en === "Diamond Earring"),
+  "Diamond Earring stays removed from the item type list",
+);
+for (const [key, en, gu, hi, category] of addedItemTypes) {
+  const item = getJewelleryItemType(key);
+  assert(JEWELLERY_ITEM_TYPES.filter((row) => row.key === key).length === 1, `${key} is stored once`);
+  assert(item?.en === en, `${key} keeps the English name`);
+  assert(item?.gu === gu, `${key} keeps the Gujarati name`);
+  assert(item?.hi === hi, `${key} has the Hindi name`);
+  assert(listItemTypes().some((row) => row.key === key), `${key} is in the item type list`);
+  assert(getItemDisplayName({ itemTypeKey: key }, "en") === `${en} (${gu})`, `${key} English display keeps the English name`);
+  assert(getItemDisplayName({ itemTypeKey: key }, "gu") === gu, `${key} Gujarati display`);
+  assert(getItemDisplayName({ itemTypeKey: key }, "hi") === hi, `${key} Hindi display`);
+  assert(searchItemTypeKeys(en).includes(key), `${key} is found by its English name`);
+  assert(searchItemTypeKeys(gu).includes(key), `${key} is found by its Gujarati name`);
+  assert(searchItemTypeKeys(hi).includes(key), `${key} is found by its Hindi name`);
+  assert(itemTypeToProductCategory(key) === category, `${key} maps to ${category}`);
+  assert(getJewelleryItemType(key)?.key === key, `${key} identifier is unchanged by display`);
+}
+
 console.log("\n=== Master list growth ===");
 assert(JEWELLERY_ITEM_TYPES.length >= 70, "Expanded master list has 70+ items");
 assert(
