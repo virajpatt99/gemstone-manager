@@ -185,11 +185,12 @@ check("preview_data_attrs_mm", labelPreview.includes("data-label-width-mm") && l
 
 check("barcodes_print_tag_uses_context", barcodesPage.includes("printTags") && barcodesPage.includes("useLabelPrinter"));
 check("barcodes_print_tag_not_sheet_preview", barcodesPage.includes("handlePrintTags") && barcodesPage.includes("handlePrintOneTag"));
-check("barcodes_sheet_separate", barcodesPage.includes("handlePrintSelectedSheets") && barcodesPage.includes("StickerPrintPreview"));
+check("barcodes_print_all_active_category", barcodesPage.includes("handlePrintAllTags") && barcodesPage.includes("activeCategoryTags"));
+check("barcodes_selection_shared_by_id", barcodesPage.includes("selectedAcrossCategories") && barcodesPage.includes("addActiveCategoryToSelection") && !barcodesPage.includes("setSelectedIds(new Set());\n                setPreviewProduct"));
 check("barcodes_no_window_print", !barcodesPage.includes("window.print"));
 check("barcodes_has_label_preview", barcodesPage.includes("LabelTagPreview"));
-check("barcodes_tag_section", barcodesPage.includes("tagPrintSection"));
-check("barcodes_sheet_section", barcodesPage.includes("sheetPrintSection"));
+check("barcodes_tag_section", barcodesPage.includes("printTag") && barcodesPage.includes("aria-expanded"));
+check("barcodes_no_a4_sheet_section", !barcodesPage.includes("sheetPrintSection") && !barcodesPage.includes("StickerPrintPreview"));
 check("barcodes_connect_printer_ui", barcodesPage.includes("LabelPrinterControls") && printerControls.includes("connectPrinter"));
 check("barcodes_no_giant_preview_canvas", !barcodesPage.includes("bg-white py-3"));
 
@@ -225,7 +226,7 @@ check("printer_controls_disconnect", printerControls.includes("disconnectPrinter
 check("printer_context_no_window_print", !printerContext.includes("window.print"));
 check("printer_context_no_device_found", printerContext.includes("printerNoDeviceFound"));
 check("print_tag_uses_print_tags_fn", barcodesPage.includes("printTags("));
-check("sheet_print_uses_sticker_preview", barcodesPage.includes("StickerPrintPreview"));
+check("print_selected_uses_shared_selection", barcodesPage.includes("handlePrintSelectedTags") && barcodesPage.includes("selectedAcrossCategories"));
 
 check("a4_sticker_width_unchanged", STICKER_PRINT_CONFIG.stickerWidthMm === 32);
 check("a4_page_unchanged", STICKER_PRINT_CONFIG.pageWidthMm === 210);

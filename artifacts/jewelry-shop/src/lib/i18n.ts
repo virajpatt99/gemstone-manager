@@ -198,6 +198,7 @@ export type Translations = {
   openingStockConfirmHint: string; openingStockNotEligibleMaterial: string; productMasterQtyZeroHint: string;
   productAvailableView: string; productSoldOutView: string; huidPieceQuantity: string;
   barcodeHuidList: string; barcodeNonHuidList: string; barcodeSoldOutList: string; barcodeViewPreview: string;
+  barcodeSelectedCount: string;
   materialOpeningTitle: string; materialOpeningAction: string; materialOpeningHint: string; materialOpeningSuccess: string;
   materialOpeningFailed: string; materialAdjustmentTitle: string; materialAdjustmentAction: string;
   materialAdjustSuccess: string; materialAdjustFailed: string; openingWeightGrams: string; physicalWeightGrams: string;
@@ -580,6 +581,7 @@ const en: Translations = {
   huidPieceQuantity: "A HUID piece is one item. Quantity must be 1.",
   barcodeHuidList: "HUID products", barcodeNonHuidList: "Non-HUID products", barcodeSoldOutList: "Sold out",
   barcodeViewPreview: "View barcode",
+  barcodeSelectedCount: "{count} selected",
   materialOpeningTitle: "Opening Material", materialOpeningAction: "Opening Material",
   materialOpeningHint: "Record material that existed before system tracking. No purchase is created.",
   materialOpeningSuccess: "Opening material recorded", materialOpeningFailed: "Could not record opening material",
@@ -1053,6 +1055,7 @@ const gu: Translations = {
   productAvailableView: "ઉપલબ્ધ", productSoldOutView: "વેચાયેલ",
   huidPieceQuantity: "HUID વાળી વસ્તુ એક નંગ છે. માત્રા 1 હોવી જોઈએ.",
   barcodeHuidList: "HUID ઉત્પાદન", barcodeNonHuidList: "HUID વગરના", barcodeSoldOutList: "વેચાયેલ",
+  barcodeSelectedCount: "{count} પસંદ",
   barcodeViewPreview: "બારકોડ જુઓ",
   materialOpeningTitle: "ઓપનિંગ મટીરિયલ", materialOpeningAction: "ઓપનિંગ મટીરિયલ",
   materialOpeningHint: "સિસ્ટમ પહેલાંનું મટીરિયલ નોંધો. કોઈ ખરીદી બનશે નહીં.",
@@ -1527,6 +1530,7 @@ const hi: Translations = {
   productAvailableView: "उपलब्ध", productSoldOutView: "बिक चुका",
   huidPieceQuantity: "HUID वाली वस्तु एक नग है। मात्रा 1 होनी चाहिए।",
   barcodeHuidList: "HUID उत्पाद", barcodeNonHuidList: "बिना HUID", barcodeSoldOutList: "बिक चुका",
+  barcodeSelectedCount: "{count} चयनित",
   barcodeViewPreview: "बारकोड देखें",
   materialOpeningTitle: "ओपनिंग सामग्री", materialOpeningAction: "ओपनिंग सामग्री",
   materialOpeningHint: "सिस्टम से पहले की सामग्री दर्ज करें। कोई खरीद नहीं बनेगी।",
