@@ -2,7 +2,8 @@
  * Shuffled upload order must not attach a scan to the wrong historical bill.
  * Run: npm exec --prefix scripts tsx -- scripts/test-historical-bill-scan-match.mjs
  */
-import { matchHistoricalScan, billNumberTokens, excelScanNameBackfill, mapHistoricalExcelHeaders } from "../artifacts/api-server/src/lib/historicalBillScanMatch.ts";
+import { matchHistoricalScan, billNumberTokens, excelScanNameBackfill, mapHistoricalExcelHeaders, planScanNameBackfill } from "../artifacts/api-server/src/lib/historicalBillScanMatch.ts";
+import { HISTORICAL_SCAN_FILENAME_PROPOSALS } from "./reports/historical-scan-filename-proposals.mjs";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -110,6 +111,27 @@ check("bill 010 is kept", decTokens.includes("010"));
 }
 
 {
+  const headers = ["Record_ID", "Bill_Date", "Original_Bill_No", "Scan_File", "Customer_Name", "City", "Contact"];
+  const mapped = mapHistoricalExcelHeaders(headers);
+  check("screenshot headers keep scan file", mapped.scanFileName === "Scan_File" && mapped.recordId === "Record_ID");
+  check("screenshot original bill no is the bill number", mapped.billNumber === "Original_Bill_No");
+  check("screenshot date customer city contact", mapped.billDate === "Bill_Date" && mapped.customerName === "Customer_Name" && mapped.city === "City" && mapped.customerMobile === "Contact");
+}
+{
+  const page1 = billNumberTokens("JAN_Bill_020_page_1");
+  check("2018 page 1 is not bill 1", !page1.includes("1") && page1.includes("020"));
+  const page14 = billNumberTokens("MAY_Bill_056_page_14");
+  check("2018 page 14 is not bill 14", !page14.includes("14") && page14.includes("056"));
+  const bill20 = { id: 20, recordId: "S2018-0001", billNumber: "20", year: 2018, scanFileName: "JAN_Bill_020_page_1", fileUrl: null };
+  const bill1 = { id: 1, recordId: "S2017-0001", billNumber: "1", year: 2017, scanFileName: "JULY_Bill_001_page_1", fileUrl: null };
+  const bill14 = { id: 14, recordId: "S2018-0014", billNumber: "14", year: 2018, scanFileName: null, fileUrl: null };
+  const bill56 = { id: 56, recordId: "S2018-0014", billNumber: "56", year: 2018, scanFileName: "MAY_Bill_056_page_14", fileUrl: null };
+  const byName = matchHistoricalScan("JAN_Bill_020_page_1.pdf", [bill1, bill20]);
+  check("exact 2018 scan name is bill 20", byName.status === "matched" && byName.id === 20 && byName.matchedOn === "scanFileName", JSON.stringify(byName));
+  const pageIsNotBill = matchHistoricalScan("MAY_Bill_056_page_14.pdf", [bill14, bill56]);
+  check("page 14 does not select bill 14", pageIsNotBill.status === "matched" && pageIsNotBill.id === 56, JSON.stringify(pageIsNotBill));
+}
+{
   const headers = ["Scan_File", "Record ID", "Bill Number", "Customer Name"];
   const mapped = mapHistoricalExcelHeaders(headers);
   check("scan file header is not the record id", mapped.scanFileName === "Scan_File" && mapped.recordId === "Record ID");
@@ -121,9 +143,30 @@ check("bill 010 is kept", decTokens.includes("010"));
 {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
   const detail = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/bills/detail.tsx"), "utf8");
+  const i18n = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/i18n.ts"), "utf8");
   const bills = readFileSync(path.join(root, "artifacts/api-server/src/routes/bills.ts"), "utf8");
   check("bill details shows saved scan file", detail.includes("bill.scanFileName") && detail.includes('t("scanFile")'));
-  check("backfill writes only the scan name", bills.includes(".set({ scanFileName: nextName })") && !bills.includes("scanFileName: nextName, fileUrl"));
+  check("missing name is separate from the uploaded document", detail.includes('t("scanFileMissing")') && detail.includes('t("scanDocument")'));
+  check("warning does not say the excel file lacked a name", i18n.includes("Excel filename is not stored on this bill yet") && !i18n.includes("Scan file was not saved with this record"));
+  check("backfill writes only the scan name", bills.includes(".set({ scanFileName: item.scanFileName })") && bills.includes("planScanNameBackfill") && !bills.includes("fileUrl: item"));
+}
+
+{
+  const byId = new Map(HISTORICAL_SCAN_FILENAME_PROPOSALS.map((row) => [row.recordId, row.scanFileName]));
+  check("proposal count is the visible 2017-2024 rows", HISTORICAL_SCAN_FILENAME_PROPOSALS.length === 213 && byId.size === 213);
+  check("proposal keeps the three verified examples", byId.get("S2018-0001") === "JAN_Bill_020_page_1" && byId.get("S2018-0014") === "MAY_Bill_056_page_14" && byId.get("S2023-0016") === "JUL_Bill_010_page_17");
+  check("proposal does not invent the 2025 filename", ![...byId.values()].includes("DEC_BILL_010_PAGE_21"));
+  const stored = [
+    { id: 11, recordId: "S2018-0001", scanFileName: null },
+    { id: 14, recordId: "S2018-0014", scanFileName: "MAY_Bill_056_page_14" },
+    { id: 16, recordId: "S2023-0016", scanFileName: "" },
+    { id: 17, recordId: "S2023-0016", scanFileName: null },
+  ];
+  const plan = planScanNameBackfill(stored, HISTORICAL_SCAN_FILENAME_PROPOSALS);
+  check("empty unique name is eligible", plan.eligible.some((row) => row.recordId === "S2018-0001" && row.scanFileName === "JAN_Bill_020_page_1"));
+  check("saved name is not replaced", plan.alreadyNamed.some((row) => row.recordId === "S2018-0014") && !plan.eligible.some((row) => row.recordId === "S2018-0014"));
+  check("duplicate record id is skipped", plan.ambiguousRecordIds.includes("S2023-0016") && !plan.eligible.some((row) => row.recordId === "S2023-0016"));
+  check("unknown record ids are not invented", plan.missingRecordIds.includes("S2017-0001") && plan.eligible.length === 1);
 }
 
 if (failed) {

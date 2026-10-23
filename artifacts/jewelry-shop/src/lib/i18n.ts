@@ -16,7 +16,7 @@ export type Translations = {
   // Bills
   historicalBills: string; searchBillsPlaceholder: string; allYears: string; uploadBill: string; uploadExcel: string;
   salesBills: string; purchaseBills: string; billTypeLabel: string; salesTab: string; purchaseTab: string;
-  billNumber: string; orderId: string; recordId: string; scanFile: string; scanFileMissing: string; customerName: string; mobile: string; city: string;
+  billNumber: string; orderId: string; recordId: string; scanFile: string; scanFileMissing: string; scanDocument: string; scanDocumentUploaded: string; scanDocumentMissing: string; customerName: string; mobile: string; city: string;
   billDate: string; year: string; item: string; quantity: string; weight: string; gst: string; amount: string; notes: string;
   billDetails: string; noBillsYet: string; noBillsFound: string; uploadFirstBill: string;
   // Bill folder upload
@@ -196,6 +196,8 @@ export type Translations = {
   openingQtyRequired: string; openingReasonRequired: string; physicalCountRequired: string; adjustReasonRequired: string;
   adjustNoChange: string; confirmOpeningStock: string; confirmStockAdjustment: string;
   openingStockConfirmHint: string; openingStockNotEligibleMaterial: string; productMasterQtyZeroHint: string;
+  productAvailableView: string; productSoldOutView: string; huidPieceQuantity: string;
+  barcodeHuidList: string; barcodeNonHuidList: string; barcodeSoldOutList: string; barcodeViewPreview: string;
   materialOpeningTitle: string; materialOpeningAction: string; materialOpeningHint: string; materialOpeningSuccess: string;
   materialOpeningFailed: string; materialAdjustmentTitle: string; materialAdjustmentAction: string;
   materialAdjustSuccess: string; materialAdjustFailed: string; openingWeightGrams: string; physicalWeightGrams: string;
@@ -341,7 +343,8 @@ const en: Translations = {
   salesBills: "Sales Bills", purchaseBills: "Purchase Bills", billTypeLabel: "Bill Type",
   salesTab: "Sales", purchaseTab: "Purchase",
   billNumber: "Bill Number", orderId: "Order ID", recordId: "Record ID",
-  scanFile: "Scan file", scanFileMissing: "Scan file was not saved with this record",
+  scanFile: "Scan file", scanFileMissing: "Excel filename is not stored on this bill yet",
+  scanDocument: "Scan document", scanDocumentUploaded: "Uploaded", scanDocumentMissing: "Not uploaded",
   customerName: "Customer Name", mobile: "Mobile", city: "City",
   billDate: "Bill Date", year: "Year", item: "Item", quantity: "Qty", weight: "Weight",
   gst: "GST", amount: "Amount", notes: "Notes",
@@ -573,6 +576,10 @@ const en: Translations = {
   openingStockConfirmHint: "Adding {qty} pieces ({total}g total) as opening stock.",
   openingStockNotEligibleMaterial: "This product was created from material and cannot receive opening stock.",
   productMasterQtyZeroHint: "New products start at zero quantity. Add physical stock separately via Opening Stock (management).",
+  productAvailableView: "Available", productSoldOutView: "Sold out",
+  huidPieceQuantity: "A HUID piece is one item. Quantity must be 1.",
+  barcodeHuidList: "HUID products", barcodeNonHuidList: "Non-HUID products", barcodeSoldOutList: "Sold out",
+  barcodeViewPreview: "View barcode",
   materialOpeningTitle: "Opening Material", materialOpeningAction: "Opening Material",
   materialOpeningHint: "Record material that existed before system tracking. No purchase is created.",
   materialOpeningSuccess: "Opening material recorded", materialOpeningFailed: "Could not record opening material",
@@ -811,7 +818,8 @@ const gu: Translations = {
   salesBills: "વેચાણ બિલ", purchaseBills: "ખરીદી બિલ", billTypeLabel: "બિલ પ્રકાર",
   salesTab: "વેચાણ", purchaseTab: "ખરીદી",
   billNumber: "બિલ નં.", orderId: "ઓર્ડર ID", recordId: "રેકોર્ડ ID",
-  scanFile: "સ્કેન ફાઇલ", scanFileMissing: "આ રેકોર્ડ સાથે સ્કેન ફાઇલ સાચવાઈ નથી",
+  scanFile: "સ્કેન ફાઇલ", scanFileMissing: "એક્સેલ ફાઇલનામ આ બિલ પર હજુ સંગ્રહાયું નથી",
+  scanDocument: "સ્કેન દસ્તાવેજ", scanDocumentUploaded: "અપલોડ થયેલ", scanDocumentMissing: "અપલોડ નથી",
   customerName: "ગ્રાહકનું નામ", mobile: "મોબાઈલ", city: "શહેર",
   billDate: "બિલ તારીખ", year: "વર્ષ", item: "વસ્તુ", quantity: "જથ્થો", weight: "વજન",
   gst: "GST", amount: "રકમ", notes: "નોંધ",
@@ -1042,6 +1050,10 @@ const gu: Translations = {
   openingStockConfirmHint: "{qty} નંગ ({total}g કુલ) ઓપનિંગ સ્ટોક તરીકે ઉમેરવામાં આવશે.",
   openingStockNotEligibleMaterial: "મટીરિયલમાંથી બનાવેલ ઉત્પાદન માટે ઓપનિંગ સ્ટોક નહીં.",
   productMasterQtyZeroHint: "નવા ઉત્પાદનની માત્રા 0 થી શરૂ થાય. ભૌતિક સ્ટોક ઓપનિંગ સ્ટોકથી ઉમેરો.",
+  productAvailableView: "ઉપલબ્ધ", productSoldOutView: "વેચાયેલ",
+  huidPieceQuantity: "HUID વાળી વસ્તુ એક નંગ છે. માત્રા 1 હોવી જોઈએ.",
+  barcodeHuidList: "HUID ઉત્પાદન", barcodeNonHuidList: "HUID વગરના", barcodeSoldOutList: "વેચાયેલ",
+  barcodeViewPreview: "બારકોડ જુઓ",
   materialOpeningTitle: "ઓપનિંગ મટીરિયલ", materialOpeningAction: "ઓપનિંગ મટીરિયલ",
   materialOpeningHint: "સિસ્ટમ પહેલાંનું મટીરિયલ નોંધો. કોઈ ખરીદી બનશે નહીં.",
   materialOpeningSuccess: "ઓપનિંગ મટીરિયલ નોંધાયું", materialOpeningFailed: "ઓપનિંગ મટીરિયલ નિષ્ફળ",
@@ -1280,7 +1292,8 @@ const hi: Translations = {
   salesBills: "बिक्री बिल", purchaseBills: "खरीदारी बिल", billTypeLabel: "बिल प्रकार",
   salesTab: "बिक्री", purchaseTab: "खरीदारी",
   billNumber: "बिल नं.", orderId: "ऑर्डर ID", recordId: "रिकॉर्ड ID",
-  scanFile: "स्कैन फ़ाइल", scanFileMissing: "इस रिकॉर्ड के साथ स्कैन फ़ाइल सेव नहीं हुई",
+  scanFile: "स्कैन फ़ाइल", scanFileMissing: "एक्सेल फ़ाइलनाम इस बिल पर अभी सेव नहीं है",
+  scanDocument: "स्कैन दस्तावेज़", scanDocumentUploaded: "अपलोड है", scanDocumentMissing: "अपलोड नहीं",
   customerName: "ग्राहक का नाम", mobile: "मोबाइल", city: "शहर",
   billDate: "बिल तारीख", year: "साल", item: "वस्तु", quantity: "मात्रा", weight: "वजन",
   gst: "GST", amount: "राशि", notes: "नोट",
@@ -1511,6 +1524,10 @@ const hi: Translations = {
   openingStockConfirmHint: "{qty} नग ({total}g कुल) ओपनिंग स्टॉक के रूप में जोड़े जाएंगे।",
   openingStockNotEligibleMaterial: "सामग्री से बना उत्पाद ओपनिंग स्टॉक नहीं ले सकता।",
   productMasterQtyZeroHint: "नए उत्पाद की मात्रा 0 से शुरू होती है। भौतिक स्टॉक ओपनिंग स्टॉक से जोड़ें।",
+  productAvailableView: "उपलब्ध", productSoldOutView: "बिक चुका",
+  huidPieceQuantity: "HUID वाली वस्तु एक नग है। मात्रा 1 होनी चाहिए।",
+  barcodeHuidList: "HUID उत्पाद", barcodeNonHuidList: "बिना HUID", barcodeSoldOutList: "बिक चुका",
+  barcodeViewPreview: "बारकोड देखें",
   materialOpeningTitle: "ओपनिंग सामग्री", materialOpeningAction: "ओपनिंग सामग्री",
   materialOpeningHint: "सिस्टम से पहले की सामग्री दर्ज करें। कोई खरीद नहीं बनेगी।",
   materialOpeningSuccess: "ओपनिंग सामग्री दर्ज", materialOpeningFailed: "ओपनिंग सामग्री विफल",

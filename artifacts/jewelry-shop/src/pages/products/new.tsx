@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import { useLocation } from "wouter";
 import { ArrowLeft, X } from "lucide-react";
-import { useCreateProduct, useAddProductImage, getListProductsQueryKey } from "@workspace/api-client-react";
+import { useCreateProduct, useUpdateProduct, useAddProductImage, getListProductsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
@@ -44,6 +44,7 @@ export default function NewProductPage() {
   const { toast } = useToast();
   const { t, lang } = useLang();
   const createProduct = useCreateProduct();
+  const updateProduct = useUpdateProduct();
   const addImage = useAddProductImage();
 
   const [name, setName] = useState("");
@@ -55,6 +56,8 @@ export default function NewProductPage() {
   const [purity, setPurity] = useState("");
   const [makingChargeType, setMakingChargeType] = useState<"fixed" | "percentage">("fixed");
   const [makingCharge, setMakingCharge] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [huid, setHuid] = useState("");
   const [barcode, setBarcode] = useState("");
   const [notes, setNotes] = useState("");
   /** Local files held until the product exists so uploads can be path-bound to that product id. */
@@ -115,6 +118,15 @@ export default function NewProductPage() {
       toast({ title: t("netWeightRequired"), variant: "destructive" });
       return;
     }
+    const parsedQty = parseInt(quantity, 10);
+    if (!Number.isFinite(parsedQty) || parsedQty < 0) {
+      toast({ title: t("productQuantityInvalid"), variant: "destructive" });
+      return;
+    }
+    if (huid.trim() && parsedQty > 1) {
+      toast({ title: t("huidPieceQuantity"), variant: "destructive" });
+      return;
+    }
     createProduct.mutate(
       {
         data: {
@@ -123,13 +135,14 @@ export default function NewProductPage() {
           category: category as any,
           weight: net,
           purity: purityCheck.normalized ?? purity,
-          quantity: 0,
+          quantity: huid.trim() ? 1 : 0,
           notes: notes || undefined,
           metal_type: metalType,
           gross_weight: grossWeight ? parseFloat(grossWeight) : undefined,
           making_charge: makingCharge ? parseFloat(makingCharge) : undefined,
           making_charge_type: makingChargeType,
           barcode: barcode.trim() || undefined,
+          huid: huid.trim() || undefined,
         } as any,
       },
       {
@@ -165,6 +178,21 @@ export default function NewProductPage() {
             setUploading(false);
             setUploadPhase(null);
           }
+          if (!huid.trim() && parsedQty > 0) {
+            try {
+              await new Promise<void>((resolve, reject) => {
+                updateProduct.mutate(
+                  { id: product.id, data: { quantity: parsedQty, expectedQuantity: 0 } as any },
+                  { onSuccess: () => resolve(), onError: (err) => reject(err) },
+                );
+              });
+            } catch (err: any) {
+              toast({
+                title: err?.response?.data?.error ?? t("failedUpdateProduct"),
+                variant: "destructive",
+              });
+            }
+          }
           queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
           toast({
             title: t("productAdded"),
@@ -192,6 +220,37 @@ export default function NewProductPage() {
         </div>
 
         <div className="flex flex-col gap-6">
+          <Section title={t("sectionInventory")}>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("quantity")}</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  value={huid.trim() ? "1" : quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  disabled={Boolean(huid.trim())}
+                  data-testid="product-create-quantity"
+                  className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground focus:outline-none focus:border-primary disabled:opacity-70"
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("huidField")}</label>
+                <input
+                  value={huid}
+                  onChange={(e) => setHuid(e.target.value)}
+                  placeholder={t("huidFieldPlaceholder")}
+                  autoComplete="off"
+                  data-testid="product-create-huid"
+                  className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground font-mono text-sm focus:outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">{huid.trim() ? t("huidPieceQuantity") : t("productMasterQtyZeroHint")}</p>
+          </Section>
+
           <Section title={t("sectionItem")}>
             <div>
               <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("category")}</label>
@@ -269,10 +328,7 @@ export default function NewProductPage() {
               className="w-full h-12 bg-card border border-border rounded-xl px-4 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary" />
           </Section>
 
-          <Section title={t("sectionInventory")}>
-            <div className="bg-secondary/40 border border-border rounded-xl p-3 mb-3">
-              <p className="text-sm text-muted-foreground">{t("productMasterQtyZeroHint")}</p>
-            </div>
+          <Section title={t("barcodes")}>
             <div>
               <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("barcodes")}</label>
               <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder={t("autoBarcodePh")} data-voice="off"

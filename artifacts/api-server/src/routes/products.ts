@@ -27,13 +27,26 @@ import {
   parseNonNegativeIntegerQuantity,
 } from "../lib/productQuantityEdit";
 import { quantityEditBlockedReason } from "../lib/inventoryEligibility";
-import { normalizeHuid, validateHuidInput } from "../lib/huid";
+import { huidPieceQuantityError, normalizeHuid, validateHuidInput } from "../lib/huid";
 import { validateProductBoundImageUrl } from "../lib/productImageBinding";
 
 const router = Router();
 
 function resolveProductMetal(value: unknown): ProductMetal {
   return value === "silver" ? "silver" : "gold";
+}
+
+async function assertHuidAvailable(
+  tx: { execute: typeof db.execute },
+  huid: string,
+  exceptId?: number,
+): Promise<void> {
+  const rows = exceptId == null
+    ? await tx.execute(sql`SELECT id FROM products WHERE upper(btrim(huid)) = ${huid} LIMIT 1`)
+    : await tx.execute(sql`SELECT id FROM products WHERE upper(btrim(huid)) = ${huid} AND id <> ${exceptId} LIMIT 1`);
+  if (rows.rows.length > 0) {
+    throw new Error("HUID_TAKEN");
+  }
 }
 
 function validateAndNormalizePurity(
@@ -59,6 +72,7 @@ router.get("/products", requireStaff, async (req, res) => {
       const searchConds = [
         ilike(productsTable.name, `%${term}%`),
         eq(productsTable.barcode, term),
+        ilike(productsTable.huid, `%${term}%`),
         ilike(productsTable.displayCode, `%${term}%`),
         eq(productsTable.displayCode, term),
       ];
@@ -92,6 +106,7 @@ router.post("/products", requireStaff, async (req, res) => {
       metal_type, gross_weight, making_charge, making_charge_type, barcode,
       item_type_key,
       origin_type,
+      huid,
     } = req.body;
 
     const originType = origin_type === "bill_only" || origin_type === "custom_order" ? origin_type : null;
@@ -112,12 +127,24 @@ router.post("/products", requireStaff, async (req, res) => {
       res.status(400).json({ error: "Net weight must be greater than zero" });
       return;
     }
+    const huidErr = validateHuidInput(huid);
+    if (huidErr) {
+      res.status(400).json({ error: huidErr });
+      return;
+    }
+    const normalizedHuid = normalizeHuid(huid);
     const requestedQty = quantity !== undefined && quantity !== null && quantity !== ""
       ? parseQuantity(quantity, 0)
       : 0;
     if (originType === "bill_only") {
       if (requestedQty !== 1) {
         res.status(400).json({ error: "Bill-only lines must have quantity 1." });
+        return;
+      }
+    } else if (normalizedHuid) {
+      const pieceErr = huidPieceQuantityError(normalizedHuid, requestedQty === 0 ? 1 : requestedQty);
+      if (pieceErr) {
+        res.status(400).json({ error: pieceErr });
         return;
       }
     } else if (requestedQty > 0) {
@@ -146,6 +173,7 @@ router.post("/products", requireStaff, async (req, res) => {
         legacyCategory: category,
       });
 
+      if (normalizedHuid) await assertHuidAvailable(tx, normalizedHuid);
       const [product] = await tx.insert(productsTable).values({
         name: resolvedName,
         itemTypeKey,
@@ -161,6 +189,7 @@ router.post("/products", requireStaff, async (req, res) => {
         makingChargeType: making_charge_type === "percentage" ? "percentage" : "fixed",
         originType,
         status: originType === "bill_only" ? "bill_only" : statusFromQuantity(qty),
+        huid: normalizedHuid,
       }).returning();
 
       let assignedBarcode = normalizeBarcode(barcode ?? "");
@@ -179,6 +208,21 @@ router.post("/products", requireStaff, async (req, res) => {
         .set({ barcode: assignedBarcode })
         .where(eq(productsTable.id, product.id))
         .returning();
+      if (normalizedHuid && originType == null) {
+        const sessionUser = req.session.user!;
+        if (sessionUser.role !== "owner" && sessionUser.role !== "manager") {
+          throw new Error("HUID_STOCK_ROLE");
+        }
+        await applyProductQuantityChange(tx, {
+          productId: product.id,
+          newQuantity: 1,
+          expectedQuantity: 0,
+          user: sessionUser,
+          reason: "HUID piece added as one item",
+        });
+        const [stocked] = await tx.select().from(productsTable).where(eq(productsTable.id, product.id));
+        return stocked;
+      }
       return withBarcode;
     });
 
@@ -187,6 +231,14 @@ router.post("/products", requireStaff, async (req, res) => {
   } catch (err) {
     logger.error({ err }, "Create product error");
     const message = err instanceof Error ? err.message : "Internal server error";
+    if (message === "HUID_TAKEN") {
+      res.status(409).json({ error: "This HUID is already assigned to another piece" });
+      return;
+    }
+    if (message === "HUID_STOCK_ROLE") {
+      res.status(403).json({ error: "Only managers and owners can add a HUID piece to stock" });
+      return;
+    }
     if (message.includes("Barcode")) {
       res.status(409).json({ error: message });
       return;
@@ -404,6 +456,30 @@ router.patch("/products/:id", requireStaff, async (req, res) => {
         return;
       }
       updateData.huid = normalizeHuid(huid);
+    }
+
+    const [existingForHuid] = await db.select().from(productsTable).where(eq(productsTable.id, id)).limit(1);
+    if (!existingForHuid) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const nextHuid = huid !== undefined ? (updateData.huid as string | null) : (existingForHuid.huid ?? null);
+    const nextQty = newQuantity !== undefined ? newQuantity : existingForHuid.quantity;
+    const pieceErr = huidPieceQuantityError(nextHuid, nextQty);
+    if (pieceErr) {
+      res.status(400).json({ error: pieceErr });
+      return;
+    }
+    if (nextHuid) {
+      try {
+        await assertHuidAvailable(db, nextHuid, id);
+      } catch (err) {
+        if (err instanceof Error && err.message === "HUID_TAKEN") {
+          res.status(409).json({ error: "This HUID is already assigned to another piece" });
+          return;
+        }
+        throw err;
+      }
     }
 
     if (Object.keys(updateData).length === 0 && newQuantity === undefined) {

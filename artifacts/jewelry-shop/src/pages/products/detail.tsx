@@ -74,7 +74,7 @@ export default function ProductDetailPage({ id }: { id: number }) {
 
   useEffect(() => {
     if (!isEditing) return;
-    editSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    editSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     const timer = window.setTimeout(() => editNameRef.current?.focus(), 60);
     return () => window.clearTimeout(timer);
   }, [isEditing]);
@@ -161,9 +161,13 @@ export default function ProductDetailPage({ id }: { id: number }) {
       toast({ title: purityCheck.error ?? t("correctMetalPurity"), variant: "destructive" });
       return;
     }
-    const parsedQty = parseProductQuantityInput(editForm.quantity);
+    const parsedQty = parseProductQuantityInput(editForm.huid.trim() ? "1" : editForm.quantity);
     if (parsedQty === null) {
       toast({ title: t("productQuantityInvalid"), variant: "destructive" });
+      return;
+    }
+    if (editForm.huid.trim() && parsedQty > 1) {
+      toast({ title: t("huidPieceQuantity"), variant: "destructive" });
       return;
     }
     const currentQty = (product as any)?.quantity ?? 0;
@@ -422,32 +426,40 @@ export default function ProductDetailPage({ id }: { id: number }) {
             <p className="text-sm font-semibold text-foreground">
               {t("editingProduct").replace("{name}", editForm.name || productDisplayName(p, lang))}
             </p>
-            <input ref={editNameRef} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-muted-foreground font-medium">{t("quantity")}</label>
+                <input
+                  ref={editNameRef}
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  value={editForm.huid.trim() ? "1" : editForm.quantity}
+                  onChange={(e) => setEditForm({ ...editForm, quantity: e.target.value })}
+                  disabled={Boolean(editForm.huid.trim())}
+                  data-testid="product-edit-quantity"
+                  className="mt-1 h-11 w-full bg-background border border-border rounded-xl px-3 text-sm disabled:opacity-70"
+                  placeholder={t("quantity")}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground font-medium">{t("huidField")}</label>
+                <input
+                  value={editForm.huid}
+                  onChange={(e) => setEditForm({ ...editForm, huid: e.target.value, quantity: e.target.value.trim() ? "1" : editForm.quantity })}
+                  className="mt-1 w-full h-11 bg-background border border-border rounded-xl px-3 text-sm font-mono"
+                  placeholder={t("huidFieldPlaceholder")}
+                  autoComplete="off"
+                  inputMode="text"
+                  data-testid="product-huid-input"
+                />
+              </div>
+            </div>
+            <input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
               className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm" placeholder={t("productName")} />
-            <input
-              type="number"
-              min={0}
-              step={1}
-              inputMode="numeric"
-              value={editForm.quantity}
-              onChange={(e) => setEditForm({ ...editForm, quantity: e.target.value })}
-              className="h-11 bg-background border border-border rounded-xl px-3 text-sm"
-              placeholder={t("quantity")}
-            />
             <input value={editForm.barcode} onChange={(e) => setEditForm({ ...editForm, barcode: e.target.value })}
               className="h-11 bg-background border border-border rounded-xl px-3 text-sm font-mono" placeholder={t("barcodes")} />
-            <div>
-              <label className="text-xs text-muted-foreground font-medium">{t("huidField")}</label>
-              <input
-                value={editForm.huid}
-                onChange={(e) => setEditForm({ ...editForm, huid: e.target.value })}
-                className="mt-1 w-full h-11 bg-background border border-border rounded-xl px-3 text-sm font-mono"
-                placeholder={t("huidFieldPlaceholder")}
-                autoComplete="off"
-                inputMode="text"
-                data-testid="product-huid-input"
-              />
-            </div>
             <div className="grid grid-cols-2 gap-2">
               <input type="number" min="0" step="0.001" value={editForm.grossWeight} onChange={(e) => setEditForm({ ...editForm, grossWeight: e.target.value })}
                 className="h-11 bg-background border border-border rounded-xl px-3 text-sm" placeholder={t("grossWtField")} />

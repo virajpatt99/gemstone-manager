@@ -246,6 +246,8 @@ export default function BillDetailPage({ id }: Props) {
               : bill.importSource?.startsWith("excel")
                 ? row(<FileText size={15} />, t("scanFile"), t("scanFileMissing"))
                 : null}
+            {(bill.importSource?.startsWith("excel") || bill.fileUrl) &&
+              row(<FileText size={15} />, t("scanDocument"), bill.fileUrl ? t("scanDocumentUploaded") : t("scanDocumentMissing"))}
             {row(<Package size={15} />, t("orderId"), bill.orderId)}
             {row(<Phone size={15} />, t("mobile"), bill.customerMobile)}
             {row(<MapPin size={15} />, t("city"), bill.city)}

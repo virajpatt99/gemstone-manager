@@ -10,6 +10,7 @@ import { productDisplayName } from "@/lib/itemDisplay";
 import { formatPurityValue } from "@/lib/purity";
 import { formatProductListWeight } from "@/lib/productWeightDisplay";
 import { productStaffReference } from "@/lib/businessRefDisplay";
+import { isSoldHuidPiece, productHuid } from "@/lib/huidInventory";
 import { getApiErrorMessage } from "@/lib/apiErrorMessage";
 import { MljPageShell, MljPrimaryIconButton, MljErrorState, MljEmptyState } from "@/components/MljPageLayout";
 
@@ -33,6 +34,7 @@ export default function ProductsPage() {
   const { t, lang } = useLang();
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
+  const [stockView, setStockView] = useState<"available" | "sold">("available");
 
   const getFilterLabel = (id: string) => (id ? categoryLabel(id, lang) : t("viewAll"));
 
@@ -54,6 +56,10 @@ export default function ProductsPage() {
     },
   );
 
+  const visibleProducts = (products ?? []).filter((product: any) =>
+    stockView === "sold" ? isSoldHuidPiece(product) : !isSoldHuidPiece(product),
+  );
+
   return (
     <MljPageShell
       title={t("products")}
@@ -72,6 +78,24 @@ export default function ProductsPage() {
             placeholder={t("searchByNameBarcode")}
             className="mlj-search-input pl-9"
           />
+        </div>
+
+        <div className="flex gap-2 mb-3">
+          {(["available", "sold"] as const).map((view) => (
+            <button
+              key={view}
+              type="button"
+              data-testid={`product-stock-view-${view}`}
+              onClick={() => setStockView(view)}
+              className={`px-4 py-2 rounded-full border text-sm font-medium ${
+                stockView === view
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-card border-border text-muted-foreground"
+              }`}
+            >
+              {view === "available" ? t("productAvailableView") : t("productSoldOutView")}
+            </button>
+          ))}
         </div>
 
         <div className="flex gap-2 overflow-x-auto pb-2 mb-5 scrollbar-hide">
@@ -102,7 +126,7 @@ export default function ProductsPage() {
             onRetry={() => refetch()}
             retryLabel={isFetching ? t("preparing") : t("retryLoad")}
           />
-        ) : (products?.length ?? 0) === 0 ? (
+        ) : visibleProducts.length === 0 ? (
           <div className="flex flex-col items-center gap-4">
             <MljEmptyState title={t("noProductsYet")} description={t("addFirstProduct")} />
             <button
@@ -114,7 +138,7 @@ export default function ProductsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3">
-            {products?.map((product: any, i: number) => {
+            {visibleProducts.map((product: any, i: number) => {
               const Icon = getCategoryIcon(product.category);
               const primaryImage = product.images?.[0]?.url;
               return (
@@ -135,7 +159,11 @@ export default function ProductsPage() {
                         <Icon size={40} className="text-muted-foreground/40" />
                       </div>
                     )}
-                    {product.quantity <= 2 && (
+                    {stockView === "sold" ? (
+                      <div className="absolute top-2 right-2 bg-rose-600 text-white text-xs font-bold px-2 py-0.5 rounded-full">
+                        {productHuid(product)}
+                      </div>
+                    ) : product.quantity <= 2 && (
                       <div className="absolute top-2 right-2 bg-amber-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
                         {product.quantity === 0 ? t("outShort") : `${product.quantity} ${t("left")}`}
                       </div>

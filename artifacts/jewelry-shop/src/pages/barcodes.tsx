@@ -12,6 +12,7 @@ import { productDisplayName } from "@/lib/itemDisplay";
 import { categoryLabel } from "@/lib/categoryLabels";
 import { downloadLabelTagSvg } from "@/lib/labelTagExportSvg";
 import { productBarcodeValue } from "@/lib/stickerProduct";
+import { isAvailableHuidPiece, isNonHuidProduct, isSoldHuidPiece, productHuid } from "@/lib/huidInventory";
 import { downloadWePrintLabelsCsv } from "@/lib/wePrintLabelsCsvExport";
 import StickerPrintPreview from "@/components/StickerPrintPreview";
 
@@ -35,6 +36,8 @@ export default function BarcodesPage() {
   const [sheetPreviewTitle, setSheetPreviewTitle] = useState("");
   const [printingId, setPrintingId] = useState<number | null>(null);
   const [printingSelected, setPrintingSelected] = useState(false);
+  const [listView, setListView] = useState<"huid" | "plain" | "sold">("huid");
+  const [previewProduct, setPreviewProduct] = useState<any | null>(null);
 
   const { data: allProducts = [], isLoading } = useListProducts(
     {},
@@ -46,23 +49,31 @@ export default function BarcodesPage() {
     [allProducts],
   );
 
+  const listedProducts = useMemo(() => {
+    const rows = allProducts as any[];
+    if (listView === "sold") return rows.filter(isSoldHuidPiece);
+    if (listView === "huid") return rows.filter(isAvailableHuidPiece);
+    return rows.filter((p) => isNonHuidProduct(p) && isAvailableForTagging(p));
+  }, [allProducts, listView]);
+
   const products = useMemo(
     () =>
-      inStockProducts.filter(
+      listedProducts.filter(
         (p) =>
           !search ||
           p.name.toLowerCase().includes(search.toLowerCase()) ||
           (p.barcode ?? "").toLowerCase().includes(search.toLowerCase()) ||
+          productHuid(p).toLowerCase().includes(search.toLowerCase()) ||
           String(p.id).includes(search),
       ),
-    [inStockProducts, search],
+    [listedProducts, search],
   );
 
   const allIds = useMemo(() => products.map((p) => p.id as number), [products]);
   const selectedCount = selectedIds.size;
   const selectedInStock = useMemo(
-    () => inStockProducts.filter((p) => selectedIds.has(p.id)),
-    [inStockProducts, selectedIds],
+    () => products.filter((p) => selectedIds.has(p.id)),
+    [products, selectedIds],
   );
 
   const toggleSelect = (id: number) => {
@@ -208,6 +219,30 @@ export default function BarcodesPage() {
           </div>
         </div>
 
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {([
+            ["huid", t("barcodeHuidList")],
+            ["plain", t("barcodeNonHuidList")],
+            ["sold", t("barcodeSoldOutList")],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              data-testid={`barcode-list-${id}`}
+              onClick={() => {
+                setListView(id);
+                setSelectedIds(new Set());
+                setPreviewProduct(null);
+              }}
+              className={`px-3 py-2 rounded-full border text-xs font-semibold whitespace-nowrap ${
+                listView === id ? "bg-primary text-primary-foreground border-primary" : "bg-card border-border text-muted-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         <div className="relative">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground z-[1] pointer-events-none" />
           <VoiceAwareInput
@@ -243,9 +278,10 @@ export default function BarcodesPage() {
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.03 }}
-                  className="bg-card border border-border rounded-2xl p-4"
+                  data-testid={`barcode-row-${product.id}`}
+                  className="bg-card border border-border rounded-2xl p-3"
                 >
-                  <div className="flex items-start gap-3 mb-3">
+                  <div className="flex items-start gap-3">
                     <label className="flex items-center pt-1 shrink-0 cursor-pointer">
                       <input
                         type="checkbox"
@@ -255,12 +291,18 @@ export default function BarcodesPage() {
                         aria-label={`${t("selectAll")} ${productDisplayName(product, lang)}`}
                       />
                     </label>
-                    <div className="flex-1 min-w-0">
+                    <button
+                      type="button"
+                      data-testid={`barcode-open-${product.id}`}
+                      onClick={() => setPreviewProduct(product)}
+                      className="flex-1 min-w-0 text-left"
+                    >
                       <p className="font-semibold text-foreground truncate">
                         {productDisplayName(product, lang)}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {categoryLabel(product.category, lang)} · {product.purity} · {product.weight}g
+                        {productHuid(product) ? ` · ${productHuid(product)}` : ""}
                       </p>
                       <p className="text-xs text-primary font-mono mt-0.5">{barcode}</p>
                       <span
@@ -269,7 +311,7 @@ export default function BarcodesPage() {
                         {product.status === "sold" ? t("sold") : t("inStock")} · {t("qtyLabel")}{" "}
                         {product.quantity}
                       </span>
-                    </div>
+                    </button>
                     <button
                       type="button"
                       onClick={() => handlePrintOneTag(product)}
@@ -289,16 +331,46 @@ export default function BarcodesPage() {
                       <span className="sr-only">{t("exportJoshSvg")}</span>
                     </button>
                   </div>
-                  <div className="flex flex-col items-start gap-1 pt-1">
-                    <LabelTagPreview product={product} lang={lang} showSizeCaption={false} />
-                    <p className="text-[10px] text-muted-foreground">{t("tagPreviewHint")}</p>
-                  </div>
                 </motion.div>
               );
             })}
           </div>
         )}
       </div>
+
+      {previewProduct && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4" data-testid="barcode-preview-dialog">
+          <div className="bg-card border border-border rounded-2xl p-4 w-full max-w-md max-h-[90vh] overflow-auto">
+            <div className="flex items-start justify-between gap-3 mb-3">
+              <div className="min-w-0">
+                <p className="font-semibold text-foreground truncate">{productDisplayName(previewProduct, lang)}</p>
+                <p className="text-xs font-mono text-primary">{productBarcodeValue(previewProduct)}</p>
+                {productHuid(previewProduct) ? (
+                  <p className="text-xs text-muted-foreground">{productHuid(previewProduct)}</p>
+                ) : null}
+              </div>
+              <button type="button" onClick={() => setPreviewProduct(null)} className="text-sm font-semibold text-muted-foreground">{t("cancel")}</button>
+            </div>
+            <LabelTagPreview product={previewProduct} lang={lang} showSizeCaption={false} />
+            <div className="flex gap-2 mt-4">
+              <button
+                type="button"
+                onClick={() => handlePrintOneTag(previewProduct)}
+                className="flex-1 h-11 rounded-xl bg-primary text-primary-foreground text-sm font-semibold"
+              >
+                {t("printTag")}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportJoshLabel(previewProduct)}
+                className="flex-1 h-11 rounded-xl border border-border text-sm font-semibold"
+              >
+                {t("exportJoshSvg")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {sheetPreviewProducts && (
         <StickerPrintPreview

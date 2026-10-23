@@ -23,7 +23,7 @@ import {
   resolveBillStorageLocation,
 } from "../lib/storageRefs";
 import { isSaleLinkedHistoricalBill, saleIdFromHistoricalBillImportSource } from "../lib/historicalBillGuards";
-import { excelScanNameBackfill, mapHistoricalExcelHeaders, matchHistoricalScan } from "../lib/historicalBillScanMatch";
+import { mapHistoricalExcelHeaders, matchHistoricalScan, planScanNameBackfill } from "../lib/historicalBillScanMatch";
 import { assessHistoricalBillFileUrlPatch, consumeBillScanUploadGrant, issueBillScanUploadGrant } from "../lib/historicalBillFileUrl";
 import { insertAuditLog } from "../lib/auditLog";
 
@@ -786,30 +786,24 @@ router.post("/bills/import", requireRole("owner", "manager"), upload.single("fil
     const fresh = allRecords.filter((row) => !row.recordId || !already.has(row.recordId));
     const skippedExisting = allRecords.length - fresh.length;
 
+    const namePlan = planScanNameBackfill(
+      existingRows.filter((row): row is { id: number; recordId: string; scanFileName: string | null } => !!row.recordId),
+      allRecords
+        .filter((row) => row.recordId && row.scanFileName)
+        .map((row) => ({ recordId: String(row.recordId), scanFileName: String(row.scanFileName) })),
+    );
     let scanNamesFilled = 0;
-    let scanNamesAmbiguous = 0;
-    for (const row of allRecords) {
-      if (!row.recordId) continue;
-      const existing = byRecord.get(row.recordId);
-      if (existing === "ambiguous") {
-        if (row.scanFileName) scanNamesAmbiguous++;
-        continue;
-      }
-      if (!existing) continue;
-      const nextName = excelScanNameBackfill(existing.scanFileName, row.scanFileName);
-      if (!nextName) continue;
+    const scanNamesAmbiguous = namePlan.ambiguousRecordIds.length;
+    for (const item of namePlan.eligible) {
       const updated = await db
         .update(historicalBillsTable)
-        .set({ scanFileName: nextName })
+        .set({ scanFileName: item.scanFileName })
         .where(and(
-          eq(historicalBillsTable.id, existing.id),
+          eq(historicalBillsTable.id, item.id),
           or(isNull(historicalBillsTable.scanFileName), eq(historicalBillsTable.scanFileName, "")),
         ))
         .returning({ id: historicalBillsTable.id });
-      if (updated.length > 0) {
-        existing.scanFileName = nextName;
-        scanNamesFilled++;
-      }
+      if (updated.length > 0) scanNamesFilled++;
     }
 
     const BATCH = 100;

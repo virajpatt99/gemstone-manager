@@ -14,9 +14,15 @@ export function normalizeHuid(raw: unknown): string | null {
   return trimmed;
 }
 
-/**
- * Validate optional HUID. Returns error message or null when valid (including omitted).
- */
+/** A stored HUID identifies one piece. Quantity above 1 would treat it as bulk stock. */
+export function huidPieceQuantityError(huid: string | null, quantity: number): string | null {
+  if (huid && quantity > 1) {
+    return "A HUID piece is one item. Quantity must be 1. Create a separate product for each HUID.";
+  }
+  return null;
+}
+
+/** Validate optional HUID. Returns an error message, or null when the value is valid or omitted. */
 export function validateHuidInput(raw: unknown): string | null {
   if (raw == null || String(raw).trim() === "") return null;
   const normalized = normalizeHuid(raw);

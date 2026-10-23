@@ -139,6 +139,71 @@ export function excelScanNameBackfill(
   return incoming;
 }
 
+export type ScanNameProposal = { recordId: string; scanFileName: string };
+export type StoredScanNameRow = { id: number; recordId?: string | null; scanFileName?: string | null };
+
+export type ScanNameBackfillPlan = {
+  candidates: number;
+  eligible: Array<{ id: number; recordId: string; scanFileName: string }>;
+  alreadyNamed: Array<{ id: number; recordId: string; scanFileName: string }>;
+  ambiguousRecordIds: string[];
+  missingRecordIds: string[];
+};
+
+/**
+ * Decide which empty scan names may be filled. Does not write.
+ * A duplicate Record ID is skipped entirely. A saved name is left as it is.
+ */
+export function planScanNameBackfill(
+  stored: readonly StoredScanNameRow[],
+  proposals: readonly ScanNameProposal[],
+): ScanNameBackfillPlan {
+  const byRecord = new Map<string, StoredScanNameRow | "ambiguous">();
+  for (const row of stored) {
+    const recordId = String(row.recordId ?? "").trim();
+    if (!recordId) continue;
+    if (byRecord.has(recordId)) byRecord.set(recordId, "ambiguous");
+    else byRecord.set(recordId, row);
+  }
+  const eligible: ScanNameBackfillPlan["eligible"] = [];
+  const alreadyNamed: ScanNameBackfillPlan["alreadyNamed"] = [];
+  const ambiguousRecordIds: string[] = [];
+  const missingRecordIds: string[] = [];
+  const seen = new Set<string>();
+  for (const proposal of proposals) {
+    const recordId = proposal.recordId.trim();
+    const scanFileName = proposal.scanFileName.trim();
+    if (!recordId || !scanFileName || seen.has(recordId)) continue;
+    seen.add(recordId);
+    const existing = byRecord.get(recordId);
+    if (!existing) {
+      missingRecordIds.push(recordId);
+      continue;
+    }
+    if (existing === "ambiguous") {
+      ambiguousRecordIds.push(recordId);
+      continue;
+    }
+    const nextName = excelScanNameBackfill(existing.scanFileName, scanFileName);
+    if (!nextName) {
+      alreadyNamed.push({
+        id: existing.id,
+        recordId,
+        scanFileName: String(existing.scanFileName ?? "").trim(),
+      });
+      continue;
+    }
+    eligible.push({ id: existing.id, recordId, scanFileName: nextName });
+  }
+  return {
+    candidates: seen.size,
+    eligible,
+    alreadyNamed,
+    ambiguousRecordIds,
+    missingRecordIds,
+  };
+}
+
 /** Drop a trailing page index so page_1 and page_2 of one bill share a family. */
 export function scanFamilyKey(filename: string): string {
   return norm(scanBasename(filename)).replace(/(?:^|[_\-\s])page[_\-\s]*\d+$/i, "").replace(/[_\-\s]+$/g, "");

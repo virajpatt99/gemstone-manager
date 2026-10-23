@@ -453,11 +453,17 @@ router.post("/sales", requireStaff, async (req, res) => {
 
       for (const [pid, needed] of pcsNeeded) {
         const locked = await tx.execute(
-          sql`SELECT id, name, quantity, origin_type FROM products WHERE id = ${pid} FOR UPDATE`,
+          sql`SELECT id, name, quantity, origin_type, huid FROM products WHERE id = ${pid} FOR UPDATE`,
         );
-        const row = locked.rows[0] as { id: number; name: string; quantity: number; origin_type?: string | null } | undefined;
+        const row = locked.rows[0] as { id: number; name: string; quantity: number; origin_type?: string | null; huid?: string | null } | undefined;
         if (!row) throw new DomainError("PRODUCT_NOT_FOUND", `Product ${pid} not found`);
         if (row.origin_type === "bill_only") continue;
+        if (row.huid && String(row.huid).trim() && needed !== 1) {
+          throw new DomainError(
+            "HUID_PIECE",
+            `HUID piece ${row.name} can only be sold as one item`,
+          );
+        }
         if (row.quantity < needed) {
           throw new DomainError(
             "INSUFFICIENT_STOCK",
@@ -528,8 +534,15 @@ router.post("/sales", requireStaff, async (req, res) => {
           quantity: newQty,
           status: originType === "bill_only" ? "bill_only" : newQty > 0 ? "in_stock" : "sold",
         };
-        // Persist entered HUID on the product so label CSV export can include it.
-        if (lineHuid != null) {
+        // A HUID belongs to one piece. Do not copy it onto a bulk product that still has other pieces.
+        const canStoreHuidOnProduct = prod.huid != null || (prod.quantity === 1 && computed.pcs === 1);
+        if (lineHuid != null && canStoreHuidOnProduct) {
+          const taken = await tx.execute(
+            sql`SELECT id FROM products WHERE upper(btrim(huid)) = ${lineHuid} AND id <> ${it.productId} LIMIT 1`,
+          );
+          if (taken.rows.length > 0) {
+            throw new DomainError("HUID_TAKEN", "This HUID is already assigned to another piece");
+          }
           productPatch.huid = lineHuid;
         }
         await tx.update(productsTable).set(productPatch).where(eq(productsTable.id, it.productId));

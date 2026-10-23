@@ -119,6 +119,8 @@ export function matchSaleCreateBusinessError(err: unknown): string | null {
   const domain = getDomainError(err);
   if (domain?.code === "PRODUCT_NOT_FOUND") return domain.message;
   if (domain?.code === "INSUFFICIENT_STOCK") return domain.message;
+  if (domain?.code === "HUID_PIECE") return domain.message;
+  if (domain?.code === "HUID_TAKEN") return domain.message;
   if (domain?.code === "CUSTOM_ORDER_NOT_FOUND") return domain.message;
   if (domain?.code === "CUSTOM_ORDER_INVALID") return domain.message;
 
