@@ -85,7 +85,7 @@ export const ListProductsQueryParams = zod.object({
 export const ListProductsResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
-  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces']),
+  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces', 'lucky', 'bracelet', 'mala', 'tops', 'mangalsutra', 'bali', 'jhumka', 'kada', 'payal', 'toe_ring', 'rudraksha', 'anklet', 'brooch', 'other_jewellery']),
   "weight": zod.number(),
   "purity": zod.string(),
   "quantity": zod.number(),
@@ -108,7 +108,7 @@ export const ListProductsResponse = zod.array(ListProductsResponseItem)
  */
 export const CreateProductBody = zod.object({
   "name": zod.string(),
-  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces']),
+  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces', 'lucky', 'bracelet', 'mala', 'tops', 'mangalsutra', 'bali', 'jhumka', 'kada', 'payal', 'toe_ring', 'rudraksha', 'anklet', 'brooch', 'other_jewellery']),
   "weight": zod.number(),
   "purity": zod.string(),
   "quantity": zod.number(),
@@ -127,7 +127,7 @@ export const GetProductParams = zod.object({
 export const GetProductResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
-  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces']),
+  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces', 'lucky', 'bracelet', 'mala', 'tops', 'mangalsutra', 'bali', 'jhumka', 'kada', 'payal', 'toe_ring', 'rudraksha', 'anklet', 'brooch', 'other_jewellery']),
   "weight": zod.number(),
   "purity": zod.string(),
   "quantity": zod.number(),
@@ -153,7 +153,7 @@ export const UpdateProductParams = zod.object({
 
 export const UpdateProductBody = zod.object({
   "name": zod.string().optional(),
-  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces']).optional(),
+  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces', 'lucky', 'bracelet', 'mala', 'tops', 'mangalsutra', 'bali', 'jhumka', 'kada', 'payal', 'toe_ring', 'rudraksha', 'anklet', 'brooch', 'other_jewellery']).optional(),
   "weight": zod.number().optional(),
   "purity": zod.string().optional(),
   "quantity": zod.number().optional(),
@@ -164,7 +164,7 @@ export const UpdateProductBody = zod.object({
 export const UpdateProductResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
-  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces']),
+  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces', 'lucky', 'bracelet', 'mala', 'tops', 'mangalsutra', 'bali', 'jhumka', 'kada', 'payal', 'toe_ring', 'rudraksha', 'anklet', 'brooch', 'other_jewellery']),
   "weight": zod.number(),
   "purity": zod.string(),
   "quantity": zod.number(),
@@ -726,7 +726,7 @@ export const GetPendingPaymentsResponse = zod.array(GetPendingPaymentsResponseIt
 export const GetInventoryAlertsResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
-  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces']),
+  "category": zod.enum(['chains', 'earrings', 'pendants', 'rings', 'bangles', 'necklaces', 'lucky', 'bracelet', 'mala', 'tops', 'mangalsutra', 'bali', 'jhumka', 'kada', 'payal', 'toe_ring', 'rudraksha', 'anklet', 'brooch', 'other_jewellery']),
   "weight": zod.number(),
   "purity": zod.string(),
   "quantity": zod.number(),

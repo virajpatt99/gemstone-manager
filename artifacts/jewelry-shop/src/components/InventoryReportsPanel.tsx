@@ -226,7 +226,7 @@ export default function InventoryReportsPanel() {
     if (col === "created_at") return "min-w-[8.5rem] max-w-[9.5rem] text-[11px] leading-snug whitespace-normal";
     if (col === "movement_type") return "min-w-[5.5rem] max-w-[7.5rem] text-[11px] leading-snug whitespace-normal break-words";
     if (col === "product_name" || col === "name" || col === "material_name") {
-      return "min-w-[6rem] max-w-[10rem] text-[11px] leading-snug whitespace-normal break-words";
+      return "min-w-[6rem] max-w-[14rem] text-[11px] leading-snug whitespace-normal break-words";
     }
     if (col === "reference" || col === "reason") {
       return "min-w-[4rem] max-w-[8rem] text-[11px] leading-snug whitespace-normal break-words";

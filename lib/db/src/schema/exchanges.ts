@@ -57,6 +57,8 @@ export const exchangeReplacementItemsTable = pgTable("exchange_replacement_items
   taxableValue: text("taxable_value"),
   gstAmount: text("gst_amount"),
   lineTotal: text("line_total"),
+  pricingMode: text("pricing_mode"),
+  designPrice: text("design_price"),
   notes: text("notes"),
 });
 

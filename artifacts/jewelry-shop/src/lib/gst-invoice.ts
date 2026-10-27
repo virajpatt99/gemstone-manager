@@ -1,7 +1,7 @@
 import { formatPurityLabel } from "./purity";
 import type { Language } from "./i18n";
 import { getInvoiceLabels, getPaymentMethodLabel } from "./invoice-i18n";
-import { lineItemDisplayName } from "./itemDisplay";
+import { lineItemDisplayName, productDisplayName } from "./itemDisplay";
 import { amountWordsCore } from "./amount-in-words";
 import {
   INVOICE_FIELD_ID,
@@ -77,6 +77,10 @@ export type InvoiceItem = {
   productId?: number | null;
   /** Optional Hallmark Unique ID for this invoice line. */
   huid?: string | null;
+  /** Snapshotted sale-line pricing. Absent on older invoices, which stay metal plus making charge. */
+  pricingMode?: string | null;
+  /** Per-piece pre-GST design price. Set only for fixed design pricing. */
+  designPrice?: number | null;
 };
 
 export type InvoiceCustomer = {
@@ -228,7 +232,10 @@ function buildItemRowValues(
   serial: number,
   lang: Language,
 ): InvoiceItemRowValues {
-  const lineRate = item.metalRate != null && item.metalRate > 0 ? item.metalRate : sale.metalRate;
+  const fixedDesign = item.pricingMode === "fixed_design_price" && item.designPrice != null && item.designPrice > 0;
+  const lineRate = fixedDesign
+    ? item.designPrice!
+    : (item.metalRate != null && item.metalRate > 0 ? item.metalRate : sale.metalRate);
   // Use sale-line HSN when present. Do not invent 7113 for legacy lines missing a snapshot.
   const storedHsn = item.hsnCode != null ? String(item.hsnCode).trim() : "";
   const hsn = storedHsn || "";
@@ -245,8 +252,8 @@ function buildItemRowValues(
     grossWeight: item.grossWeight,
     netWeight: item.netWeight,
     rate: fmtPlain(lineRate),
-    making: fmtPlain(num(item.makingChargeAmount)),
-    amount: fmtPlain(num(item.metalValue)),
+    making: fmtPlain(fixedDesign ? 0 : num(item.makingChargeAmount)),
+    amount: fmtPlain(fixedDesign ? 0 : num(item.metalValue)),
     taxable: fmtPlain(num(item.taxableValue)),
   };
 }
@@ -845,7 +852,11 @@ export function invoiceFromExchange(ex: any, lang: Language = "en"): InvoiceSnap
       ? parseFloat(String(it.makingChargeValue)) || null
       : null;
     return {
-      name: lineItemDisplayName(it, lang) || L.replacementItem,
+      name: productDisplayName({
+        name: lineItemDisplayName(it, lang) || L.replacementItem,
+        variantColor: it.variantColor ?? it.variant_color,
+        itemTypeKey: it.itemTypeKey ?? it.item_type_key,
+      }, lang) || L.replacementItem,
       purity: it.purity,
       metalType: it.metalType,
       pcs: parseInt(String(it.quantity)) || 1,
@@ -859,8 +870,15 @@ export function invoiceFromExchange(ex: any, lang: Language = "en"): InvoiceSnap
       gstAmount: parseFloat(String(it.gstAmount)) || 0,
       lineTotal: parseFloat(String(it.lineTotal)) || 0,
       hsnCode: JEWELLERY_HSN_CODE,
-      barcode: barcodeFromProductId(it.productId, it.barcode),
+      barcode: barcodeFromProductId(it.productId, it.productBarcode ?? it.barcode),
       productId: it.productId ?? null,
+      pricingMode: it.pricingMode ?? it.pricing_mode ?? null,
+      designPrice: (() => {
+        const raw = it.designPrice ?? it.design_price;
+        if (raw == null || String(raw).trim() === "") return null;
+        const amount = parseFloat(String(raw));
+        return Number.isFinite(amount) ? amount : null;
+      })(),
     };
   });
   const subtotal = items.reduce((a: number, it: InvoiceItem) => a + it.taxableValue, 0);
@@ -922,6 +940,13 @@ export function invoiceFromSavedSale(s: any, customer?: any, lang: Language = "e
       })(),
       productId: it.productId ?? null,
       huid: it.huid ?? null,
+      pricingMode: it.pricingMode ?? it.pricing_mode ?? null,
+      designPrice: (() => {
+        const raw = it.designPrice ?? it.design_price;
+        if (raw == null || String(raw).trim() === "") return null;
+        const amount = parseFloat(String(raw));
+        return Number.isFinite(amount) ? amount : null;
+      })(),
     };
   });
   const subtotal = items.reduce((a: number, it: InvoiceItem) => a + it.taxableValue, 0);

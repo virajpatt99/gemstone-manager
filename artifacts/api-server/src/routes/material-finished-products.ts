@@ -11,7 +11,9 @@ import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import {
   allocateProductDisplayCode,
   getJewelleryItemType,
+  isProductCategory,
   validateMetalPurity,
+  type ProductCategory,
   type ProductMetal,
 } from "@workspace/jewellery-items";
 import { createPostgresBusinessRefCounterAdapter } from "../lib/businessRefCounter";
@@ -43,8 +45,6 @@ import {
 
 const router = Router();
 
-const PRODUCT_CATEGORIES = new Set(["chains", "earrings", "pendants", "rings", "bangles", "necklaces"]);
-type ProductCategory = "chains" | "earrings" | "pendants" | "rings" | "bangles" | "necklaces";
 
 function resolveProductMetal(value: unknown): ProductMetal {
   return value === "silver" ? "silver" : "gold";
@@ -250,7 +250,7 @@ router.post("/material-finished-products", requireStaff, async (req, res) => {
     }
     const categoryRaw = typeof category === "string" ? category.trim() : "";
     const resolvedCategory = categoryRaw || null;
-    if (resolvedCategory && !PRODUCT_CATEGORIES.has(resolvedCategory)) {
+    if (resolvedCategory && !isProductCategory(resolvedCategory)) {
       res.status(400).json({ error: "Invalid category" });
       return;
     }

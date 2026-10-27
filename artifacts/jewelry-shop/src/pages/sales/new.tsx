@@ -22,7 +22,8 @@ import {
   type InvoiceSnapshot,
 } from "@/lib/gst-invoice";
 import { derivePaymentStatus } from "@/lib/invoice-template-layout";
-import { lineItemDisplayName, productDisplayName } from "@/lib/itemDisplay";
+import { productDisplayName } from "@/lib/itemDisplay";
+import { appendVariantColor, isFixedDesignPrice, isVariantActive, productDesignPrice } from "@workspace/jewellery-items";
 import { categoryLabel } from "@/lib/categoryLabels";
 import { getPaymentMethodLabel } from "@/lib/invoice-i18n";
 import { STICKY_ABOVE_BOTTOM_NAV_CLASS } from "@/lib/layoutConstants";
@@ -237,8 +238,21 @@ export default function NewSalePage() {
     if (net > gross && gross > 0) gross = net;
 
     const mcVal = Math.max(0, parseFloat(it.makingChargeValue) || 0);
-    if (net <= 0) {
-      return { net, gross, stone: Math.max(0, gross - net), pcs, metalValue: 0, making: 0, taxable: 0, gst: 0, lineTotal: 0, valid: false };
+    const fixedDesign = isFixedDesignPrice(it.product);
+    const designPrice = productDesignPrice(it.product) ?? 0;
+    if (net <= 0 || (fixedDesign && designPrice <= 0)) {
+      return { net, gross, stone: Math.max(0, gross - net), pcs, metalValue: 0, making: 0, taxable: 0, gst: 0, lineTotal: 0, valid: false, fixedDesign, designPrice };
+    }
+    if (fixedDesign) {
+      const rawTaxable = designPrice * pcs;
+      const rawGst = rawTaxable * 0.03;
+      const rawLineTotal = rawTaxable + rawGst;
+      return {
+        net, gross, stone: Math.max(0, gross - net), pcs,
+        metalValue: 0, making: 0,
+        taxable: roundMoney(rawTaxable), gst: roundMoney(rawGst), lineTotal: roundMoney(rawLineTotal),
+        valid: true, fixedDesign: true, designPrice,
+      };
     }
 
     const rawMetalValue = rate > 0 ? rate * net * pcs : 0;
@@ -256,7 +270,7 @@ export default function NewSalePage() {
     const itemGst = roundMoney(rawGst);
     const lineTotal = roundMoney(rawLineTotal);
     const valid = net > 0;
-    return { net, gross, stone: Math.max(0, gross - net), pcs, metalValue, making, taxable, gst: itemGst, lineTotal, valid };
+    return { net, gross, stone: Math.max(0, gross - net), pcs, metalValue, making, taxable, gst: itemGst, lineTotal, valid, fixedDesign: false, designPrice: 0 };
   };
   const hasCustomOrderLine = lineItems.some((it) => it.customOrderId != null);
   const computedItems = lineItems.map(computeItem);
@@ -336,6 +350,14 @@ export default function NewSalePage() {
   };
 
   const trySelectProductForSale = (product: any) => {
+    if (!isVariantActive(product)) {
+      toast({
+        title: t("variantInactiveSale"),
+        description: productDisplayName(product, lang),
+        variant: "destructive",
+      });
+      return;
+    }
     if (productNeedsStockBeforeSale(product) || availableQty(product) <= 0) {
       if (canManageStock) {
         openAddStockSheet(product);
@@ -599,11 +621,11 @@ export default function NewSalePage() {
   };
 
   // Build the line-item payload sent to the API and used by the invoice.
-  const itemLabel = (it: LineItem) => lineItemDisplayName({
-    transactionName: it.displayNameOverride,
-    productName: it.product.name,
-    itemTypeKey: it.product.item_type_key ?? it.product.itemTypeKey,
-  }, lang);
+  const itemLabel = (it: LineItem) => {
+    const override = it.displayNameOverride.trim();
+    if (override) return appendVariantColor(override, it.product);
+    return productDisplayName(it.product, lang);
+  };
 
   const buildItems = () => lineItems.map((it, i) => {
     const c = computedItems[i];
@@ -644,7 +666,7 @@ export default function NewSalePage() {
         gstin: customerGstin.trim() || null,
         customerId: selectedCustomer?.id ?? null,
       },
-      items: buildItems().map((it) => ({
+      items: buildItems().map((it, i) => ({
         name: it.name,
         purity: it.purity,
         metalType: it.metalType,
@@ -659,6 +681,8 @@ export default function NewSalePage() {
         barcode: it.barcode,
         productId: it.productId,
         huid: it.huid ?? null,
+        pricingMode: isFixedDesignPrice(lineItems[i]?.product) ? "fixed_design_price" : "metal_plus_making",
+        designPrice: isFixedDesignPrice(lineItems[i]?.product) ? productDesignPrice(lineItems[i]?.product) : null,
         // Preview matches what create will snapshot (7113); persisted on sale_items at save.
         hsnCode: "7113",
       })),
@@ -1043,6 +1067,12 @@ export default function NewSalePage() {
                   <p className="text-[10px] text-muted-foreground mt-1">{t("huidFieldHint")}</p>
                 </div>
 
+                {c.fixedDesign ? (
+                  <div className="mb-3">
+                    <p className="text-[10px] text-muted-foreground font-medium">{t("designPriceLabel")}</p>
+                    <p className="text-sm font-semibold text-foreground">₹{Number(c.designPrice).toLocaleString("en-IN")} · {t("designPriceHint")}</p>
+                  </div>
+                ) : (
                 <div className="mb-3">
                   <label className="block text-[10px] text-muted-foreground mb-1 font-medium">{t("makingChargeField")}</label>
                   <div className="grid grid-cols-[auto_1fr] gap-2 items-center">
@@ -1059,11 +1089,18 @@ export default function NewSalePage() {
                       className="w-full min-w-0 h-10 bg-background border border-border rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm" />
                   </div>
                 </div>
+                )}
 
                 {!c.valid && (
                   <p className="text-xs text-destructive mb-2">{t("validNetWeightRequired")}</p>
                 )}
                 <div className="bg-background rounded-xl p-3 flex flex-col gap-1 text-xs">
+                  {c.fixedDesign ? (
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>{t("designPriceLine")} (₹{Number(c.designPrice).toLocaleString("en-IN")} × {c.pcs})</span><span>{fmt(c.taxable)}</span>
+                    </div>
+                  ) : (
+                    <>
                   <div className="flex justify-between text-muted-foreground">
                     <span>{t("metalCalc")} ({c.net}g × {c.pcs} pc × ₹{metalRate || "0"})</span><span>{fmt(c.metalValue)}</span>
                   </div>
@@ -1075,6 +1112,8 @@ export default function NewSalePage() {
                   <div className="flex justify-between text-muted-foreground">
                     <span>{t("makingLabel")}{it.makingChargeType === "percentage" ? ` (${it.makingChargeValue || 0}%)` : ""}</span><span>{fmt(c.making)}</span>
                   </div>
+                    </>
+                  )}
                   <div className="flex justify-between text-foreground font-bold border-t border-border pt-1 mt-0.5">
                     <span>{t("itemTotalInclGst")}</span><span className="text-primary">{fmt(c.lineTotal)}</span>
                   </div>

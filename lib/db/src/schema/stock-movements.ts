@@ -19,6 +19,9 @@ export const stockMovementsTable = pgTable(
     userId: integer("user_id"),
     userName: text("user_name"),
     reason: text("reason"),
+    /** Name and colour at the time of the movement. Null on older rows. */
+    productLabel: text("product_label"),
+    variantColor: text("variant_color"),
     metadata: jsonb("metadata"),
   },
   (table) => [

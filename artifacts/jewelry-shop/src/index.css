@@ -402,6 +402,12 @@
     backdrop-filter: blur(6px);
   }
 
+  .catalog-just-added {
+    outline: 2px solid hsl(var(--primary));
+    outline-offset: 3px;
+    border-color: hsl(var(--primary));
+  }
+
   .mlj-surface-solid {
     background: hsl(30 16% 11% / 0.92);
     backdrop-filter: blur(8px);

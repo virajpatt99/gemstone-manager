@@ -1,3 +1,5 @@
+import { PRICING_FIXED_DESIGN_PRICE, PRICING_METAL_PLUS_MAKING } from "@workspace/jewellery-items";
+
 /** Mirrors jewelry-shop sales/new.tsx pricing rules. */
 
 export function roundMoney(v: number): number {
@@ -18,6 +20,8 @@ export type SaleLineInput = {
   makingChargeType?: string;
   makingChargeValue?: string | number | null;
   productWeight?: string | null;
+  pricingMode?: string | null;
+  designPrice?: string | number | null;
 };
 
 export type ComputedSaleLine = {
@@ -30,6 +34,9 @@ export type ComputedSaleLine = {
   gstAmount: number;
   lineTotal: number;
   valid: boolean;
+  pricingMode: typeof PRICING_METAL_PLUS_MAKING | typeof PRICING_FIXED_DESIGN_PRICE;
+  /** Per-piece pre-GST price when pricingMode is fixed_design_price. */
+  designPrice: number | null;
 };
 
 const MONEY_TOLERANCE = 0.011;
@@ -52,17 +59,42 @@ export function computeSaleLineItem(input: SaleLineInput, metalRate: number): Co
   if (gross <= 0) gross = net;
   if (net > gross && gross > 0) gross = net;
 
-  if (net <= 0 || metalRate <= 0) {
+  const fixedDesign = input.pricingMode === PRICING_FIXED_DESIGN_PRICE;
+  const invalidLine = {
+    pcs,
+    netWeight: net,
+    grossWeight: gross,
+    metalValue: 0,
+    makingChargeAmount: 0,
+    taxableValue: 0,
+    gstAmount: 0,
+    lineTotal: 0,
+    valid: false,
+    pricingMode: (fixedDesign ? PRICING_FIXED_DESIGN_PRICE : PRICING_METAL_PLUS_MAKING) as ComputedSaleLine["pricingMode"],
+    designPrice: null,
+  };
+  if (net <= 0 || (!fixedDesign && metalRate <= 0)) {
+    return invalidLine;
+  }
+
+  if (fixedDesign) {
+    const unit = roundMoney(parseFloat(String(input.designPrice ?? "")));
+    if (!Number.isFinite(unit) || unit <= 0) return invalidLine;
+    const rawDesign = unit * pcs;
+    const rawGst = rawDesign * SALE_LINE_GST_RATE;
+    const rawLineTotal = rawDesign + rawGst;
     return {
       pcs,
       netWeight: net,
       grossWeight: gross,
       metalValue: 0,
       makingChargeAmount: 0,
-      taxableValue: 0,
-      gstAmount: 0,
-      lineTotal: 0,
-      valid: false,
+      taxableValue: roundMoney(rawDesign),
+      gstAmount: roundMoney(rawGst),
+      lineTotal: roundMoney(rawLineTotal),
+      valid: true,
+      pricingMode: PRICING_FIXED_DESIGN_PRICE,
+      designPrice: unit,
     };
   }
 
@@ -84,6 +116,8 @@ export function computeSaleLineItem(input: SaleLineInput, metalRate: number): Co
     gstAmount: roundMoney(itemGst),
     lineTotal: roundMoney(lineTotal),
     valid: true,
+    pricingMode: PRICING_METAL_PLUS_MAKING,
+    designPrice: null,
   };
 }
 

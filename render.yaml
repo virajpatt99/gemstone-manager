@@ -1,5 +1,8 @@
 # Render Blueprint — one web service that serves both the API and the web UI.
-# Deploy: push to GitHub → Render dashboard → New → Blueprint → pick this repo →
+# This Blueprint defines the PRODUCTION service only. Never create, sync or extend it for staging;
+# staging is a separate Free web service created manually in the dashboard (branch `staging`,
+# auto-deploy off) — see scripts/reports/phase7-staging-deployment-plan.md.
+# Production setup: push to GitHub → Render dashboard → New → Blueprint → pick this repo →
 # then set the 4 secret env vars (marked sync:false) in the dashboard.
 services:
   - type: web

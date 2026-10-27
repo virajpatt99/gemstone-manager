@@ -8,6 +8,7 @@ import {
 import type { Language } from "@/lib/i18n";
 import { useLang } from "@/contexts/LangContext";
 import { VoiceAwareInput } from "@/components/VoiceAwareField";
+import { ItemTypeIcon } from "@/components/itemTypeIcons";
 
 export type ItemTypePickerVariant = "default" | "purchase-material" | "purchase-finished";
 
@@ -145,19 +146,26 @@ export function ItemTypePicker({
     <div className="space-y-3" ref={containerRef}>
       <div className="relative">
         <label className="text-sm font-medium text-muted-foreground">{t("itemType")}</label>
-        <VoiceAwareInput
-          type="text"
-          role="combobox"
-          aria-expanded={open}
-          aria-autocomplete="list"
-          autoComplete="off"
-          value={inputValue}
-          onChange={handleInputChange}
-          onFocus={handleFocus}
-          onKeyDown={handleKeyDown}
-          placeholder={t("searchItemType")}
-          className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-        />
+        <div className="relative mt-1">
+          {selected && !open && (
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2">
+              <ItemTypeIcon itemKey={selected.key} size={16} />
+            </span>
+          )}
+          <VoiceAwareInput
+            type="text"
+            role="combobox"
+            aria-expanded={open}
+            aria-autocomplete="list"
+            autoComplete="off"
+            value={inputValue}
+            onChange={handleInputChange}
+            onFocus={handleFocus}
+            onKeyDown={handleKeyDown}
+            placeholder={t("searchItemType")}
+            className={`w-full rounded-xl border border-border bg-background py-2 text-sm ${selected && !open ? "pl-9 pr-3" : "px-3"}`}
+          />
+        </div>
         {open && optionCount > 0 && (
           <div
             className="absolute z-50 mt-1 w-full max-h-48 overflow-y-auto rounded-xl border border-border bg-card shadow-lg divide-y divide-border"
@@ -183,11 +191,12 @@ export function ItemTypePicker({
                   type="button"
                   role="option"
                   aria-selected={activeIndex === optIdx}
-                  className={`w-full text-left px-3 py-2.5 text-sm hover:bg-primary/5 ${value === item.key ? "text-primary" : ""} ${activeIndex === optIdx ? "bg-primary/10 font-medium" : ""}`}
+                  className={`flex w-full items-center gap-2 text-left px-3 py-2 text-sm hover:bg-primary/5 ${value === item.key ? "text-primary" : ""} ${activeIndex === optIdx ? "bg-primary/10 font-medium" : ""}`}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => selectMaster(item.key, item)}
                 >
-                  {getItemDisplayName({ itemTypeKey: item.key }, lang as Language)}
+                  <ItemTypeIcon itemKey={item.key} className="text-muted-foreground" />
+                  <span className="min-w-0">{getItemDisplayName({ itemTypeKey: item.key }, lang as Language)}</span>
                 </button>
               );
             })}

@@ -121,6 +121,9 @@ export function matchSaleCreateBusinessError(err: unknown): string | null {
   if (domain?.code === "INSUFFICIENT_STOCK") return domain.message;
   if (domain?.code === "HUID_PIECE") return domain.message;
   if (domain?.code === "HUID_TAKEN") return domain.message;
+  if (domain?.code === "DESIGN_NOT_SELLABLE") return domain.message;
+  if (domain?.code === "VARIANT_INACTIVE") return domain.message;
+  if (domain?.code === "PRICING_CHANGED") return domain.message;
   if (domain?.code === "CUSTOM_ORDER_NOT_FOUND") return domain.message;
   if (domain?.code === "CUSTOM_ORDER_INVALID") return domain.message;
 
@@ -138,6 +141,9 @@ export function resolveSaleCreateError(err: unknown): { status: number; error: s
   }
   if (domain?.code === "NOT_FOUND") {
     return { status: 404, error: domain.message || "Not found" };
+  }
+  if (domain?.code === "PRICING_CHANGED") {
+    return { status: 409, error: domain.message || "This product's price changed. Add it to the bill again." };
   }
   const businessError = matchSaleCreateBusinessError(err);
   if (businessError) return { status: 400, error: businessError };
@@ -196,6 +202,8 @@ export function matchExchangeConfirmBusinessError(err: unknown): string | null {
   const domain = getDomainError(err);
   if (domain?.code === "PRODUCT_NOT_FOUND") return domain.message;
   if (domain?.code === "INSUFFICIENT_STOCK") return domain.message;
+  if (domain?.code === "DESIGN_NOT_SELLABLE") return domain.message;
+  if (domain?.code === "VARIANT_INACTIVE") return domain.message;
   if (domain?.code === "MISSING_ITEMS") return domain.message;
 
   const message = safeBusinessMessage(err);
@@ -239,6 +247,9 @@ export function resolveExchangeConfirmError(err: unknown): { status: number; err
   }
   if (domain?.code === "INVALID_PRICING") {
     return { status: 400, error: domain.message };
+  }
+  if (domain?.code === "PRICING_CHANGED") {
+    return { status: 409, error: domain.message };
   }
 
   const message = safeBusinessMessage(err);

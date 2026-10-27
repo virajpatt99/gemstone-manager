@@ -1019,7 +1019,7 @@ components:
           type: string
         category:
           type: string
-          enum: [chains, earrings, pendants, rings, bangles, necklaces]
+          enum: [chains, earrings, pendants, rings, bangles, necklaces, lucky, bracelet, mala, tops, mangalsutra, bali, jhumka, kada, payal, toe_ring, rudraksha, anklet, brooch, other_jewellery]
         weight:
           type: number
         purity:
@@ -1050,7 +1050,7 @@ components:
           type: string
         category:
           type: string
-          enum: [chains, earrings, pendants, rings, bangles, necklaces]
+          enum: [chains, earrings, pendants, rings, bangles, necklaces, lucky, bracelet, mala, tops, mangalsutra, bali, jhumka, kada, payal, toe_ring, rudraksha, anklet, brooch, other_jewellery]
         weight:
           type: number
         purity:
@@ -1070,7 +1070,7 @@ components:
           type: string
         category:
           type: string
-          enum: [chains, earrings, pendants, rings, bangles, necklaces]
+          enum: [chains, earrings, pendants, rings, bangles, necklaces, lucky, bracelet, mala, tops, mangalsutra, bali, jhumka, kada, payal, toe_ring, rudraksha, anklet, brooch, other_jewellery]
         weight:
           type: number
         purity:

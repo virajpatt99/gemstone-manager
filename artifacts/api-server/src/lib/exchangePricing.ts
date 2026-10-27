@@ -1,5 +1,6 @@
+import { PRICING_FIXED_DESIGN_PRICE, PRICING_METAL_PLUS_MAKING } from "@workspace/jewellery-items";
 import { normalizeMetalType, parseMoney } from "./exchangeHelpers";
-import { assertSubmittedMoney, moneyMatches, roundMoney } from "./saleCalculation";
+import { assertSubmittedMoney, computeSaleLineItem, moneyMatches, roundMoney } from "./saleCalculation";
 
 export const EXCHANGE_GST_RATE = 0.03;
 
@@ -31,6 +32,18 @@ export type ReplacementLineInput = {
   gstAmount?: string | number | null;
   lineTotal?: string | number | null;
   notes?: string | null;
+  /** Set by the server from the product row. Client values are ignored until then. */
+  pricingMode?: string | null;
+  designPrice?: string | null;
+};
+
+export type ReplacementProductPricing = {
+  pricingMode?: string | null;
+  designPrice?: string | null;
+  trackingMode?: string | null;
+  deactivatedAt?: unknown;
+  name?: string | null;
+  variantColor?: string | null;
 };
 
 function parseRequiredMoney(raw: unknown, label: string, lineNum: number): number | string {
@@ -91,6 +104,10 @@ export function validateReplacementLine(item: ReplacementLineInput, index: numbe
     return `Replacement item ${lineNum}: weight must be greater than zero`;
   }
 
+  if (item.pricingMode === PRICING_FIXED_DESIGN_PRICE) {
+    return validateFixedDesignReplacementLine(item, lineNum, qty, weight);
+  }
+
   const metalRate = parseFloat(String(item.metalRate ?? ""));
   if (!Number.isFinite(metalRate) || metalRate <= 0) {
     return `Replacement item ${lineNum}: metal rate must be greater than zero`;
@@ -141,6 +158,122 @@ export function validateReplacementLine(item: ReplacementLineInput, index: numbe
   }
 
   return null;
+}
+
+function validateFixedDesignReplacementLine(
+  item: ReplacementLineInput,
+  lineNum: number,
+  qty: number,
+  weight: number,
+): string | null {
+  const computed = computeSaleLineItem({
+    pcs: qty,
+    netWeight: String(weight),
+    productWeight: String(weight),
+    pricingMode: PRICING_FIXED_DESIGN_PRICE,
+    designPrice: item.designPrice,
+  }, 0);
+  if (!computed.valid || computed.designPrice == null) {
+    return `Replacement item ${lineNum}: fixed design price is missing`;
+  }
+
+  const metalValueRaw = parseRequiredMoney(item.metalValue, "metalValue", lineNum);
+  if (typeof metalValueRaw === "string") return metalValueRaw;
+  const makingRaw = parseRequiredMoney(item.makingChargeAmount, "makingChargeAmount", lineNum);
+  if (typeof makingRaw === "string") return makingRaw;
+  const taxableRaw = parseRequiredMoney(item.taxableValue, "taxableValue", lineNum);
+  if (typeof taxableRaw === "string") return taxableRaw;
+  const gstRaw = parseRequiredMoney(item.gstAmount, "gstAmount", lineNum);
+  if (typeof gstRaw === "string") return gstRaw;
+  const lineTotalRaw = parseRequiredMoney(item.lineTotal, "lineTotal", lineNum);
+  if (typeof lineTotalRaw === "string") return lineTotalRaw;
+
+  if (!moneyMatches(metalValueRaw, 0)) {
+    return `Replacement item ${lineNum}: metalValue does not match server calculation`;
+  }
+  if (!moneyMatches(makingRaw, 0)) {
+    return `Replacement item ${lineNum}: makingChargeAmount does not match server calculation`;
+  }
+  if (!moneyMatches(taxableRaw, computed.taxableValue)) {
+    return `Replacement item ${lineNum}: taxableValue does not match server calculation`;
+  }
+  if (!moneyMatches(gstRaw, computed.gstAmount)) {
+    return `Replacement item ${lineNum}: gstAmount does not match server calculation`;
+  }
+  if (!moneyMatches(lineTotalRaw, computed.lineTotal)) {
+    return `Replacement item ${lineNum}: lineTotal does not match server calculation`;
+  }
+  return null;
+}
+
+/**
+ * Prices one replacement from the saved product. Fixed design prices come from
+ * the database. Ordinary products keep the submitted metal-plus-making amounts.
+ * A client pricing mode is never trusted: the product row decides the mode.
+ */
+export function applyProductPricingToReplacementLine(
+  item: ReplacementLineInput,
+  product: ReplacementProductPricing | null,
+  index: number,
+): { line: ReplacementLineInput; error: string | null } {
+  const lineNum = index + 1;
+  if (product?.trackingMode === "design") {
+    return { line: item, error: `Choose a colour of ${product.name ?? "this design"}` };
+  }
+  if (product?.deactivatedAt) {
+    const inactiveLabel = product.variantColor
+      ? `${product.name ?? "Colour"} · ${product.variantColor}`
+      : (product.name ?? "This colour");
+    return { line: item, error: `${inactiveLabel} is not available for new sales` };
+  }
+
+  const fixed = product?.pricingMode === PRICING_FIXED_DESIGN_PRICE;
+  if (!fixed) {
+    return {
+      line: {
+        ...item,
+        pricingMode: PRICING_METAL_PLUS_MAKING,
+        designPrice: null,
+      },
+      error: null,
+    };
+  }
+
+  const computed = computeSaleLineItem({
+    pcs: item.quantity,
+    netWeight: item.weight != null ? String(item.weight) : null,
+    productWeight: item.weight != null ? String(item.weight) : null,
+    pricingMode: PRICING_FIXED_DESIGN_PRICE,
+    designPrice: product?.designPrice,
+  }, 0);
+  if (!computed.valid || computed.designPrice == null) {
+    return { line: item, error: `Replacement item ${lineNum}: fixed design price is missing` };
+  }
+
+  const mismatch = [
+    assertSubmittedMoney(`Replacement item ${lineNum} metalValue`, item.metalValue, 0),
+    assertSubmittedMoney(`Replacement item ${lineNum} makingChargeAmount`, item.makingChargeAmount, 0),
+    assertSubmittedMoney(`Replacement item ${lineNum} taxableValue`, item.taxableValue, computed.taxableValue),
+    assertSubmittedMoney(`Replacement item ${lineNum} gstAmount`, item.gstAmount, computed.gstAmount),
+    assertSubmittedMoney(`Replacement item ${lineNum} lineTotal`, item.lineTotal, computed.lineTotal),
+  ].find((msg) => msg);
+  if (mismatch) return { line: item, error: mismatch };
+
+  return {
+    line: {
+      ...item,
+      pricingMode: PRICING_FIXED_DESIGN_PRICE,
+      designPrice: computed.designPrice.toFixed(2),
+      metalValue: computed.metalValue.toFixed(2),
+      makingChargeType: "fixed",
+      makingChargeValue: null,
+      makingChargeAmount: computed.makingChargeAmount.toFixed(2),
+      taxableValue: computed.taxableValue.toFixed(2),
+      gstAmount: computed.gstAmount.toFixed(2),
+      lineTotal: computed.lineTotal.toFixed(2),
+    },
+    error: null,
+  };
 }
 
 export function sumReturnedExchangeValue(items: ReturnedLineInput[]): number {

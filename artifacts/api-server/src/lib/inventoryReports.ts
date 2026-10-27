@@ -1,4 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
+import { movementProductLabel } from "@workspace/jewellery-items";
 import type { DateRange } from "./reportStats";
 import type { InventoryReportFilters } from "./reportFilters";
 import { roundWeight3 } from "./weightMath";
@@ -156,28 +157,118 @@ export async function queryStockMovements(
       ROUND(CAST(m.quantity_delta AS DECIMAL) * CAST(p.weight AS DECIMAL), 3) AS movement_weight_grams,
       m.user_name,
       m.reason,
-      p.name AS product_name,
+      m.product_label,
+      m.variant_color AS movement_variant_color,
+      p.name AS product_name_current,
+      p.variant_color AS product_variant_color,
       p.barcode,
       p.display_code,
       p.metal_type,
-      p.purity
+      p.purity,
+      parent.name AS parent_name,
+      sale_line.description AS sale_description,
+      sale_line.variant_color AS sale_variant_color,
+      returned_sale.description AS returned_sale_description,
+      returned_sale.variant_color AS returned_sale_variant_color,
+      exchange_line.description AS exchange_description
     FROM stock_movements m
     INNER JOIN products p ON p.id = m.product_id
+    LEFT JOIN products parent ON parent.id = p.parent_product_id
+    LEFT JOIN LATERAL (
+      SELECT si.description, si.variant_color
+      FROM sale_items si
+      WHERE m.entity_type = 'sale'
+        AND si.sale_id = m.entity_id
+        AND si.product_id = m.product_id
+      ORDER BY si.id
+      LIMIT 1
+    ) sale_line ON TRUE
+    LEFT JOIN LATERAL (
+      SELECT eri.original_sale_item_id
+      FROM exchange_returned_items eri
+      WHERE m.movement_type = 'exchange_return'
+        AND m.entity_type = 'exchange'
+        AND eri.exchange_id = m.entity_id
+        AND eri.product_id = m.product_id
+      ORDER BY eri.id
+      LIMIT 1
+    ) returned ON TRUE
+    LEFT JOIN sale_items returned_sale ON returned_sale.id = returned.original_sale_item_id
+    LEFT JOIN LATERAL (
+      SELECT er.description
+      FROM exchange_replacement_items er
+      WHERE m.movement_type = 'exchange_replacement'
+        AND m.entity_type = 'exchange'
+        AND er.exchange_id = m.entity_id
+        AND er.product_id = m.product_id
+      ORDER BY er.id
+      LIMIT 1
+    ) exchange_line ON TRUE
     WHERE ${movementDateWhere(range, "m.created_at")}
       AND ${typeFilter}
       AND ${metalFilter(filters, "p.metal_type")}
       AND ${searchFilter(
         filters,
         "p.name",
-        "p.barcode",
+        "COALESCE(parent.name, '')",
+        "COALESCE(p.variant_color, '')",
+        "COALESCE(m.variant_color, '')",
+        "COALESCE(m.product_label, '')",
+        "COALESCE(p.barcode, '')",
+        "COALESCE(parent.barcode, '')",
         "COALESCE(p.display_code, '')",
-        "m.reference",
+        "COALESCE(parent.display_code, '')",
+        "COALESCE(m.reason, '')",
         "COALESCE(m.reference, '')",
+        "COALESCE(sale_line.description, '')",
+        "COALESCE(sale_line.variant_color, '')",
+        "COALESCE(returned_sale.description, '')",
+        "COALESCE(returned_sale.variant_color, '')",
+        "COALESCE(exchange_line.description, '')",
+        "(p.name || ' · ' || COALESCE(p.variant_color, ''))",
+        "(COALESCE(parent.name, '') || ' · ' || COALESCE(p.variant_color, ''))",
+        "(CASE WHEN COALESCE(m.reason, '') ILIKE 'Opening stock · %' THEN p.name || ' · ' || TRIM(SUBSTRING(m.reason FROM 'Opening stock · (.*)$')) ELSE '' END)",
       )}
     ORDER BY m.created_at DESC, m.id DESC
     LIMIT 2000
   `);
-  return rows.rows as Record<string, unknown>[];
+  return (rows.rows as Record<string, unknown>[]).map(presentStockMovement);
+}
+
+function textOf(row: Record<string, unknown>, key: string): string | null {
+  const value = row[key];
+  if (value == null) return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
+/** Keep the report columns stable and show the historical variant name when one is known. */
+function presentStockMovement(row: Record<string, unknown>): Record<string, unknown> {
+  const label = movementProductLabel({
+    productName: textOf(row, "product_name_current"),
+    variantColor: textOf(row, "product_variant_color"),
+    labelSnapshot: textOf(row, "product_label"),
+    colorSnapshot: textOf(row, "movement_variant_color"),
+    saleDescription: textOf(row, "sale_description") ?? textOf(row, "returned_sale_description"),
+    saleVariantColor: textOf(row, "sale_variant_color") ?? textOf(row, "returned_sale_variant_color"),
+    exchangeDescription: textOf(row, "exchange_description"),
+    movementType: textOf(row, "movement_type"),
+    reason: textOf(row, "reason"),
+  });
+  const {
+    product_label: _productLabel,
+    movement_variant_color: _movementColor,
+    product_name_current: _currentName,
+    product_variant_color: _currentColor,
+    parent_name: _parentName,
+    sale_description: _saleDescription,
+    sale_variant_color: _saleColor,
+    returned_sale_description: _returnedDescription,
+    returned_sale_variant_color: _returnedColor,
+    exchange_description: _exchangeDescription,
+    ...rest
+  } = row;
+  return { ...rest, product_name: label.name };
 }
 
 export async function queryMaterialMovements(

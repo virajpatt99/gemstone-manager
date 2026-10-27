@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import {
   api,
+  assertSqlTargetIsVerifyDb,
   cleanupTracked,
   createTracker,
   e2eMobile,
@@ -165,6 +166,7 @@ try {
   if (process.env.DATABASE_URL && lotId2) {
     const client = new Client({ connectionString: process.env.DATABASE_URL });
     await client.connect();
+    await assertSqlTargetIsVerifyDb(client);
     await client.query("UPDATE material_stock_lots SET status = 'cancelled' WHERE id = $1", [lotId2]);
     await client.end();
     const cancelRefine = await api("/material-refinements", owner.cookie, {

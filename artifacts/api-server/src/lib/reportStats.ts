@@ -197,6 +197,8 @@ export function salesExportRowsSql(range: DateRange, metalType?: string) {
       COALESCE(si.pcs, 1) AS pcs,
       COALESCE(si.metal_value, s.metal_value::text) AS item_metal_value,
       COALESCE(si.making_charge_amount, s.making_charge_amount::text) AS item_making_charge_amount,
+      si.pricing_mode AS item_pricing_mode,
+      si.design_price AS item_design_price,
       COALESCE(si.gst_amount, s.gst_amount::text) AS item_gst_amount,
       COALESCE(NULLIF(TRIM(COALESCE(si.line_total, '')), ''), s.total_amount::text) AS line_total,
       u.name AS sold_by_name

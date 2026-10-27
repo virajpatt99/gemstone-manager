@@ -11,12 +11,13 @@ import {
   defaultPurityForMetal,
   itemTypeToProductCategory,
   isItemTypeApplicableToMetal,
+  PRODUCT_CATEGORY_KEYS,
 } from "@workspace/jewellery-items";
+import { categoryLabel } from "@/lib/categoryLabels";
 import { getPaymentMethodLabel } from "@/lib/invoice-i18n";
 import { VoiceAwareInput, VoiceAwareTextarea } from "@/components/VoiceAwareField";
 
 const fmt = (v: number) => "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const CATEGORIES = ["rings", "chains", "earrings", "pendants", "bangles", "necklaces"];
 
 type IntakeType = "material" | "melt" | "finished" | "restock";
 
@@ -628,7 +629,7 @@ export default function NewPurchasePage() {
                             <label className="text-sm font-medium text-muted-foreground">{t("category")}</label>
                             <select value={it.newCategory} onChange={(e) => updateItem(it.key, { newCategory: e.target.value })}
                               className="mt-1 w-full px-3 py-2 rounded-lg bg-background border border-border text-sm">
-                              {CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
+                              {PRODUCT_CATEGORY_KEYS.map((cat) => <option key={cat} value={cat}>{categoryLabel(cat, lang)}</option>)}
                             </select>
                           </div>
                           <p className="text-xs text-muted-foreground">{t("barcodeAutoHint")}</p>

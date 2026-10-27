@@ -120,8 +120,14 @@ export async function withExtras(product: Record<string, unknown>) {
     gross_weight: p.gross_weight ?? p.grossWeight ?? null,
     making_charge: p.making_charge ?? p.makingCharge ?? "0",
     making_charge_type: p.making_charge_type ?? p.makingChargeType ?? "fixed",
+    pricing_mode: (product as Record<string, unknown>).pricing_mode ?? (product as Record<string, unknown>).pricingMode ?? "metal_plus_making",
+    design_price: (product as Record<string, unknown>).design_price ?? (product as Record<string, unknown>).designPrice ?? null,
     status: p.status ?? "in_stock",
     barcode: p.barcode ?? null,
     item_type_key: p.item_type_key ?? p.itemTypeKey ?? null,
+    tracking_mode: (product as Record<string, unknown>).tracking_mode ?? (product as Record<string, unknown>).trackingMode ?? "labeled",
+    parent_product_id: (product as Record<string, unknown>).parent_product_id ?? (product as Record<string, unknown>).parentProductId ?? null,
+    variant_color: (product as Record<string, unknown>).variant_color ?? (product as Record<string, unknown>).variantColor ?? null,
+    deactivated_at: (product as Record<string, unknown>).deactivated_at ?? (product as Record<string, unknown>).deactivatedAt ?? null,
   };
 }

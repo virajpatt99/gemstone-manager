@@ -2,7 +2,11 @@ import { pgTable, text, serial, timestamp, numeric, integer, pgEnum } from "driz
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
-export const productCategoryEnum = pgEnum("product_category", ["chains", "earrings", "pendants", "rings", "bangles", "necklaces"]);
+export const productCategoryEnum = pgEnum("product_category", [
+  "chains", "earrings", "pendants", "rings", "bangles", "necklaces",
+  "lucky", "bracelet", "mala", "tops", "mangalsutra", "bali", "jhumka", "kada",
+  "payal", "toe_ring", "rudraksha", "anklet", "brooch", "other_jewellery",
+]);
 
 export const productsTable = pgTable("products", {
   id: serial("id").primaryKey(),
@@ -24,12 +28,22 @@ export const productsTable = pgTable("products", {
   grossWeight: text("gross_weight"),
   makingCharge: text("making_charge").default("0"),
   makingChargeType: text("making_charge_type").default("fixed"),
+  /** metal_plus_making (default) or fixed_design_price. Existing rows stay metal_plus_making. */
+  pricingMode: text("pricing_mode").notNull().default("metal_plus_making"),
+  /** Pre-GST selling price per piece. Set only when pricingMode is fixed_design_price. */
+  designPrice: text("design_price"),
   status: text("status").default("in_stock"),
   /** Traceability: product created from owned material (not a new purchase). FK enforced in SQL migration. */
   sourceMaterialLotId: integer("source_material_lot_id"),
   sourceRefinementId: integer("source_refinement_id"),
   sourcePurchaseItemId: integer("source_purchase_item_id"),
   originType: text("origin_type"),
+  /** labeled (existing pieces), quantity (no individual label), design (parent), variant (colour). */
+  trackingMode: text("tracking_mode").default("labeled"),
+  parentProductId: integer("parent_product_id"),
+  variantColor: text("variant_color"),
+  /** Set when a colour variant is deactivated. Null means the variant can be sold. */
+  deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

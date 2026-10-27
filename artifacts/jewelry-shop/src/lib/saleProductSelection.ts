@@ -1,4 +1,5 @@
 import type { AppLanguage } from "@workspace/jewellery-items";
+import { isDesignParent, isVariantActive } from "@workspace/jewellery-items";
 import { productDisplayName } from "./itemDisplay.ts";
 import { isInventoryCatalogProduct } from "../../../../lib/jewellery-items/src/inventoryCatalog.ts";
 import { productNeedsStockBeforeSale } from "./saleStockIntake.ts";
@@ -6,7 +7,12 @@ import { productNeedsStockBeforeSale } from "./saleStockIntake.ts";
 const SEARCH_LANGS: AppLanguage[] = ["en", "gu", "hi"];
 
 function productNameHaystack(product: any): string {
-  const parts = [String(product.name ?? "")];
+  const parts = [
+    String(product.name ?? ""),
+    String(product.variant_color ?? product.variantColor ?? ""),
+    String(product.barcode ?? ""),
+    String(product.display_code ?? product.displayCode ?? ""),
+  ];
   for (const language of SEARCH_LANGS) {
     parts.push(productDisplayName(product, language));
   }
@@ -17,7 +23,7 @@ export function isProductSelectableForSale(
   product: { quantity?: number | string | null; status?: string | null },
   availableQty: number,
 ): boolean {
-  return !productNeedsStockBeforeSale(product) && availableQty > 0;
+  return !isDesignParent(product) && isVariantActive(product) && !productNeedsStockBeforeSale(product) && availableQty > 0;
 }
 
 /** Name search for normal billing — empty query shows nothing; in-stock only when searching. */
@@ -54,7 +60,10 @@ export function filterSalePickerProducts(
         return barcode.includes(q);
       });
     } else if (mode === "name") {
-      filtered = products.filter((p) => String(p.name ?? "").toLowerCase().includes(q));
+      filtered = products.filter((p) => {
+        const color = String(p.variant_color ?? p.variantColor ?? "").toLowerCase();
+        return String(p.name ?? "").toLowerCase().includes(q) || color.includes(q);
+      });
     } else {
       filtered = products.filter((p) => String(p.id).includes(q));
     }
@@ -85,11 +94,11 @@ export function findExactSaleProduct(
 
   if (mode === "barcode") {
     const lower = q.toLowerCase();
-    return (
+    const match =
       products.find((p) => String(p.barcode ?? "").toLowerCase() === lower) ??
       products.find((p) => String(p.display_code ?? p.displayCode ?? "").toLowerCase() === lower) ??
-      null
-    );
+      null;
+    return match && !isDesignParent(match) ? match : null;
   }
   if (mode === "id") {
     const id = parseInt(q, 10);

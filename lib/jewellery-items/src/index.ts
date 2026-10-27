@@ -111,7 +111,7 @@ export const JEWELLERY_ITEM_TYPES: readonly JewelleryItemType[] = [
   { key: "silver_bracelet", en: "Silver Bracelet", gu: "ચાંદીનું બ્રેસલેટ", hi: "चांदी का ब्रेसलेट", category: "bangle", metals: ["silver"], aliases: ["silver bracelet"] },
   { key: "silver_kada", en: "Silver Kada", gu: "ચાંદીનો કડા", hi: "चांदी का कड़ा", category: "bangle", metals: ["silver"], aliases: ["silver kada", "chandi kada"] },
   { key: "silver_pendant", en: "Silver Pendant", gu: "ચાંદીનું પેન્ડન્ટ", hi: "चांदी का पेंडेंट", category: "pendant", metals: ["silver"], aliases: ["silver pendant", "chandi pendant"] },
-  { key: "kamarbandh", en: "Kamarbandh", gu: "કમરબંધ", hi: "कमरबंद", category: "waist", metals: ["silver"], aliases: ["kamarbandh", "waist chain", "kamar band"] },
+  { key: "kamarbandh", en: "Kamarbandh", gu: "કમરબંધ", hi: "कमरबंद", category: "waist", metals: ["both"], aliases: ["kamarbandh", "waist chain", "kamar band", "waist belt"] },
   { key: "needle_thread_earring", en: "Needle and Thread Earrings", gu: "સોય દોરાની બુટ્ટી", hi: "सुई धागे की बूटी", category: "earring", metals: ["both"], aliases: ["needle and thread", "sui dhaga", "sui dhaga earring"] },
   { key: "sarnami_pendant", en: "Sarnami Pendant", gu: "સરનામી પેન્ડન્ટ", hi: "सरनामी पेंडेंट", category: "pendant", metals: ["both"], aliases: ["sarnami", "sarnami pendant"] },
   { key: "rudraksha_mala", en: "Rudraksha Mala", gu: "રૂદ્રાક્ષ માળા", hi: "रुद्राक्ष माला", category: "necklace", metals: ["both"], aliases: ["rudraksha mala", "rudraksh mala"] },
@@ -126,6 +126,22 @@ export const JEWELLERY_ITEM_TYPES: readonly JewelleryItemType[] = [
   { key: "circular_ad_stud", en: "Circular A.D. Stud", gu: "સર્ક્યુલર એ.ડી. ટોપ્સ", hi: "सर्कुलर ए.डी. टॉप्स", category: "earring", metals: ["both"], aliases: ["circular ad stud", "circular a.d. stud", "circular ad tops"] },
   { key: "hollow_heart_italy_stud", en: "Hollow Heart Italy Stud", gu: "હોલો હાર્ટ ઇટલી ટોપ્સ", hi: "होलो हार्ट इटली टॉप्स", category: "earring", metals: ["both"], aliases: ["hollow heart", "italy stud", "hollow heart italy"] },
   { key: "javla_madediya", en: "Javla Madediya", gu: "જવલા મડેડિયા", hi: "जवला मडेडिया", category: "earring", metals: ["both"], aliases: ["javla", "madediya", "javla madediya"] },
+  { key: "pendant_set", en: "Pendant Set", gu: "પેન્ડન્ટ સેટ", hi: "पेंडेंट सेट", category: "pendant", metals: ["both"], aliases: ["pendant set", "locket set"] },
+  { key: "necklace_set", en: "Necklace Set", gu: "હાર સેટ", hi: "हार सेट", category: "necklace", metals: ["both"], aliases: ["necklace set", "haar set"] },
+  { key: "earring_set", en: "Earring Set", gu: "ઝુમકા સેટ", hi: "झुमका सेट", category: "earring", metals: ["both"], aliases: ["earring set", "jhumka set"] },
+  { key: "bridal_set", en: "Bridal Set", gu: "લગ્ન સેટ", hi: "ब्राइडल सेट", category: "necklace", metals: ["both"], aliases: ["bridal set", "wedding set", "bridal jewellery"] },
+  { key: "kundan_set", en: "Kundan Set", gu: "કુંદન સેટ", hi: "कुंदन सेट", category: "necklace", metals: ["gold"], aliases: ["kundan jewellery", "kundan set"] },
+  { key: "polki_jewellery", en: "Polki Jewellery", gu: "પોલ્કી દાગીના", hi: "पोल्की आभूषण", category: "other", metals: ["gold"], aliases: ["polki", "polki jewellery"] },
+  { key: "temple_jewellery", en: "Temple Jewellery", gu: "ટેમ્પલ જ્વેલરી", hi: "टेम्पल ज्वेलरी", category: "other", metals: ["gold"], aliases: ["temple jewellery", "temple jewelry"] },
+  { key: "meenakari_jewellery", en: "Meenakari Jewellery", gu: "મીનાકારી", hi: "मीनाकारी आभूषण", category: "other", metals: ["gold"], aliases: ["meenakari", "meenakari jewellery", "enamel"] },
+  { key: "jadau_jewellery", en: "Jadau Jewellery", gu: "જડાઉ દાગીના", hi: "जड़ाऊ आभूषण", category: "other", metals: ["gold"], aliases: ["jadau", "jadaau", "jadau jewellery"] },
+  { key: "antique_jewellery", en: "Antique Jewellery", gu: "એન્ટિક દાગીના", hi: "एंटीक आभूषण", category: "other", metals: ["both"], aliases: ["antique", "antique jewellery"] },
+  { key: "navratna_set", en: "Navratna Set", gu: "નવરત્ન સેટ", hi: "नवरत्न सेट", category: "necklace", metals: ["gold"], aliases: ["navratna jewellery", "navratna set"] },
+  { key: "beaded_bracelet", en: "Beaded Bracelet", gu: "મણકાનું બ્રેસલેટ", hi: "मनके का ब्रेसलेट", category: "bangle", metals: ["both"], aliases: ["beaded bracelet", "bead bracelet"] },
+  { key: "brooch", en: "Brooch", gu: "બ્રોચ", hi: "ब्रोच", category: "other", metals: ["both"], aliases: ["brooch", "broach"] },
+  { key: "cufflinks", en: "Cufflinks", gu: "કફલિંક", hi: "कफलिंक", category: "other", metals: ["both"], aliases: ["cufflinks", "cuff links"] },
+  { key: "tie_pin", en: "Tie Pin", gu: "ટાઈ પિન", hi: "टाई पिन", category: "other", metals: ["both"], aliases: ["tie pin", "tiepin", "lapel pin"] },
+  { key: "other_jewellery", en: "Other Jewellery", gu: "અન્ય દાગીના", hi: "अन्य आभूषण", category: "other", metals: ["both"], aliases: ["other jewellery", "other jewelry", "misc"] },
 ] as const;
 
 const ITEM_BY_KEY = new Map<string, JewelleryItemType>(
@@ -137,8 +153,86 @@ export function getJewelleryItemType(key: string | null | undefined): JewelleryI
   return ITEM_BY_KEY.get(key);
 }
 
-/** Product DB category values (`products.category` enum). */
-export type ProductCategory = "chains" | "earrings" | "pendants" | "rings" | "bangles" | "necklaces";
+/** Compact selector icon. Unknown and legacy keys use the gem fallback. */
+export type ItemTypeIconKey = "gem" | "link" | "circle" | "hexagon" | "sparkles" | "diamond" | "crown" | "sun" | "package";
+
+const ITEM_TYPE_ICON_BY_KEY: Record<string, ItemTypeIconKey> = {
+  bridal_set: "sparkles",
+  necklace_set: "sparkles",
+  earring_set: "sparkles",
+  kundan_set: "sparkles",
+  navratna_set: "sparkles",
+  polki_jewellery: "diamond",
+  jadau_jewellery: "diamond",
+  temple_jewellery: "crown",
+  antique_jewellery: "crown",
+  maang_tikka: "crown",
+  mathapatti: "crown",
+  rudraksha_mala: "sun",
+  rudraksha_bracelet: "sun",
+  rudraksha_pendant: "sun",
+  rudraksha_om_pendant: "sun",
+  om_pendant: "sun",
+  religious_pendant: "sun",
+  other_jewellery: "package",
+  brooch: "package",
+  cufflinks: "package",
+  tie_pin: "package",
+};
+
+const ITEM_TYPE_ICON_BY_CATEGORY: Record<JewelleryCategory, ItemTypeIconKey> = {
+  earring: "gem",
+  nose: "gem",
+  necklace: "link",
+  chain: "link",
+  waist: "link",
+  ring: "circle",
+  bangle: "circle",
+  anklet: "circle",
+  arm: "circle",
+  pendant: "hexagon",
+  other: "package",
+};
+
+export function itemTypeIconKey(key: string | null | undefined): ItemTypeIconKey {
+  if (key && ITEM_TYPE_ICON_BY_KEY[key]) return ITEM_TYPE_ICON_BY_KEY[key];
+  const category = getJewelleryItemType(key)?.category;
+  if (category) return ITEM_TYPE_ICON_BY_CATEGORY[category];
+  return "gem";
+}
+
+/**
+ * Stored `products.category` keys. The original six stay valid for existing rows.
+ * Practical shop groups use their own keys and stay separate from item type keys.
+ */
+export const PRODUCT_CATEGORY_KEYS = [
+  "lucky",
+  "bracelet",
+  "mala",
+  "pendants",
+  "tops",
+  "earrings",
+  "necklaces",
+  "chains",
+  "mangalsutra",
+  "rings",
+  "bali",
+  "jhumka",
+  "kada",
+  "bangles",
+  "payal",
+  "toe_ring",
+  "rudraksha",
+  "anklet",
+  "brooch",
+  "other_jewellery",
+] as const;
+
+export type ProductCategory = (typeof PRODUCT_CATEGORY_KEYS)[number];
+
+export function isProductCategory(value: unknown): value is ProductCategory {
+  return typeof value === "string" && (PRODUCT_CATEGORY_KEYS as readonly string[]).includes(value);
+}
 
 /** Map master item category to product category for new finished products. */
 export function itemTypeToProductCategory(itemTypeKey: string | null | undefined): ProductCategory {
@@ -365,3 +459,56 @@ export {
   isBillOnlyProduct,
   productMatchesLowStockAlert,
 } from "./inventoryCatalog";
+
+export {
+  TRACKING_LABELED,
+  TRACKING_QUANTITY,
+  TRACKING_DESIGN,
+  TRACKING_VARIANT,
+  productTrackingMode,
+  variantColorOf,
+  parentProductIdOf,
+  isDesignParent,
+  isColourVariant,
+  isQuantityTracked,
+  isVariantActive,
+  colourKey,
+  variantAddTargetError,
+  duplicateColourError,
+  renameVariantColour,
+  deactivateVariant,
+  requiresIndividualLabel,
+  productQuantityOf,
+  combinedVariantQuantity,
+  saleDescription,
+  openingStockColour,
+  movementProductLabel,
+  appendVariantColor,
+  parseVariantDrafts,
+  planColourVariants,
+  applySaleStock,
+  restoreSaleStock,
+  findProductByCode,
+  resolveBarcodeForSale,
+  catalogGroups,
+  catalogInventorySummary,
+  catalogCountFor,
+  PRICING_METAL_PLUS_MAKING,
+  PRICING_FIXED_DESIGN_PRICE,
+  productPricingMode,
+  isFixedDesignPrice,
+  productDesignPrice,
+  resolveDesignPricing,
+  emptyCatalogPieceCount,
+  isSellableCatalogProduct,
+  isSoldCatalogPiece,
+  type CatalogPieceCount,
+  type CatalogInventorySummary,
+  type ProductTrackingMode,
+  type ProductPricingMode,
+  type VariantDraft,
+  type PlannedVariant,
+  type StockLine,
+  type StockProduct,
+  type MovementIdentity,
+} from "./productVariants";

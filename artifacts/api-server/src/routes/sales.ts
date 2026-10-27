@@ -26,7 +26,7 @@ import {
 import { isRebillFulfilment, validateCustomOrderSaleLink } from "../lib/customOrderRules";
 import { productTracksInventoryStock } from "../lib/inventoryStock";
 import { normalizeHuid, validateHuidInput } from "../lib/huid";
-import { legacySaleMovementRef } from "@workspace/jewellery-items";
+import { legacySaleMovementRef, PRICING_FIXED_DESIGN_PRICE } from "@workspace/jewellery-items";
 import { normalizeSalePaymentMethod } from "../lib/salePaymentMethods";
 
 const router = Router();
@@ -245,14 +245,17 @@ router.post("/sales", requireStaff, async (req, res) => {
         return;
       }
 
+      const fixedDesign = prod.pricingMode === PRICING_FIXED_DESIGN_PRICE;
       const computed = computeSaleLineItem(
         {
           pcs: it.pcs,
           netWeight: it.netWeight,
           grossWeight: it.grossWeight,
-          makingChargeType: it.makingChargeType,
-          makingChargeValue: it.makingChargeValue,
+          makingChargeType: fixedDesign ? "fixed" : it.makingChargeType,
+          makingChargeValue: fixedDesign ? 0 : it.makingChargeValue,
           productWeight: prod.weight,
+          pricingMode: fixedDesign ? PRICING_FIXED_DESIGN_PRICE : prod.pricingMode,
+          designPrice: fixedDesign ? prod.designPrice : null,
         },
         rate,
       );
@@ -453,10 +456,26 @@ router.post("/sales", requireStaff, async (req, res) => {
 
       for (const [pid, needed] of pcsNeeded) {
         const locked = await tx.execute(
-          sql`SELECT id, name, quantity, origin_type, huid FROM products WHERE id = ${pid} FOR UPDATE`,
+          sql`SELECT id, name, quantity, origin_type, huid, tracking_mode, variant_color, deactivated_at FROM products WHERE id = ${pid} FOR UPDATE`,
         );
-        const row = locked.rows[0] as { id: number; name: string; quantity: number; origin_type?: string | null; huid?: string | null } | undefined;
+        const row = locked.rows[0] as {
+          id: number;
+          name: string;
+          quantity: number;
+          origin_type?: string | null;
+          huid?: string | null;
+          tracking_mode?: string | null;
+          variant_color?: string | null;
+          deactivated_at?: Date | string | null;
+        } | undefined;
         if (!row) throw new DomainError("PRODUCT_NOT_FOUND", `Product ${pid} not found`);
+        if (row.tracking_mode === "design") {
+          throw new DomainError("DESIGN_NOT_SELLABLE", `Choose a colour of ${row.name}`);
+        }
+        const stockLabel = row.variant_color ? `${row.name} · ${row.variant_color}` : row.name;
+        if (row.deactivated_at) {
+          throw new DomainError("VARIANT_INACTIVE", `${stockLabel} is not available for new sales`);
+        }
         if (row.origin_type === "bill_only") continue;
         if (row.huid && String(row.huid).trim() && needed !== 1) {
           throw new DomainError(
@@ -467,14 +486,14 @@ router.post("/sales", requireStaff, async (req, res) => {
         if (row.quantity < needed) {
           throw new DomainError(
             "INSUFFICIENT_STOCK",
-            `Insufficient stock for ${row.name} (need ${needed}, have ${row.quantity})`,
+            `Insufficient stock for ${stockLabel} (need ${needed}, have ${row.quantity})`,
           );
         }
       }
 
       for (const [idx, it] of lineItems.entries()) {
         const locked = await tx.execute(
-          sql`SELECT id, name, quantity, weight, gross_weight, purity, metal_type, origin_type, barcode, display_code, huid FROM products WHERE id = ${it.productId} FOR UPDATE`,
+          sql`SELECT id, name, quantity, weight, gross_weight, purity, metal_type, origin_type, barcode, display_code, huid, tracking_mode, variant_color, deactivated_at, pricing_mode, design_price FROM products WHERE id = ${it.productId} FOR UPDATE`,
         );
         const prodRow = locked.rows[0] as Record<string, unknown> | undefined;
         if (!prodRow) {
@@ -495,6 +514,20 @@ router.post("/sales", requireStaff, async (req, res) => {
         const computed = computedLines[idx];
         const metalType = it.metalType || (prod.metalType === "silver" ? "silver" : "gold");
         if (idx === 0) headerMetalType = metalType === "silver" ? "silver" : "gold";
+        if (prodRow.tracking_mode === "design") {
+          throw new DomainError("DESIGN_NOT_SELLABLE", `Choose a colour of ${prod.name}`);
+        }
+        const lockedMode = String(prodRow.pricing_mode ?? "metal_plus_making");
+        const lockedPrice = prodRow.design_price == null ? "" : String(prodRow.design_price);
+        const computedPrice = computed.designPrice == null ? "" : computed.designPrice.toFixed(2);
+        if (lockedMode !== computed.pricingMode || (computed.pricingMode === PRICING_FIXED_DESIGN_PRICE && lockedPrice !== computedPrice)) {
+          throw new DomainError("PRICING_CHANGED", "This product's price changed. Add it to the bill again.");
+        }
+        const variantColor = String(prodRow.variant_color ?? "").trim();
+        if (prodRow.deactivated_at) {
+          const inactiveLabel = variantColor ? `${prod.name} · ${variantColor}` : prod.name;
+          throw new DomainError("VARIANT_INACTIVE", `${inactiveLabel} is not available for new sales`);
+        }
 
         // Prefer bill-time entry; else verified product HUID — never invent.
         const enteredHuid = lineHuids[idx] ?? null;
@@ -514,18 +547,25 @@ router.post("/sales", requireStaff, async (req, res) => {
           purity: it.purity ?? prod.purity ?? null,
           metalType,
           metalValue: String(computed.metalValue),
-          makingChargeType: it.makingChargeType || "fixed",
-          makingChargeValue: it.makingChargeValue != null ? String(it.makingChargeValue) : null,
+          makingChargeType: computed.pricingMode === PRICING_FIXED_DESIGN_PRICE ? "fixed" : (it.makingChargeType || "fixed"),
+          makingChargeValue: computed.pricingMode === PRICING_FIXED_DESIGN_PRICE
+            ? null
+            : (it.makingChargeValue != null ? String(it.makingChargeValue) : null),
           makingChargeAmount: String(computed.makingChargeAmount),
+          pricingMode: computed.pricingMode,
+          designPrice: computed.designPrice != null ? computed.designPrice.toFixed(2) : null,
           taxableValue: String(computed.taxableValue),
           gstAmount: String(computed.gstAmount),
           lineTotal: String(computed.lineTotal),
-          description: it.description ?? prod.name ?? null,
+          description: variantColor
+            ? `${prod.name} · ${variantColor}`
+            : (it.description ?? prod.name ?? null),
           huid: lineHuid,
           hsnCode: lineHsn,
           gstRate: String(SALE_LINE_GST_RATE_PERCENT),
           barcode: prod.barcode,
           displayCode: prod.displayCode,
+          variantColor: variantColor || null,
         });
 
         const originType = prodRow.origin_type as string | null | undefined;
@@ -556,7 +596,7 @@ router.post("/sales", requireStaff, async (req, res) => {
             ledgerEntry.delta -= computed.pcs;
           }
         }
-        itemDescParts.push(`${prod.name} · ${prod.purity ?? ""} · ${prod.weight}g`);
+        itemDescParts.push(`${prod.name}${variantColor ? ` · ${variantColor}` : ""} · ${prod.purity ?? ""} · ${prod.weight}g`);
       }
 
       // Legacy SALE-###### kept for historical_bills + stock_movements (alias of same sales.id as MLJ-######).

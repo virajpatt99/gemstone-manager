@@ -1,13 +1,18 @@
 /**
  * Focused item type search + custom name behaviour tests (no DB).
  */
+import { readFileSync } from "node:fs";
 import {
   getItemDisplayName,
   searchItemTypeKeys,
   listItemTypes,
   getJewelleryItemType,
+  itemTypeIconKey,
   itemTypeToProductCategory,
   isItemTypeApplicableToMetal,
+  isProductCategory,
+  PRODUCT_CATEGORY_KEYS,
+  resolveProductDisplayPrefix,
   JEWELLERY_ITEM_TYPES,
 } from "../lib/jewellery-items/src/index.ts";
 
@@ -135,6 +140,85 @@ assert(
   JEWELLERY_ITEM_TYPES.filter((i) => i.key === "jhumka").length === 1,
   "No duplicate jhumka keys",
 );
+const keys = JEWELLERY_ITEM_TYPES.map((item) => item.key);
+assert(new Set(keys).size === keys.length, "item type keys are unique");
+
+console.log("\n=== Added catalogue types ===");
+const catalogueTypes = [
+  ["pendant_set", "Pendant Set", "પેન્ડન્ટ સેટ", "पेंडेंट सेट", "pendants"],
+  ["necklace_set", "Necklace Set", "હાર સેટ", "हार सेट", "necklaces"],
+  ["earring_set", "Earring Set", "ઝુમકા સેટ", "झुमका सेट", "earrings"],
+  ["bridal_set", "Bridal Set", "લગ્ન સેટ", "ब्राइडल सेट", "necklaces"],
+  ["kundan_set", "Kundan Set", "કુંદન સેટ", "कुंदन सेट", "necklaces"],
+  ["polki_jewellery", "Polki Jewellery", "પોલ્કી દાગીના", "पोल्की आभूषण", "pendants"],
+  ["temple_jewellery", "Temple Jewellery", "ટેમ્પલ જ્વેલરી", "टेम्पल ज्वेलरी", "pendants"],
+  ["meenakari_jewellery", "Meenakari Jewellery", "મીનાકારી", "मीनाकारी आभूषण", "pendants"],
+  ["jadau_jewellery", "Jadau Jewellery", "જડાઉ દાગીના", "जड़ाऊ आभूषण", "pendants"],
+  ["antique_jewellery", "Antique Jewellery", "એન્ટિક દાગીના", "एंटीक आभूषण", "pendants"],
+  ["navratna_set", "Navratna Set", "નવરત્ન સેટ", "नवरत्न सेट", "necklaces"],
+  ["beaded_bracelet", "Beaded Bracelet", "મણકાનું બ્રેસલેટ", "मनके का ब्रेसलेट", "bangles"],
+  ["brooch", "Brooch", "બ્રોચ", "ब्रोच", "pendants"],
+  ["cufflinks", "Cufflinks", "કફલિંક", "कफलिंक", "pendants"],
+  ["tie_pin", "Tie Pin", "ટાઈ પિન", "टाई पिन", "pendants"],
+  ["other_jewellery", "Other Jewellery", "અન્ય દાગીના", "अन्य आभूषण", "pendants"],
+];
+for (const [key, en, gu, hi, category] of catalogueTypes) {
+  const item = getJewelleryItemType(key);
+  assert(item?.en === en && item?.gu === gu && item?.hi === hi, `${key} has English, Gujarati, and Hindi names`);
+  assert(searchItemTypeKeys(en).includes(key), `${key} is found in English`);
+  assert(searchItemTypeKeys(gu).includes(key), `${key} is found in Gujarati`);
+  assert(searchItemTypeKeys(hi).includes(key), `${key} is found in Hindi`);
+  assert(itemTypeToProductCategory(key) === category, `${key} uses the existing product category ${category}`);
+  assert(getJewelleryItemType("jhumka")?.key === "jhumka", "existing earring key stays jhumka");
+}
+assert(getJewelleryItemType("kundan_earring")?.en === "Kundan Earring", "kundan earrings stay separate from the kundan set");
+assert(getJewelleryItemType("navratna_ring")?.en === "Navratna Ring", "navratna rings stay separate from the navratna set");
+assert(getJewelleryItemType("vinti")?.en === "Finger Ring", "the existing finger ring key is unchanged");
+assert(getJewelleryItemType("kamarbandh")?.metals.includes("both"), "kamarbandh can be used for gold and silver");
+assert(itemTypeIconKey("jhumka") === "gem", "earrings use the gem icon");
+assert(itemTypeIconKey("haar") === "link", "necklaces use the link icon");
+assert(itemTypeIconKey("vinti") === "circle", "rings use the circle icon");
+assert(itemTypeIconKey("bridal_set") === "sparkles", "bridal sets use the sparkles icon");
+assert(itemTypeIconKey("pendant") === "hexagon", "pendants use the hexagon icon");
+assert(itemTypeIconKey("not-a-real-type") === "gem", "unknown categories fall back to the gem icon");
+assert(itemTypeIconKey("brooch") === "package", "other jewellery uses the package icon");
+const picker = readFileSync(new URL("../artifacts/jewelry-shop/src/components/ItemTypePicker.tsx", import.meta.url), "utf8");
+assert(picker.includes("ItemTypeIcon"), "the item type selector renders an icon beside each name");
+
+const practicalCategories = [
+  "lucky", "bracelet", "mala", "pendants", "tops", "earrings", "necklaces", "chains",
+  "mangalsutra", "rings", "bali", "jhumka", "kada", "bangles", "payal", "toe_ring",
+  "rudraksha", "anklet", "brooch", "other_jewellery",
+];
+assert(practicalCategories.every((key) => PRODUCT_CATEGORY_KEYS.includes(key)), "practical shop categories are stored category keys");
+assert(practicalCategories.every((key) => isProductCategory(key)), "each practical category is accepted");
+assert(!isProductCategory("Rudraksha Bracelet"), "an item type name is not a category key");
+assert(itemTypeToProductCategory("rudraksha_bracelet") === "bangles", "Rudraksha Bracelet stays an item type mapped to the coarse bangle category");
+assert(itemTypeToProductCategory("tops") === "earrings", "Ear Tops stays an item type and is not the Tops category");
+assert(resolveProductDisplayPrefix({ legacyCategory: "rings", metalType: "gold" }) === "GR", "existing ring category codes stay GR");
+assert(resolveProductDisplayPrefix({ legacyCategory: "bracelet", metalType: "gold" }) === "GB", "bracelet uses the existing bangle display prefix");
+assert(resolveProductDisplayPrefix({ legacyCategory: "lucky", metalType: "gold" }) === "GX", "lucky uses the other display prefix");
+const schema = readFileSync(new URL("../lib/db/src/schema/products.ts", import.meta.url), "utf8");
+const startup = readFileSync(new URL("../artifacts/api-server/src/lib/startupSchema.ts", import.meta.url), "utf8");
+const labels = readFileSync(new URL("../artifacts/jewelry-shop/src/lib/categoryLabels.ts", import.meta.url), "utf8");
+const i18n = readFileSync(new URL("../artifacts/jewelry-shop/src/lib/i18n.ts", import.meta.url), "utf8");
+const categoryPicker = readFileSync(new URL("../artifacts/jewelry-shop/src/components/ProductCategoryPicker.tsx", import.meta.url), "utf8");
+const categoryOptions = readFileSync(new URL("../artifacts/jewelry-shop/src/lib/productCategoryOptions.ts", import.meta.url), "utf8");
+for (const key of practicalCategories) {
+  assert(schema.includes(`"${key}"`), `${key} is in the product category enum`);
+  assert(labels.includes(`${key}:`), `${key} has a category label`);
+  assert(categoryOptions.includes(`"${key}"`), `${key} is in the category selector`);
+}
+assert(startup.includes("ADD VALUE 'lucky'") && startup.includes("ADD VALUE 'other_jewellery'"), "new categories are added without rewriting existing enum values");
+assert(!/[\u{1F300}-\u{1FAFF}]/u.test(categoryPicker + categoryOptions), "category icons are not emoji");
+assert(categoryPicker.includes("categoryLabel") && categoryPicker.includes("aria-pressed"), "category selection uses stored keys and a highlighted state");
+const editPage = readFileSync(new URL("../artifacts/jewelry-shop/src/pages/products/detail.tsx", import.meta.url), "utf8");
+assert(editPage.includes("ProductCategoryPicker"), "edit product uses the shared category picker");
+assert(editPage.includes("category: editForm.category"), "edit product saves the selected category key");
+assert(editPage.includes("isProductCategory"), "edit product accepts only stored category keys");
+assert(i18n.includes('catLucky: "Lucky"') && i18n.includes('catLucky: "લકી"') && i18n.includes('catLucky: "लकी"'), "Lucky has English, Gujarati, and Hindi labels");
+assert(i18n.includes('catTops: "Tops"') && i18n.includes('catTops: "ટોપ્સ"') && i18n.includes('catTops: "टॉप्स"'), "Tops has English, Gujarati, and Hindi labels");
+assert(i18n.includes('catMala: "Mala"') && i18n.includes('catBracelet: "Bracelet"'), "Mala and Bracelet have English labels");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

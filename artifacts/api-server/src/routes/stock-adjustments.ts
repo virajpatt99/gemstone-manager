@@ -100,7 +100,7 @@ router.post("/stock-adjustments", requireManagement, async (req, res) => {
       }
 
       const locked = await tx.execute(
-        sql`SELECT id, quantity, barcode, name, weight, origin_type FROM products WHERE id = ${pid} FOR UPDATE`,
+        sql`SELECT id, quantity, barcode, name, weight, origin_type, tracking_mode FROM products WHERE id = ${pid} FOR UPDATE`,
       );
       const product = locked.rows[0] as {
         id: number;
@@ -109,9 +109,11 @@ router.post("/stock-adjustments", requireManagement, async (req, res) => {
         name: string;
         weight: string;
         origin_type?: string | null;
+        tracking_mode?: string | null;
       } | undefined;
 
       if (!product) throw new Error("NOT_FOUND");
+      if (product.tracking_mode === "design") throw new Error("DESIGN_NOT_SELLABLE");
       if (!productTracksInventoryStock(product)) {
         throw new Error("NON_INVENTORY_PRODUCT");
       }
@@ -178,6 +180,7 @@ router.post("/stock-adjustments", requireManagement, async (req, res) => {
         NO_CHANGE: [400, "Physical count matches system quantity — no adjustment needed"],
         STALE_QUANTITY: [409, "Product quantity changed since preview. Refresh and try again."],
         NON_INVENTORY_PRODUCT: [400, "This product is not tracked as shop inventory"],
+        DESIGN_NOT_SELLABLE: [400, "Change colour quantities on each variant, not the design"],
       };
       const hit = map[err.message];
       if (hit) {
