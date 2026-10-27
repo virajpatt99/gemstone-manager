@@ -113,6 +113,20 @@ export const ProductCategory = {
   rings: 'rings',
   bangles: 'bangles',
   necklaces: 'necklaces',
+  lucky: 'lucky',
+  bracelet: 'bracelet',
+  mala: 'mala',
+  tops: 'tops',
+  mangalsutra: 'mangalsutra',
+  bali: 'bali',
+  jhumka: 'jhumka',
+  kada: 'kada',
+  payal: 'payal',
+  toe_ring: 'toe_ring',
+  rudraksha: 'rudraksha',
+  anklet: 'anklet',
+  brooch: 'brooch',
+  other_jewellery: 'other_jewellery',
 } as const;
 
 export interface Product {
@@ -144,6 +158,20 @@ export const ProductInputCategory = {
   rings: 'rings',
   bangles: 'bangles',
   necklaces: 'necklaces',
+  lucky: 'lucky',
+  bracelet: 'bracelet',
+  mala: 'mala',
+  tops: 'tops',
+  mangalsutra: 'mangalsutra',
+  bali: 'bali',
+  jhumka: 'jhumka',
+  kada: 'kada',
+  payal: 'payal',
+  toe_ring: 'toe_ring',
+  rudraksha: 'rudraksha',
+  anklet: 'anklet',
+  brooch: 'brooch',
+  other_jewellery: 'other_jewellery',
 } as const;
 
 export interface ProductInput {
@@ -167,6 +195,20 @@ export const ProductUpdateCategory = {
   rings: 'rings',
   bangles: 'bangles',
   necklaces: 'necklaces',
+  lucky: 'lucky',
+  bracelet: 'bracelet',
+  mala: 'mala',
+  tops: 'tops',
+  mangalsutra: 'mangalsutra',
+  bali: 'bali',
+  jhumka: 'jhumka',
+  kada: 'kada',
+  payal: 'payal',
+  toe_ring: 'toe_ring',
+  rudraksha: 'rudraksha',
+  anklet: 'anklet',
+  brooch: 'brooch',
+  other_jewellery: 'other_jewellery',
 } as const;
 
 export interface ProductUpdate {

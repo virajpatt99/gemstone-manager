@@ -96,12 +96,13 @@ export function resolveProductDisplayPrefix(input: {
 
 function mapLegacyCategory(raw: string | null | undefined): NumberingJewelleryCategory {
   const v = String(raw ?? "").toLowerCase();
-  if (v === "rings") return "ring";
+  if (v === "rings" || v === "toe_ring") return "ring";
   if (v === "chains") return "chain";
   if (v === "pendants") return "pendant";
-  if (v === "necklaces") return "necklace";
-  if (v === "earrings") return "earring";
-  if (v === "bangles") return "bangle";
+  if (v === "necklaces" || v === "mala" || v === "mangalsutra") return "necklace";
+  if (v === "earrings" || v === "tops" || v === "bali" || v === "jhumka") return "earring";
+  if (v === "bangles" || v === "bracelet" || v === "kada") return "bangle";
+  if (v === "payal" || v === "anklet") return "anklet";
   return "other";
 }
 

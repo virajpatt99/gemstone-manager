@@ -96,6 +96,7 @@ router.get("/reports/export", requireRole("owner", "manager"), async (req, res) 
       "Metal Rate": s.metal_rate ?? "",
       "Metal Value": s.item_metal_value ?? "",
       "Making Charge": s.item_making_charge_amount ?? "",
+      "Design Price": s.item_pricing_mode === "fixed_design_price" ? (s.item_design_price ?? "") : "",
       "GST": s.item_gst_amount ?? "",
       "Item Total": s.line_total ?? "",
       "Bill Total": s.total_amount ?? "",

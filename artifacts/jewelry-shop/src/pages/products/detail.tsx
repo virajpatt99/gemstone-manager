@@ -1,17 +1,19 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { ArrowLeft, Trash2, Link, Gem, Star, Circle, CircleDot, Layers, Package, ChevronLeft, ChevronRight, Printer, Pencil, ScanBarcode, Loader2, Download } from "lucide-react";
+import { ArrowLeft, Trash2, ChevronLeft, ChevronRight, Printer, Pencil, ScanBarcode, Loader2, Download } from "lucide-react";
 import { useGetProduct, useDeleteProduct, useUpdateProduct, useAddProductImage, getListProductsQueryKey, getGetProductQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LangContext";
 import { categoryLabel } from "@/lib/categoryLabels";
+import { ProductCategoryPicker } from "@/components/ProductCategoryPicker";
+import { productCategoryIcon } from "@/lib/productCategoryOptions";
 import { productDisplayName } from "@/lib/itemDisplay";
 import { formatPurityValue, validateMetalPurity } from "@/lib/purity";
 import { ProductPurityPicker } from "@/components/ProductPurityPicker";
-import { defaultPurityForMetal } from "@workspace/jewellery-items";
+import { combinedVariantQuantity, defaultPurityForMetal, isColourVariant, isDesignParent, isFixedDesignPrice, isProductCategory, isVariantActive, PRICING_FIXED_DESIGN_PRICE, PRICING_METAL_PLUS_MAKING, productDesignPrice, productPricingMode, variantColorOf } from "@workspace/jewellery-items";
 import { LabelTagPreview } from "@/components/LabelTagPreview";
 import { downloadLabelTagPdf } from "@/lib/labelTagExportPdf";
 import { downloadLabelTagSvg } from "@/lib/labelTagExportSvg";
@@ -25,9 +27,189 @@ import { ProductPhotoPicker } from "@/components/ProductPhotoPicker";
 import { uploadProductImage, ProductImageUploadError } from "@/lib/productImageUpload";
 import { revokePreparedPreview } from "@/lib/prepareProductImageUpload";
 
-const CATEGORY_ICONS: Record<string, any> = {
-  chains: Link, earrings: Gem, pendants: Star, rings: Circle, bangles: CircleDot, necklaces: Layers,
-};
+function ColourVariantManager({ product, onChanged }: { product: any; onChanged: () => void }) {
+  const { t } = useLang();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [, navigate] = useLocation();
+  const canManage = user?.role === "owner" || user?.role === "manager";
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+  const signature = variants
+    .map((variant: any) => `${variant.id}:${variantColorOf(variant)}:${variant.weight}:${variant.quantity}:${variant.deactivated_at ?? variant.deactivatedAt ?? ""}`)
+    .join("|");
+  const [drafts, setDrafts] = useState<Record<number, { color: string; weight: string }>>({});
+  const [adding, setAdding] = useState({ color: "", quantity: "1", weight: "" });
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const next: Record<number, { color: string; weight: string }> = {};
+    for (const variant of variants) {
+      next[variant.id] = { color: variantColorOf(variant), weight: String(variant.weight ?? "") };
+    }
+    setDrafts(next);
+  }, [signature]);
+
+  const postJson = async (url: string, method: string, body: unknown) => {
+    const res = await fetch(url, {
+      method,
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(payload.error || t("failed"));
+    return payload;
+  };
+
+  const addColour = async () => {
+    const quantity = Number.parseInt(adding.quantity, 10);
+    if (!adding.color.trim() || !Number.isFinite(quantity) || quantity < 0) {
+      toast({ title: t("colourAddFailed"), variant: "destructive" });
+      return;
+    }
+    setBusy(true);
+    try {
+      await postJson(`/api/products/${product.id}/variants`, "POST", {
+        variants: [{ color: adding.color.trim(), quantity, weight: adding.weight.trim() || null }],
+      });
+      setAdding({ color: "", quantity: "1", weight: "" });
+      toast({ title: t("colourAdded") });
+      onChanged();
+    } catch (err) {
+      toast({ title: getApiErrorMessage(err, t("colourAddFailed")), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveColour = async (variantId: number) => {
+    const draft = drafts[variantId];
+    if (!draft?.color.trim()) {
+      toast({ title: t("colourSaveFailed"), variant: "destructive" });
+      return;
+    }
+    setBusy(true);
+    try {
+      await postJson(`/api/products/${variantId}`, "PATCH", {
+        variant_color: draft.color.trim(),
+        weight: draft.weight.trim(),
+      });
+      toast({ title: t("colourSaved") });
+      onChanged();
+    } catch (err) {
+      toast({ title: getApiErrorMessage(err, t("colourSaveFailed")), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setActive = async (variant: any, active: boolean) => {
+    setBusy(true);
+    try {
+      await postJson(`/api/products/${variant.id}`, "PATCH", { active });
+      toast({ title: active ? t("colourReactivated") : t("colourDeactivated") });
+      onChanged();
+    } catch (err) {
+      toast({ title: getApiErrorMessage(err, t("failed")), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="bg-card border border-border rounded-2xl p-4 mb-5 flex flex-col gap-3" data-testid="design-colours">
+      <div>
+        <p className="text-sm font-semibold text-foreground">{t("trackingDesign")}</p>
+        <p className="text-xs text-muted-foreground mt-1">{t("designNotSoldHint")}</p>
+      </div>
+      {variants.map((variant: any) => {
+        const draft = drafts[variant.id] ?? { color: variantColorOf(variant), weight: String(variant.weight ?? "") };
+        const active = isVariantActive(variant);
+        return (
+          <div key={variant.id} className="border border-border rounded-xl p-3 flex flex-col gap-2" data-testid={`variant-row-${variant.id}`}>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-mono text-muted-foreground truncate">{variant.barcode}</p>
+              <span className="text-xs text-foreground">{variant.quantity ?? 0} {t("pcs")}</span>
+            </div>
+            {!active && <p className="text-[11px] text-rose-400">{t("variantInactiveBadge")}</p>}
+            {canManage ? (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    value={draft.color}
+                    onChange={(e) => setDrafts({ ...drafts, [variant.id]: { ...draft, color: e.target.value } })}
+                    className="h-10 bg-background border border-border rounded-xl px-3 text-sm"
+                    placeholder={t("variantColour")}
+                    data-testid={`variant-colour-${variant.id}`}
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.001"
+                    value={draft.weight}
+                    onChange={(e) => setDrafts({ ...drafts, [variant.id]: { ...draft, weight: e.target.value } })}
+                    className="h-10 bg-background border border-border rounded-xl px-3 text-sm"
+                    placeholder={t("netWtField")}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={busy} onClick={() => saveColour(variant.id)} className="h-9 px-3 rounded-xl bg-secondary text-xs font-semibold disabled:opacity-50">
+                    {t("saveColour")}
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => navigate(`/products/${variant.id}/stock-adjustment`)} className="h-9 px-3 rounded-xl bg-secondary text-xs font-semibold">
+                    {t("adjustVariantStock")}
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setActive(variant, !active)} className="h-9 px-3 rounded-xl border border-border text-xs font-semibold disabled:opacity-50">
+                    {active ? t("deactivateColour") : t("reactivateColour")}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-foreground">{variantColorOf(variant)} · {variant.weight}g</p>
+            )}
+          </div>
+        );
+      })}
+      {canManage && (
+        <div className="border border-primary/30 rounded-xl p-3 flex flex-col gap-2" data-testid="add-colour-form">
+          <p className="text-xs font-semibold text-foreground">{t("addColourTitle")}</p>
+          <div className="grid grid-cols-3 gap-2">
+            <input
+              value={adding.color}
+              onChange={(e) => setAdding({ ...adding, color: e.target.value })}
+              className="h-10 bg-background border border-border rounded-xl px-3 text-sm"
+              placeholder={t("variantColour")}
+              data-testid="add-colour-name"
+            />
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={adding.quantity}
+              onChange={(e) => setAdding({ ...adding, quantity: e.target.value })}
+              className="h-10 bg-background border border-border rounded-xl px-3 text-sm"
+              placeholder={t("colourQty")}
+              data-testid="add-colour-qty"
+            />
+            <input
+              type="number"
+              min="0"
+              step="0.001"
+              value={adding.weight}
+              onChange={(e) => setAdding({ ...adding, weight: e.target.value })}
+              className="h-10 bg-background border border-border rounded-xl px-3 text-sm"
+              placeholder={t("variantWeightOptional")}
+              data-testid="add-colour-weight"
+            />
+          </div>
+          <button type="button" disabled={busy} onClick={addColour} className="h-10 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50">
+            {t("addColour")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function ProductDetailPage({ id }: { id: number }) {
   const [, navigate] = useLocation();
@@ -52,7 +234,8 @@ export default function ProductDetailPage({ id }: { id: number }) {
   const [editForm, setEditForm] = useState({
     name: "", quantity: "", weight: "", grossWeight: "", purity: "",
     metalType: "gold" as "gold" | "silver", makingCharge: "", makingChargeType: "fixed" as "fixed" | "percentage",
-    notes: "", barcode: "", huid: "",
+    pricingMode: PRICING_METAL_PLUS_MAKING as "metal_plus_making" | "fixed_design_price", designPrice: "",
+    notes: "", barcode: "", huid: "", variantColor: "", category: "",
   });
 
   const {
@@ -91,13 +274,17 @@ export default function ProductDetailPage({ id }: { id: number }) {
       metalType: p.metal_type === "silver" ? "silver" : "gold",
       makingCharge: String(p.making_charge ?? p.makingCharge ?? "0"),
       makingChargeType: p.making_charge_type === "percentage" ? "percentage" : "fixed",
+      pricingMode: productPricingMode(p),
+      designPrice: productDesignPrice(p) != null ? String(productDesignPrice(p)) : "",
       notes: p.notes ?? "",
       barcode: p.barcode ?? "",
       huid: p.huid ?? "",
+      variantColor: variantColorOf(p),
+      category: String(p.category ?? ""),
     });
   }, [product, isEditing]);
 
-  const Icon = CATEGORY_ICONS[(product as any)?.category] || Package;
+  const Icon = productCategoryIcon(String((product as any)?.category ?? ""));
   const images = (product as any)?.images ?? [];
 
   const handleDelete = () => {
@@ -161,32 +348,58 @@ export default function ProductDetailPage({ id }: { id: number }) {
       toast({ title: purityCheck.error ?? t("correctMetalPurity"), variant: "destructive" });
       return;
     }
-    const parsedQty = parseProductQuantityInput(editForm.huid.trim() ? "1" : editForm.quantity);
-    if (parsedQty === null) {
+    const current = product as any;
+    const design = isDesignParent(current);
+    const variant = isColourVariant(current);
+    const storedHuid = String(current?.huid ?? "").trim();
+    const nextHuid = editForm.huid.trim();
+    const huidUnchanged = storedHuid !== "" && storedHuid === nextHuid;
+    const quantitySource = huidUnchanged ? String(current?.quantity ?? 0) : (nextHuid ? "1" : editForm.quantity);
+    const parsedQty = design ? 0 : parseProductQuantityInput(quantitySource);
+    if (!design && parsedQty === null) {
       toast({ title: t("productQuantityInvalid"), variant: "destructive" });
       return;
     }
-    if (editForm.huid.trim() && parsedQty > 1) {
+    if (!design && !variant && nextHuid && (parsedQty ?? 0) > 1) {
       toast({ title: t("huidPieceQuantity"), variant: "destructive" });
       return;
     }
-    const currentQty = (product as any)?.quantity ?? 0;
+    const fixedDesign = design && editForm.pricingMode === PRICING_FIXED_DESIGN_PRICE;
+    if (fixedDesign) {
+      const price = parseFloat(editForm.designPrice);
+      if (!Number.isFinite(price) || price <= 0) {
+        toast({ title: t("designPriceLabel"), description: t("designPriceHint"), variant: "destructive" });
+        return;
+      }
+    }
+    if (!isProductCategory(editForm.category)) {
+      toast({ title: t("categoryNotListed"), variant: "destructive" });
+      return;
+    }
+    const storedCategory = String(current?.category ?? "");
+    const currentQty = current?.quantity ?? 0;
+    const quantityChanged = !design && parsedQty !== currentQty;
     updateProduct.mutate(
       {
         id,
         data: {
           name: editForm.name.trim(),
-          quantity: parsedQty,
-          expectedQuantity: currentQty,
+          ...(quantityChanged ? { quantity: parsedQty, expectedQuantity: currentQty } : {}),
           weight: net,
           gross_weight: editForm.grossWeight ? parseFloat(editForm.grossWeight) : undefined,
           purity: purityCheck.normalized ?? editForm.purity.trim(),
           metal_type: editForm.metalType,
           making_charge: editForm.makingCharge ? parseFloat(editForm.makingCharge) : 0,
           making_charge_type: editForm.makingChargeType,
+          ...(design ? {
+            pricing_mode: editForm.pricingMode,
+            design_price: fixedDesign ? parseFloat(editForm.designPrice) : null,
+          } : {}),
           notes: editForm.notes.trim() || undefined,
           barcode: editForm.barcode.trim(),
-          huid: editForm.huid.trim(),
+          ...(design || variant ? {} : { huid: editForm.huid.trim() }),
+          ...(variant ? { variant_color: editForm.variantColor.trim() } : {}),
+          ...(editForm.category !== storedCategory ? { category: editForm.category } : {}),
         } as any,
       },
       {
@@ -306,7 +519,10 @@ export default function ProductDetailPage({ id }: { id: number }) {
   }
 
   const p = product as any;
-  const stockBadgeKey = productStockBadgeKey(Number(p.quantity) || 0, salesHistory.length);
+  const designVariants = Array.isArray(p.variants) ? p.variants : [];
+  const design = isDesignParent(p);
+  const displayQty = design ? combinedVariantQuantity(designVariants) : p.quantity;
+  const stockBadgeKey = productStockBadgeKey(Number(displayQty) || 0, salesHistory.length);
   const stockBadgeClass =
     stockBadgeKey === "inStock"
       ? "bg-emerald-500/15 text-emerald-400"
@@ -396,8 +612,8 @@ export default function ProductDetailPage({ id }: { id: number }) {
 
         <div className="grid grid-cols-3 gap-3 mb-5">
           <div className="bg-card border border-border rounded-2xl p-4 text-center">
-            <p className="text-xl font-bold text-foreground">{p.quantity}</p>
-            <p className="text-xs text-muted-foreground mt-1">{t("currentQuantity")}</p>
+            <p className="text-xl font-bold text-foreground">{displayQty}</p>
+            <p className="text-xs text-muted-foreground mt-1">{design ? t("designCombinedQty") : t("currentQuantity")}</p>
           </div>
           <div className="bg-card border border-border rounded-2xl p-4 text-center">
             <p className="text-lg font-bold text-foreground">{p.gross_weight ?? p.weight}g</p>
@@ -409,7 +625,16 @@ export default function ProductDetailPage({ id }: { id: number }) {
           </div>
         </div>
 
-        {(p.making_charge && parseFloat(p.making_charge) > 0) && (
+        {isFixedDesignPrice(p) && productDesignPrice(p) != null && (
+          <div className="bg-card border border-border rounded-2xl p-4 mb-4">
+            <p className="text-xs text-muted-foreground font-medium">{t("designPriceLabel")}</p>
+            <p className="text-foreground font-semibold text-lg">₹{Number(productDesignPrice(p)).toLocaleString("en-IN")}</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("designPriceHint")}</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("pricingSharedHint")}</p>
+          </div>
+        )}
+
+        {(p.making_charge && parseFloat(p.making_charge) > 0 && !isFixedDesignPrice(p)) && (
           <div className="bg-card border border-border rounded-2xl p-4 mb-4 flex justify-between items-center">
             <div>
               <p className="text-xs text-muted-foreground font-medium">{t("makingChargeLabel")}</p>
@@ -421,11 +646,37 @@ export default function ProductDetailPage({ id }: { id: number }) {
           </div>
         )}
 
+        {design && (
+          <ColourVariantManager product={p} onChanged={() => {
+            void refetch();
+            queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+          }} />
+        )}
+
         {isEditing ? (
           <div ref={editSectionRef} data-testid="product-edit-form" className="bg-card border border-primary/40 rounded-2xl p-4 mb-5 flex flex-col gap-3 scroll-mt-4">
             <p className="text-sm font-semibold text-foreground">
               {t("editingProduct").replace("{name}", editForm.name || productDisplayName(p, lang))}
             </p>
+            <div>
+              <label className="block text-sm text-muted-foreground mb-2 font-medium">{t("category")}</label>
+              <ProductCategoryPicker
+                value={editForm.category}
+                onChange={(id) => setEditForm({ ...editForm, category: id })}
+                lang={lang}
+              />
+              {!isProductCategory(String(p.category ?? "")) && String(p.category ?? "").trim() ? (
+                <p className="mt-2 text-xs text-muted-foreground" data-testid="product-edit-category-fallback">
+                  {String(p.category)}
+                </p>
+              ) : null}
+              {!isProductCategory(editForm.category) ? (
+                <p className="mt-2 text-xs text-muted-foreground">{t("categoryNotListed")}</p>
+              ) : null}
+            </div>
+            {design ? (
+              <p className="text-xs text-muted-foreground">{t("designNotSoldHint")}</p>
+            ) : (
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs text-muted-foreground font-medium">{t("quantity")}</label>
@@ -456,6 +707,15 @@ export default function ProductDetailPage({ id }: { id: number }) {
                 />
               </div>
             </div>
+            )}
+            {isColourVariant(p) && (
+              <input
+                value={editForm.variantColor}
+                onChange={(e) => setEditForm({ ...editForm, variantColor: e.target.value })}
+                className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm"
+                placeholder={t("variantColour")}
+              />
+            )}
             <input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
               className="w-full h-11 bg-background border border-border rounded-xl px-3 text-sm" placeholder={t("productName")} />
             <input value={editForm.barcode} onChange={(e) => setEditForm({ ...editForm, barcode: e.target.value })}
@@ -480,6 +740,39 @@ export default function ProductDetailPage({ id }: { id: number }) {
               onPurityChange={(value) => setEditForm({ ...editForm, purity: value })}
               t={t}
             />
+            {design ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-xs text-muted-foreground font-medium">{t("pricingModeLabel")}</p>
+                {([
+                  [PRICING_METAL_PLUS_MAKING, t("pricingMetalPlusMaking")],
+                  [PRICING_FIXED_DESIGN_PRICE, t("pricingFixedDesign")],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setEditForm({ ...editForm, pricingMode: id })}
+                    className={`h-10 rounded-xl border text-xs font-semibold text-left px-3 ${editForm.pricingMode === id ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border text-muted-foreground"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+                {editForm.pricingMode === PRICING_FIXED_DESIGN_PRICE ? (
+                  <div>
+                    <label className="text-xs text-muted-foreground font-medium">{t("designPriceLabel")}</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={editForm.designPrice}
+                      onChange={(e) => setEditForm({ ...editForm, designPrice: e.target.value })}
+                      className="mt-1 h-11 w-full bg-background border border-border rounded-xl px-3 text-sm"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">{t("designPriceHint")}</p>
+                    <p className="text-xs text-muted-foreground mt-1">{t("pricingSharedHint")}</p>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <textarea value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
               className="bg-background border border-border rounded-xl px-3 py-2 text-sm resize-none" rows={2} placeholder={t("notes")} />
             <div>

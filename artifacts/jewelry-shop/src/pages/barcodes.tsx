@@ -13,6 +13,7 @@ import { categoryLabel } from "@/lib/categoryLabels";
 import { downloadLabelTagSvg } from "@/lib/labelTagExportSvg";
 import { productBarcodeValue } from "@/lib/stickerProduct";
 import { isAvailableHuidPiece, isNonHuidProduct, isSoldHuidPiece, productHuid } from "@/lib/huidInventory";
+import { isVariantActive, requiresIndividualLabel } from "@workspace/jewellery-items";
 import { downloadWePrintLabelsCsv } from "@/lib/wePrintLabelsCsvExport";
 
 function productQuantity(product: { quantity?: number | string | null }): number {
@@ -56,9 +57,12 @@ export default function BarcodesPage() {
   );
 
   const rows = allProducts as any[];
-  const huidProducts = useMemo(() => rows.filter(isAvailableHuidPiece), [rows]);
+  const huidProducts = useMemo(
+    () => rows.filter((product) => requiresIndividualLabel(product) && isVariantActive(product) && isAvailableHuidPiece(product)),
+    [rows],
+  );
   const nonHuidProducts = useMemo(
-    () => rows.filter((product) => isNonHuidProduct(product) && isAvailableForTagging(product)),
+    () => rows.filter((product) => requiresIndividualLabel(product) && isVariantActive(product) && isNonHuidProduct(product) && isAvailableForTagging(product)),
     [rows],
   );
 

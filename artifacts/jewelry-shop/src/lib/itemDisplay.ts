@@ -1,4 +1,5 @@
 import {
+  appendVariantColor,
   getItemDisplayName as getDisplayName,
   type AppLanguage,
   type ItemDisplayInput,
@@ -22,20 +23,24 @@ export function productDisplayName(
     itemTypeKey?: string | null;
     origin_type?: string | null;
     originType?: string | null;
+    variant_color?: string | null;
+    variantColor?: string | null;
   },
   language: AppLanguage,
 ): string {
   const origin = product.origin_type ?? product.originType;
   const stored = product.name?.trim();
   // Bill-only / customised SKUs must keep the free-text name, not the catalog type label.
-  if (origin === "bill_only" && stored) return stored;
-  return getDisplayName(
-    {
-      name: product.name,
-      itemTypeKey: product.item_type_key ?? product.itemTypeKey,
-    },
-    language,
-  );
+  const base = origin === "bill_only" && stored
+    ? stored
+    : getDisplayName(
+      {
+        name: product.name,
+        itemTypeKey: product.item_type_key ?? product.itemTypeKey,
+      },
+      language,
+    );
+  return appendVariantColor(base, product);
 }
 
 /**

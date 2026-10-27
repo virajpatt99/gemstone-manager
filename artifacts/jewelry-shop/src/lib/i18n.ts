@@ -54,7 +54,7 @@ export type Translations = {
   // Language
   language: string;
   // Products form
-  category: string; productName: string; weightG: string; photos: string; tapToAddPhoto: string; saveProduct: string;
+  category: string; categoryNotListed: string; productName: string; weightG: string; photos: string; tapToAddPhoto: string; saveProduct: string;
   inStock: string; purity: string; deleteProduct: string; cannotBeUndone: string;
   // Sales form
   customer: string; product: string; selectProduct: string; saleDate: string; totalAmount: string;
@@ -197,8 +197,16 @@ export type Translations = {
   adjustNoChange: string; confirmOpeningStock: string; confirmStockAdjustment: string;
   openingStockConfirmHint: string; openingStockNotEligibleMaterial: string; productMasterQtyZeroHint: string;
   productAvailableView: string; productSoldOutView: string; huidPieceQuantity: string;
+  catalogProductCount: string; catalogProductCountOne: string; catalogPieceCount: string; catalogPieceCountOne: string; catalogCountLegend: string;
   barcodeHuidList: string; barcodeNonHuidList: string; barcodeSoldOutList: string; barcodeViewPreview: string;
   barcodeSelectedCount: string;
+  trackingMode: string; trackingLabeled: string; trackingQuantity: string; trackingDesign: string;
+  variantColour: string; variantWeightOptional: string; addColour: string; removeColour: string;
+  trackingDesignHint: string; trackingQuantityHint: string;
+  designCombinedQty: string; addColourTitle: string; colourQty: string; colourAdded: string; colourAddFailed: string;
+  saveColour: string; colourSaved: string; colourSaveFailed: string;
+  deactivateColour: string; reactivateColour: string; colourDeactivated: string; colourReactivated: string;
+  variantInactiveBadge: string; variantInactiveSale: string; adjustVariantStock: string; designNotSoldHint: string;
   materialOpeningTitle: string; materialOpeningAction: string; materialOpeningHint: string; materialOpeningSuccess: string;
   materialOpeningFailed: string; materialAdjustmentTitle: string; materialAdjustmentAction: string;
   materialAdjustSuccess: string; materialAdjustFailed: string; openingWeightGrams: string; physicalWeightGrams: string;
@@ -241,6 +249,9 @@ export type Translations = {
   voidedAt: string; voidedBy: string; voidReason: string; invoiceNoLabel: string;
   // Categories
   catChains: string; catEarrings: string; catPendants: string; catRings: string; catBangles: string; catNecklaces: string;
+  catLucky: string; catBracelet: string; catMala: string; catTops: string; catMangalsutra: string; catBali: string;
+  catJhumka: string; catKada: string; catPayal: string; catToeRing: string; catRudraksha: string; catAnklet: string;
+  catBrooch: string; catOtherJewellery: string;
   // Common validation
   failed: string; loadBtn: string; rateLabel: string; supplierLabel: string; itemsLabel2: string; paidLabel: string;
   payments: string; addPayment: string; optionalNotes: string; viewAttachedDoc: string; even: string;
@@ -311,6 +322,8 @@ export type Translations = {
   chooseFromGallery: string; takePhoto: string; useThisPhoto: string; retakePhoto: string; chooseAgain: string; cameraFallbackHint: string;
   customOrderScreenshot: string; customOrderDesignReference: string; customOrderNoPhoto: string;
   grossWtField: string; netWtField: string; makingChargeField: string;
+  pricingModeLabel: string; pricingMetalPlusMaking: string; pricingFixedDesign: string;
+  designPriceLabel: string; designPriceHint: string; designPriceLine: string; pricingSharedHint: string;
   selectWorkerTitle: string; scanBarcodePh: string; searchProductNamePh: string;
   searchProductIdPh: string;   newSaleTitle: string; addItemsBelow: string;
   // Sales form extra
@@ -381,7 +394,7 @@ const en: Translations = {
   allSales: "All", pending: "Pending", partial: "Partial", paid: "Paid", completed: "Paid",
   noProductsYet: "No products yet", addFirstProduct: "Tap + to add your first piece", searchProducts: "Search products…",
   language: "Language",
-  category: "Category", productName: "Product Name", weightG: "Weight (g)", photos: "Photos",
+  category: "Category", categoryNotListed: "Choose a category from the list before saving.", productName: "Product Name", weightG: "Weight (g)", photos: "Photos",
   tapToAddPhoto: "Tap to add photo", saveProduct: "Save Product",
   inStock: "In Stock", purity: "Purity", deleteProduct: "Delete Product?", cannotBeUndone: "This cannot be undone.",
   customer: "Customer", product: "Product", selectProduct: "Select product", saleDate: "Sale Date",
@@ -578,10 +591,37 @@ const en: Translations = {
   openingStockNotEligibleMaterial: "This product was created from material and cannot receive opening stock.",
   productMasterQtyZeroHint: "New products start at zero quantity. Add physical stock separately via Opening Stock (management).",
   productAvailableView: "Available", productSoldOutView: "Sold out",
+  catalogProductCount: "products", catalogProductCountOne: "product", catalogPieceCount: "pieces", catalogPieceCountOne: "piece", catalogCountLegend: "Products · pieces",
   huidPieceQuantity: "A HUID piece is one item. Quantity must be 1.",
   barcodeHuidList: "HUID products", barcodeNonHuidList: "Non-HUID products", barcodeSoldOutList: "Sold out",
   barcodeViewPreview: "View barcode",
   barcodeSelectedCount: "{count} selected",
+  trackingMode: "Inventory tracking",
+  trackingLabeled: "Labeled piece",
+  trackingQuantity: "Quantity tracked",
+  trackingDesign: "Design with colours",
+  variantColour: "Colour",
+  variantWeightOptional: "Weight if different",
+  addColour: "Add colour",
+  removeColour: "Remove",
+  trackingDesignHint: "Enter a quantity for each colour. The design itself is not sold.",
+  trackingQuantityHint: "Enter how many pieces are in stock. No individual label is required.",
+  designCombinedQty: "Combined from colours",
+  addColourTitle: "Add a colour",
+  colourQty: "Pieces",
+  colourAdded: "Colour added",
+  colourAddFailed: "Could not add this colour",
+  saveColour: "Save colour",
+  colourSaved: "Colour updated",
+  colourSaveFailed: "Could not update this colour",
+  deactivateColour: "Deactivate",
+  reactivateColour: "Reactivate",
+  colourDeactivated: "Colour deactivated",
+  colourReactivated: "Colour reactivated",
+  variantInactiveBadge: "Inactive",
+  variantInactiveSale: "This colour is not available for new sales",
+  adjustVariantStock: "Adjust stock",
+  designNotSoldHint: "This design is not sold. Stock stays on each colour.",
   materialOpeningTitle: "Opening Material", materialOpeningAction: "Opening Material",
   materialOpeningHint: "Record material that existed before system tracking. No purchase is created.",
   materialOpeningSuccess: "Opening material recorded", materialOpeningFailed: "Could not record opening material",
@@ -670,8 +710,12 @@ const en: Translations = {
   voidSaleSuccess: "Sale voided and stock restored", voidSaleFailed: "Could not void sale",
   voided: "Voided", voidedAt: "Voided at", voidedBy: "Voided by", voidReason: "Void reason",
   invoiceNoLabel: "Invoice no.",
-  catChains: "Chains", catEarrings: "Earrings", catPendants: "Pendants", catRings: "Rings",
-  catBangles: "Bangles", catNecklaces: "Necklaces",
+  catChains: "Chain", catEarrings: "Earrings", catPendants: "Pendant", catRings: "Ring",
+  catBangles: "Bangles", catNecklaces: "Necklace",
+  catLucky: "Lucky", catBracelet: "Bracelet", catMala: "Mala", catTops: "Tops",
+  catMangalsutra: "Mangalsutra", catBali: "Bali", catJhumka: "Jhumka", catKada: "Kada",
+  catPayal: "Payal", catToeRing: "Toe Ring", catRudraksha: "Rudraksha", catAnklet: "Anklet",
+  catBrooch: "Brooch", catOtherJewellery: "Other Jewellery",
   failed: "Failed", loadBtn: "Load", rateLabel: "Rate", supplierLabel: "Seller / Source",
   itemsLabel2: "Items", paidLabel: "Paid", payments: "Payments", addPayment: "Add",
   optionalNotes: "Notes (optional)", viewAttachedDoc: "View attached document", even: "Even",
@@ -785,6 +829,9 @@ const en: Translations = {
   customOrderNoPhoto: "No photo attached to this order",
 
   grossWtField: "Gross wt (g)", netWtField: "Net wt (g)", makingChargeField: "Making Charge",
+  pricingModeLabel: "Pricing", pricingMetalPlusMaking: "Metal rate + making charge", pricingFixedDesign: "Fixed design price",
+  designPriceLabel: "Design price", designPriceHint: "Selling price per piece, before GST. This is not a making charge.",
+  designPriceLine: "Design price", pricingSharedHint: "Every colour uses this price.",
   selectWorkerTitle: "Select Staff Member",
   scanBarcodePh: "Scan or type barcode…", searchProductNamePh: "Search product name…",
   searchProductIdPh: "Enter product ID…", newSaleTitle: "New Sale", addItemsBelow: "Add items below",
@@ -857,7 +904,7 @@ const gu: Translations = {
   allSales: "બધા", pending: "બાકી", partial: "આંશિક ચુકવણી", paid: "ચૂકવ્યું", completed: "ચૂકવ્યું",
   noProductsYet: "હજૂ કોઈ ઉત્પાદન નથી", addFirstProduct: "+ દબાવો", searchProducts: "ઉત્પાદન શોધો…",
   language: "ભાષા",
-  category: "શ્રેણી", productName: "ઉત્પાદનનું નામ", weightG: "વજન (ગ્રા.)", photos: "ફોટા",
+  category: "શ્રેણી", categoryNotListed: "સાચવતા પહેલા યાદીમાંથી શ્રેણી પસંદ કરો.", productName: "ઉત્પાદનનું નામ", weightG: "વજન (ગ્રા.)", photos: "ફોટા",
   tapToAddPhoto: "ફોટો ઉમેરો", saveProduct: "ઉત્પાદન સાચવો",
   inStock: "સ્ટૉકમાં", purity: "શુદ્ધતા", deleteProduct: "ઉત્પાદન કાઢો?", cannotBeUndone: "આ ઉલટ ન શકાય.",
   customer: "ગ્રાહક", product: "ઉત્પાદન", selectProduct: "ઉત્પાદન પસંદ", saleDate: "વેચાણ તારીખ",
@@ -1053,9 +1100,36 @@ const gu: Translations = {
   openingStockNotEligibleMaterial: "મટીરિયલમાંથી બનાવેલ ઉત્પાદન માટે ઓપનિંગ સ્ટોક નહીં.",
   productMasterQtyZeroHint: "નવા ઉત્પાદનની માત્રા 0 થી શરૂ થાય. ભૌતિક સ્ટોક ઓપનિંગ સ્ટોકથી ઉમેરો.",
   productAvailableView: "ઉપલબ્ધ", productSoldOutView: "વેચાયેલ",
+  catalogProductCount: "ઉત્પાદન", catalogProductCountOne: "ઉત્પાદન", catalogPieceCount: "નગ", catalogPieceCountOne: "નગ", catalogCountLegend: "ઉત્પાદન · નગ",
   huidPieceQuantity: "HUID વાળી વસ્તુ એક નંગ છે. માત્રા 1 હોવી જોઈએ.",
   barcodeHuidList: "HUID ઉત્પાદન", barcodeNonHuidList: "HUID વગરના", barcodeSoldOutList: "વેચાયેલ",
   barcodeSelectedCount: "{count} પસંદ",
+  trackingMode: "સ્ટોક રાખવાની રીત",
+  trackingLabeled: "લેબલવાળો ટુકડો",
+  trackingQuantity: "સંખ્યાથી સ્ટોક",
+  trackingDesign: "ડિઝાઇન અને રંગ",
+  variantColour: "રંગ",
+  variantWeightOptional: "અલગ વજન હોય તો",
+  addColour: "રંગ ઉમેરો",
+  removeColour: "કાઢો",
+  trackingDesignHint: "દરેક રંગની સંખ્યા લખો. ડિઝાઇન જાતે વેચાતી નથી.",
+  trackingQuantityHint: "સ્ટોકમાં કેટલા ટુકડા છે તે લખો. અલગ લેબલ જરૂરી નથી.",
+  designCombinedQty: "રંગોનો કુલ જથ્થો",
+  addColourTitle: "રંગ ઉમેરો",
+  colourQty: "નંગ",
+  colourAdded: "રંગ ઉમેરાયો",
+  colourAddFailed: "રંગ ઉમેરાયો નહીં",
+  saveColour: "રંગ સાચવો",
+  colourSaved: "રંગ બદલાયો",
+  colourSaveFailed: "રંગ બદલાયો નહીં",
+  deactivateColour: "બંધ કરો",
+  reactivateColour: "ફરી ચાલુ કરો",
+  colourDeactivated: "રંગ બંધ થયો",
+  colourReactivated: "રંગ ફરી ચાલુ થયો",
+  variantInactiveBadge: "બંધ",
+  variantInactiveSale: "આ રંગ નવા વેચાણ માટે ઉપલબ્ધ નથી",
+  adjustVariantStock: "સ્ટોક સમાયોજન",
+  designNotSoldHint: "આ ડિઝાઇન વેચાતી નથી. સ્ટોક દરેક રંગ પર રહે છે.",
   barcodeViewPreview: "બારકોડ જુઓ",
   materialOpeningTitle: "ઓપનિંગ મટીરિયલ", materialOpeningAction: "ઓપનિંગ મટીરિયલ",
   materialOpeningHint: "સિસ્ટમ પહેલાંનું મટીરિયલ નોંધો. કોઈ ખરીદી બનશે નહીં.",
@@ -1145,8 +1219,12 @@ const gu: Translations = {
   voidSaleSuccess: "વેચાણ રદ થયું અને સ્ટોક પાછો મળ્યો", voidSaleFailed: "વેચાણ રદ ન થઈ શક્યું",
   voided: "રદ", voidedAt: "રદ તારીખ", voidedBy: "રદ કરનાર", voidReason: "રદ કારણ",
   invoiceNoLabel: "ઇન્વોઇસ નં.",
-  catChains: "સાંકળ", catEarrings: "કાનની બુટી", catPendants: "પેન્ડન્ટ", catRings: "વીંટી",
-  catBangles: "કડા", catNecklaces: "હાર",
+  catChains: "સાંકળ", catEarrings: "ઈયરિંગ", catPendants: "પેન્ડન્ટ", catRings: "વીંટી",
+  catBangles: "ચુડીઓ", catNecklaces: "હાર",
+  catLucky: "લકી", catBracelet: "બ્રેસલેટ", catMala: "માળા", catTops: "ટોપ્સ",
+  catMangalsutra: "મંગળસૂત્ર", catBali: "બાલી", catJhumka: "ઝુમકા", catKada: "કડા",
+  catPayal: "પાયલ", catToeRing: "બિછિયા", catRudraksha: "રૂદ્રાક્ષ", catAnklet: "એન્કલેટ",
+  catBrooch: "બ્રોચ", catOtherJewellery: "અન્ય દાગીના",
   failed: "નિષ્ફળ", loadBtn: "લોડ", rateLabel: "દર", supplierLabel: "વિક્રેતા / સ્ત્રોત",
   itemsLabel2: "વસ્તુઓ", paidLabel: "ચૂકવ્યું", payments: "ચુકવણી", addPayment: "ઉમેરો",
   optionalNotes: "નોંધ (વૈકલ્પિક)", viewAttachedDoc: "જોડાયેલ દસ્તાવેજ", even: "સમાન",
@@ -1260,6 +1338,9 @@ const gu: Translations = {
   customOrderNoPhoto: "આ ઓર્ડર સાથે કોઈ ફોટો નથી",
 
   grossWtField: "કુલ વજન (ગ્રા)", netWtField: "શુદ્ધ વજન (ગ્રા)", makingChargeField: "મેકિંગ ચાર્જ",
+  pricingModeLabel: "કિંમત", pricingMetalPlusMaking: "ધાતુ દર + મેકિંગ ચાર્જ", pricingFixedDesign: "નિશ્ચિત ડિઝાઇન કિંમત",
+  designPriceLabel: "ડિઝાઇન કિંમત", designPriceHint: "આ એક પીસની વેચાણ કિંમત છે, GST અલગ ઉમેરાશે. આ મેકિંગ ચાર્જ નથી.",
+  designPriceLine: "ડિઝાઇન કિંમત", pricingSharedHint: "દરેક રંગ આ જ કિંમત વાપરે છે.",
   selectWorkerTitle: "સ્ટાફ પસંદ કરો",
   scanBarcodePh: "બારકોડ સ્કેન અથવા ટાઈપ…", searchProductNamePh: "ઉત્પાદન નામ શોધો…",
   searchProductIdPh: "ઉત્પાદન ID દાખલ…", newSaleTitle: "નવી વેચાણ", addItemsBelow: "નીચે વસ્તુઓ ઉમેરો",
@@ -1332,7 +1413,7 @@ const hi: Translations = {
   allSales: "सभी", pending: "बकाया", partial: "आंशिक", paid: "चुकाया", completed: "चुकाया",
   noProductsYet: "अभी कोई उत्पाद नहीं", addFirstProduct: "+ दबाएं", searchProducts: "उत्पाद खोजें…",
   language: "भाषा",
-  category: "श्रेणी", productName: "उत्पाद का नाम", weightG: "वजन (ग्रा.)", photos: "फ़ोटो",
+  category: "श्रेणी", categoryNotListed: "सहेजने से पहले सूची में से श्रेणी चुनें.", productName: "उत्पाद का नाम", weightG: "वजन (ग्रा.)", photos: "फ़ोटो",
   tapToAddPhoto: "फ़ोटो जोड़ें", saveProduct: "उत्पाद सहेजें",
   inStock: "स्टॉक में", purity: "शुद्धता", deleteProduct: "उत्पाद हटाएं?", cannotBeUndone: "यह पूर्ववत नहीं।",
   customer: "ग्राहक", product: "उत्पाद", selectProduct: "उत्पाद चुनें", saleDate: "बिक्री तारीख",
@@ -1528,9 +1609,36 @@ const hi: Translations = {
   openingStockNotEligibleMaterial: "सामग्री से बना उत्पाद ओपनिंग स्टॉक नहीं ले सकता।",
   productMasterQtyZeroHint: "नए उत्पाद की मात्रा 0 से शुरू होती है। भौतिक स्टॉक ओपनिंग स्टॉक से जोड़ें।",
   productAvailableView: "उपलब्ध", productSoldOutView: "बिक चुका",
+  catalogProductCount: "उत्पाद", catalogProductCountOne: "उत्पाद", catalogPieceCount: "नग", catalogPieceCountOne: "नग", catalogCountLegend: "उत्पाद · नग",
   huidPieceQuantity: "HUID वाली वस्तु एक नग है। मात्रा 1 होनी चाहिए।",
   barcodeHuidList: "HUID उत्पाद", barcodeNonHuidList: "बिना HUID", barcodeSoldOutList: "बिक चुका",
   barcodeSelectedCount: "{count} चयनित",
+  trackingMode: "स्टॉक रखने का तरीका",
+  trackingLabeled: "लेबल वाला टुकड़ा",
+  trackingQuantity: "संख्या से स्टॉक",
+  trackingDesign: "डिज़ाइन और रंग",
+  variantColour: "रंग",
+  variantWeightOptional: "अलग वजन हो तो",
+  addColour: "रंग जोड़ें",
+  removeColour: "हटाएँ",
+  trackingDesignHint: "हर रंग की संख्या लिखें. डिज़ाइन खुद नहीं बिकता.",
+  trackingQuantityHint: "स्टॉक में कितने टुकड़े हैं लिखें. अलग लेबल ज़रूरी नहीं.",
+  designCombinedQty: "रंगों की कुल संख्या",
+  addColourTitle: "रंग जोड़ें",
+  colourQty: "नग",
+  colourAdded: "रंग जुड़ गया",
+  colourAddFailed: "रंग नहीं जुड़ सका",
+  saveColour: "रंग सहेजें",
+  colourSaved: "रंग बदल गया",
+  colourSaveFailed: "रंग नहीं बदल सका",
+  deactivateColour: "बंद करें",
+  reactivateColour: "फिर चालू करें",
+  colourDeactivated: "रंग बंद हो गया",
+  colourReactivated: "रंग फिर चालू हो गया",
+  variantInactiveBadge: "बंद",
+  variantInactiveSale: "यह रंग नई बिक्री के लिए उपलब्ध नहीं है",
+  adjustVariantStock: "स्टॉक समायोजन",
+  designNotSoldHint: "यह डिज़ाइन नहीं बिकता. स्टॉक हर रंग पर रहता है.",
   barcodeViewPreview: "बारकोड देखें",
   materialOpeningTitle: "ओपनिंग सामग्री", materialOpeningAction: "ओपनिंग सामग्री",
   materialOpeningHint: "सिस्टम से पहले की सामग्री दर्ज करें। कोई खरीद नहीं बनेगी।",
@@ -1620,8 +1728,12 @@ const hi: Translations = {
   voidSaleSuccess: "बिक्री रद्द और स्टॉक बहाल", voidSaleFailed: "बिक्री रद्द नहीं हो सकी",
   voided: "रद्द", voidedAt: "रद्द समय", voidedBy: "रद्द करने वाला", voidReason: "रद्द कारण",
   invoiceNoLabel: "इनवॉइस नं.",
-  catChains: "चेन", catEarrings: "बाली", catPendants: "पेंडेंट", catRings: "अंगूठी",
-  catBangles: "कड़ा", catNecklaces: "हार",
+  catChains: "चेन", catEarrings: "ईयररिंग", catPendants: "पेंडेंट", catRings: "अंगूठी",
+  catBangles: "चूड़ी", catNecklaces: "हार",
+  catLucky: "लकी", catBracelet: "ब्रेसलेट", catMala: "माला", catTops: "टॉप्स",
+  catMangalsutra: "मंगलसूत्र", catBali: "बाली", catJhumka: "झुमका", catKada: "कड़ा",
+  catPayal: "पायल", catToeRing: "बिछुआ", catRudraksha: "रुद्राक्ष", catAnklet: "नूपुर",
+  catBrooch: "ब्रोच", catOtherJewellery: "अन्य आभूषण",
   failed: "विफल", loadBtn: "लोड", rateLabel: "दर", supplierLabel: "विक्रेता / स्रोत",
   itemsLabel2: "वस्तुएं", paidLabel: "चुकाया", payments: "भुगतान", addPayment: "जोड़ें",
   optionalNotes: "नोट (वैकल्पिक)", viewAttachedDoc: "संलग्न दस्तावेज़", even: "समान",
@@ -1735,6 +1847,9 @@ const hi: Translations = {
   customOrderNoPhoto: "इस ऑर्डर से कोई फ़ोटो जुड़ा नहीं है",
 
   grossWtField: "कुल वजन (ग्रा)", netWtField: "शुद्ध वजन (ग्रा)", makingChargeField: "मेकिंग चार्ज",
+  pricingModeLabel: "कीमत", pricingMetalPlusMaking: "धातु दर + मेकिंग चार्ज", pricingFixedDesign: "निश्चित डिज़ाइन कीमत",
+  designPriceLabel: "डिज़ाइन कीमत", designPriceHint: "यह एक पीस की बिक्री कीमत है। GST अलग जुड़ेगा। यह मेकिंग चार्ज नहीं है।",
+  designPriceLine: "डिज़ाइन कीमत", pricingSharedHint: "हर रंग यही कीमत इस्तेमाल करता है।",
   selectWorkerTitle: "स्टाफ चुनें",
   scanBarcodePh: "बारकोड स्कैन या टाइप…", searchProductNamePh: "उत्पाद नाम खोजें…",
   searchProductIdPh: "उत्पाद ID दर्ज…", newSaleTitle: "नई बिक्री", addItemsBelow: "नीचे वस्तुएं जोड़ें",

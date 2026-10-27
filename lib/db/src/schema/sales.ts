@@ -68,6 +68,12 @@ export const saleItemsTable = pgTable("sale_items", {
   /** Product barcode / display code frozen at sale time for invoice identity. */
   barcode: text("barcode"),
   displayCode: text("display_code"),
+  /** Colour sold on this line. Null for products that have no colour variant. */
+  variantColor: text("variant_color"),
+  /** Pricing mode snapshotted at sale time. Null on lines created before fixed design pricing. */
+  pricingMode: text("pricing_mode"),
+  /** Per-piece pre-GST design price snapshotted at sale time. Null unless pricingMode is fixed_design_price. */
+  designPrice: text("design_price"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

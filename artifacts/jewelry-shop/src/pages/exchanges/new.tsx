@@ -25,6 +25,7 @@ type ReplacementLine = {
   key: string;
   productId?: number;
   productName?: string;
+  variantColor?: string | null;
   metalType: "gold" | "silver";
   quantity: string;
   weight: string;
@@ -41,9 +42,54 @@ type ReplacementLine = {
   taxableValue: string;
   gstAmount: string;
   lineTotal: string;
+  pricingMode: "metal_plus_making" | "fixed_design_price";
+  designPrice: string;
   overrides: PricingOverrides;
   applied: boolean;
 };
+
+type ReplacementMoneyField =
+  | "weight"
+  | "metalRate"
+  | "makingChargeValue"
+  | "metalValue"
+  | "makingChargeAmount"
+  | "taxableValue"
+  | "gstAmount"
+  | "lineTotal";
+
+function replacementMoneyFields(
+  line: ReplacementLine,
+  labels: {
+    weight: string;
+    purchaseRate: string;
+    makingChargePctLabel: string;
+    metalValueLabel: string;
+    makingChargeAmtLabel: string;
+    taxableValueLabel: string;
+    gst: string;
+    lineTotal: string;
+  },
+): Array<[ReplacementMoneyField, string]> {
+  if (line.pricingMode === "fixed_design_price") {
+    return [
+      ["weight", labels.weight],
+      ["taxableValue", labels.taxableValueLabel],
+      ["gstAmount", labels.gst],
+      ["lineTotal", labels.lineTotal],
+    ];
+  }
+  return [
+    ["weight", labels.weight],
+    ["metalRate", labels.purchaseRate],
+    ["makingChargeValue", labels.makingChargePctLabel],
+    ["metalValue", labels.metalValueLabel],
+    ["makingChargeAmount", labels.makingChargeAmtLabel],
+    ["taxableValue", labels.taxableValueLabel],
+    ["gstAmount", labels.gst],
+    ["lineTotal", labels.lineTotal],
+  ];
+}
 
 function parseNum(raw: string, fallback = 0) {
   const n = parseFloat(raw);
@@ -67,8 +113,10 @@ function applyPricing(line: ReplacementLine, overrides: PricingOverrides): Repla
     quantity: Math.max(1, parseInt(line.quantity, 10) || 1),
     makingChargeType: line.makingChargeType,
     makingChargeValue: parseNum(line.makingChargeValue),
-    overrides,
+    overrides: line.pricingMode === "fixed_design_price" ? {} : overrides,
     current: currentAmounts(line),
+    pricingMode: line.pricingMode,
+    designPrice: parseNum(line.designPrice),
   });
   return {
     ...line,
@@ -99,6 +147,8 @@ function newBlankLine(metalType: "gold" | "silver", purity?: string): Replacemen
     taxableValue: "0",
     gstAmount: "0",
     lineTotal: "0",
+    pricingMode: "metal_plus_making",
+    designPrice: "",
     overrides: {},
     applied: false,
   }, {});
@@ -178,6 +228,10 @@ export default function NewExchangePage() {
     const metalType: "gold" | "silver" = product.metalType === "silver" ? "silver" : "gold";
     const weight = parseFloat(String(product.weight)) || 0;
     const rate = parseFloat(String(eligibility?.metalRate ?? product.metalRate ?? "")) || 0;
+    const pricingMode = product.pricingMode === "fixed_design_price" || product.pricing_mode === "fixed_design_price"
+      ? "fixed_design_price"
+      : "metal_plus_making";
+    const designPrice = String(product.designPrice ?? product.design_price ?? "");
     keyRef.current += 1;
     const line = newBlankLine(metalType, product.purity);
     setReplacementLines((prev) => [...prev, applyPricing({
@@ -185,6 +239,7 @@ export default function NewExchangePage() {
       key: `r-${keyRef.current}`,
       productId: product.id,
       productName: product.name,
+      variantColor: product.variantColor ?? product.variant_color ?? null,
       weight: String(product.weight ?? ""),
       purity: defaultPurityForMetal(metalType, product.purity),
       description: "",
@@ -192,6 +247,10 @@ export default function NewExchangePage() {
       customName: "",
       itemTypeKey: product.item_type_key ?? product.itemTypeKey ?? null,
       metalRate: rate > 0 ? String(rate) : "",
+      pricingMode,
+      designPrice,
+      makingChargeType: pricingMode === "fixed_design_price" ? "fixed" : "percentage",
+      makingChargeValue: pricingMode === "fixed_design_price" ? "0" : String(DEFAULT_MAKING_CHARGE_PCT),
       applied: false,
     }, {})]);
     setProductSearch("");
@@ -241,11 +300,17 @@ export default function NewExchangePage() {
   };
 
   const replacementLineLabel = (line: ReplacementLine) => {
-    const name = lineItemDisplayName({
-      description: line.displayNameOverride || (!line.productId ? line.customName : undefined),
-      productName: line.productName,
-      itemTypeKey: line.itemTypeKey,
-    }, lang);
+    const name = line.productId
+      ? productDisplayName({
+        name: line.displayNameOverride || line.productName,
+        itemTypeKey: line.itemTypeKey,
+        variantColor: line.variantColor,
+      }, lang)
+      : lineItemDisplayName({
+        description: line.displayNameOverride || line.customName,
+        productName: line.productName,
+        itemTypeKey: line.itemTypeKey,
+      }, lang);
     return name || t("replacement");
   };
 
@@ -553,21 +618,30 @@ export default function NewExchangePage() {
                     placeholder={t("lineItemNameOverride")}
                     className="w-full px-2 py-1.5 rounded-lg bg-background border border-border text-sm"
                   />
+                  {line.pricingMode === "fixed_design_price" && (
+                    <p className="text-sm">
+                      {t("designPriceLine")}: {fmt(parseNum(line.designPrice))} × {Math.max(1, parseInt(line.quantity, 10) || 1)}
+                      {" · "}{t("taxableValueLabel")} {fmt(parseNum(line.taxableValue))}
+                      {" · "}{t("gst")} {fmt(parseNum(line.gstAmount))}
+                      {" · "}{t("lineTotal")} {fmt(parseNum(line.lineTotal))}
+                    </p>
+                  )}
                   <div className="grid grid-cols-2 gap-2 text-sm">
-                    {([
-                      ["weight", t("weight")],
-                      ["metalRate", t("purchaseRate")],
-                      ["makingChargeValue", t("makingChargePctLabel")],
-                      ["metalValue", t("metalValueLabel")],
-                      ["makingChargeAmount", t("makingChargeAmtLabel")],
-                      ["taxableValue", t("taxableValueLabel")],
-                      ["gstAmount", t("gst")],
-                      ["lineTotal", t("lineTotal")],
-                    ] as const).map(([field, label]) => (
+                    {replacementMoneyFields(line, {
+                      weight: t("weight"),
+                      purchaseRate: t("purchaseRate"),
+                      makingChargePctLabel: t("makingChargePctLabel"),
+                      metalValueLabel: t("metalValueLabel"),
+                      makingChargeAmtLabel: t("makingChargeAmtLabel"),
+                      taxableValueLabel: t("taxableValueLabel"),
+                      gst: t("gst"),
+                      lineTotal: t("lineTotal"),
+                    }).map(([field, label]) => (
                       <div key={field}>
                         <label className="text-xs text-muted-foreground">{label}</label>
                         <input
                           value={line[field]}
+                          readOnly={line.pricingMode === "fixed_design_price" && field !== "weight"}
                           onChange={(e) => updateLineField(line.key, field, e.target.value)}
                           className="w-full px-2 py-1.5 rounded-lg bg-background border border-border"
                         />

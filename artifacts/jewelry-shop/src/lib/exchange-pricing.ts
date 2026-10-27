@@ -22,12 +22,26 @@ export type PricingInput = {
   makingChargeValue: number;
   overrides: PricingOverrides;
   current: Record<CalculatedField, number>;
+  pricingMode?: string | null;
+  designPrice?: number | null;
 };
 
 export function computeReplacementPricing(input: PricingInput): Record<CalculatedField, number> {
   const { weight, metalRate, quantity, makingChargeType, makingChargeValue, overrides, current } = input;
 
   const qty = Math.max(1, quantity);
+  if (input.pricingMode === "fixed_design_price") {
+    const unit = roundMoney(input.designPrice ?? 0);
+    const taxableValue = roundMoney(unit * qty);
+    const gstAmount = roundMoney(taxableValue * EXCHANGE_GST_RATE);
+    return {
+      metalValue: 0,
+      makingChargeAmount: 0,
+      taxableValue,
+      gstAmount,
+      lineTotal: roundMoney(taxableValue + gstAmount),
+    };
+  }
   const metalValue = overrides.metalValue
     ? roundMoney(current.metalValue)
     : roundMoney(weight * metalRate * qty);

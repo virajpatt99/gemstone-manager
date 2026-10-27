@@ -129,7 +129,7 @@ router.post("/opening-stock", requireManagement, async (req, res) => {
       }
 
       const locked = await tx.execute(
-        sql`SELECT id, quantity, weight, barcode, name, source_material_lot_id, origin_type
+        sql`SELECT id, quantity, weight, barcode, name, source_material_lot_id, origin_type, tracking_mode
             FROM products WHERE id = ${pid} FOR UPDATE`,
       );
       const product = locked.rows[0] as {
@@ -140,9 +140,11 @@ router.post("/opening-stock", requireManagement, async (req, res) => {
         name: string;
         source_material_lot_id: number | null;
         origin_type: string | null;
+        tracking_mode?: string | null;
       } | undefined;
 
       if (!product) throw new Error("NOT_FOUND");
+      if (product.tracking_mode === "design") throw new Error("DESIGN_NOT_SELLABLE");
       if (hasMaterialOriginTraceability(product)) throw new Error("MATERIAL_ORIGIN");
       if (await productHasStockMovements(tx, pid)) throw new Error("HAS_MOVEMENTS");
       if (await productHasOpeningStockMovement(tx, pid)) throw new Error("HAS_OPENING");
@@ -211,6 +213,7 @@ router.post("/opening-stock", requireManagement, async (req, res) => {
     if (err instanceof Error) {
       const map: Record<string, [number, string]> = {
         NOT_FOUND: [404, "Product not found"],
+        DESIGN_NOT_SELLABLE: [400, "Change colour quantities on each variant, not the design"],
         MATERIAL_ORIGIN: [400, "Products created from material cannot receive opening stock"],
         HAS_MOVEMENTS: [400, "Product already has stock movement history"],
         HAS_OPENING: [400, "Opening stock has already been recorded for this product"],
@@ -253,7 +256,7 @@ router.post("/opening-stock/backfill/:productId", requireOwner, async (req, res)
     const sessionUser = req.session.user!;
     const result = await db.transaction(async (tx) => {
       const locked = await tx.execute(
-        sql`SELECT id, quantity, weight, barcode, name, source_material_lot_id, origin_type
+        sql`SELECT id, quantity, weight, barcode, name, source_material_lot_id, origin_type, tracking_mode
             FROM products WHERE id = ${pid} FOR UPDATE`,
       );
       const product = locked.rows[0] as {
@@ -264,9 +267,11 @@ router.post("/opening-stock/backfill/:productId", requireOwner, async (req, res)
         name: string;
         source_material_lot_id: number | null;
         origin_type: string | null;
+        tracking_mode?: string | null;
       } | undefined;
 
       if (!product) throw new Error("NOT_FOUND");
+      if (product.tracking_mode === "design") throw new Error("DESIGN_NOT_SELLABLE");
       if (product.quantity <= 0) throw new Error("NO_QUANTITY");
       if (hasMaterialOriginTraceability(product)) throw new Error("MATERIAL_ORIGIN");
       if (await productHasStockMovements(tx, pid)) throw new Error("HAS_MOVEMENTS");
@@ -325,6 +330,7 @@ router.post("/opening-stock/backfill/:productId", requireOwner, async (req, res)
     if (err instanceof Error) {
       const map: Record<string, [number, string]> = {
         NOT_FOUND: [404, "Product not found"],
+        DESIGN_NOT_SELLABLE: [400, "Change colour quantities on each variant, not the design"],
         NO_QUANTITY: [400, "Product has zero quantity — use Opening Stock instead"],
         MATERIAL_ORIGIN: [400, "Products created from material cannot be backfilled"],
         HAS_MOVEMENTS: [400, "Product already has stock movement history"],

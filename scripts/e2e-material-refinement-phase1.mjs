@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { api, cleanupTracked, createTracker, e2eMobile, e2eName, login, loginOwner, track, createProductWithStock } from "./e2e-helpers.mjs";
+import { api, assertSqlTargetIsVerifyDb, cleanupTracked, createTracker, e2eMobile, e2eName, login, loginOwner, track, createProductWithStock } from "./e2e-helpers.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "lib", "db", "package.json"));
@@ -275,6 +275,7 @@ try {
   if (process.env.DATABASE_URL) {
     const client = new Client({ connectionString: process.env.DATABASE_URL });
     await client.connect();
+    await assertSqlTargetIsVerifyDb(client);
 
     const legacyPurchase = await api("/purchases", owner.cookie, {
       method: "POST",

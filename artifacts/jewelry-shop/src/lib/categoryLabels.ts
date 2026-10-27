@@ -8,6 +8,20 @@ const CATEGORY_KEYS: Record<string, keyof Translations> = {
   rings: "catRings",
   bangles: "catBangles",
   necklaces: "catNecklaces",
+  lucky: "catLucky",
+  bracelet: "catBracelet",
+  mala: "catMala",
+  tops: "catTops",
+  mangalsutra: "catMangalsutra",
+  bali: "catBali",
+  jhumka: "catJhumka",
+  kada: "catKada",
+  payal: "catPayal",
+  toe_ring: "catToeRing",
+  rudraksha: "catRudraksha",
+  anklet: "catAnklet",
+  brooch: "catBrooch",
+  other_jewellery: "catOtherJewellery",
 };
 
 export function categoryLabel(category: string, lang: Language): string {

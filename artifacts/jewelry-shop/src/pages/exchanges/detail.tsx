@@ -5,7 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import { invoiceFromExchange, printGSTInvoice } from "@/lib/gst-invoice";
 import { formatPurityLabel } from "@/lib/purity";
 import { useLang } from "@/contexts/LangContext";
-import { lineItemDisplayName } from "@/lib/itemDisplay";
+import { lineItemDisplayName, productDisplayName } from "@/lib/itemDisplay";
 import { ConsequentialConfirm } from "@/components/ConsequentialConfirm";
 
 const fmt = (v: number | string) => "₹" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2 });
@@ -101,7 +101,11 @@ export default function ExchangeDetailPage({ id }: { id: number }) {
           <h2 className="font-semibold mb-2">{t("replacement")}</h2>
           {(ex.replacementItems ?? []).map((it: any) => (
             <div key={it.id} className="text-sm py-2 border-b border-border last:border-0">
-              {lineItemDisplayName(it, lang) || t("item")} · {formatPurityLabel(it.metalType, it.purity)} · {it.lineTotal ? fmt(it.lineTotal) : "—"}
+              {productDisplayName({
+                name: lineItemDisplayName(it, lang) || t("item"),
+                variantColor: it.variantColor ?? it.variant_color,
+                itemTypeKey: it.itemTypeKey ?? it.item_type_key,
+              }, lang)} · {formatPurityLabel(it.metalType, it.purity)} · {it.lineTotal ? fmt(it.lineTotal) : "—"}
             </div>
           ))}
         </section>

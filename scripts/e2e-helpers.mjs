@@ -13,6 +13,37 @@ export const BASE = "http://127.0.0.1:8080/api";
 export const OWNER_MOBILE = "8306409871";
 export const OWNER_PIN = "1234";
 
+/** E2E writes (API and SQL) are only allowed against the isolated local verify database. */
+const E2E_ALLOWED_DATABASE = "gemstone_bizref_verify";
+
+let apiTargetCheck = null;
+function assertApiTargetIsVerifyDb() {
+  apiTargetCheck ??= (async () => {
+    const res = await fetch(`${BASE}/healthz`).catch(() => null);
+    const body = res ? await res.json().catch(() => null) : null;
+    if (body?.database !== E2E_ALLOWED_DATABASE) {
+      throw new Error(
+        `ABORT: API at ${BASE} reports database=${body?.database ?? "unreachable"}; E2E requires ${E2E_ALLOWED_DATABASE}`,
+      );
+    }
+  })();
+  return apiTargetCheck;
+}
+
+export async function assertSqlTargetIsVerifyDb(client) {
+  const { rows } = await client.query(
+    "SELECT current_database() AS db, inet_server_addr()::text AS addr",
+  );
+  const db = rows[0]?.db;
+  const addr = String(rows[0]?.addr ?? "");
+  const local = addr === "" || /^(127\.0\.0\.1|::1)(\/\d+)?$/.test(addr);
+  if (db !== E2E_ALLOWED_DATABASE || !local) {
+    throw new Error(
+      `ABORT: E2E SQL connection is ${db} @ ${addr || "socket"}; E2E requires ${E2E_ALLOWED_DATABASE} on localhost`,
+    );
+  }
+}
+
 let mobileSeq = 0;
 
 export function e2eName(label) {
@@ -109,6 +140,7 @@ export async function withDbClient(fn) {
   });
   await client.connect();
   try {
+    await assertSqlTargetIsVerifyDb(client);
     return await fn(client);
   } finally {
     await client.end();
@@ -116,6 +148,7 @@ export async function withDbClient(fn) {
 }
 
 export async function login(mobile, pin) {
+  await assertApiTargetIsVerifyDb();
   const res = await fetch(`${BASE}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -142,6 +175,7 @@ export function e2eIdempotencyKey(label = "idem") {
 }
 
 export async function api(path, cookie, opts = {}) {
+  await assertApiTargetIsVerifyDb();
   let bodyPayload = opts.body;
   if (path === "/sales" && opts.method === "POST" && typeof bodyPayload === "string") {
     const parsed = JSON.parse(bodyPayload);
@@ -187,6 +221,12 @@ export async function cleanupTracked(tracker, ownerCookie) {
         connectionTimeoutMillis: 15000,
       });
       await client.connect();
+      try {
+        await assertSqlTargetIsVerifyDb(client);
+      } catch (err) {
+        await client.end().catch(() => undefined);
+        throw err;
+      }
     }
   }
 

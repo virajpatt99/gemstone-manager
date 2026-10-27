@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, PackagePlus } from "lucide-react";
 import { useCreateProduct } from "@workspace/api-client-react";
 import { ItemTypePicker } from "@/components/ItemTypePicker";
+import { ProductCategoryPicker } from "@/components/ProductCategoryPicker";
 import { ProductPurityPicker } from "@/components/ProductPurityPicker";
 import { categoryLabel } from "@/lib/categoryLabels";
 import { productDisplayName } from "@/lib/itemDisplay";
@@ -19,15 +20,6 @@ import {
 } from "@/lib/saleStockIntake";
 import { MODAL_FOOTER_ABOVE_NAV_CLASS } from "@/lib/layoutConstants";
 import { attachCustomisedLineOrder } from "@/lib/customOrderFulfilment";
-
-const CATEGORIES = [
-  { id: "chains", emoji: "⛓️" },
-  { id: "earrings", emoji: "💎" },
-  { id: "pendants", emoji: "🔮" },
-  { id: "rings", emoji: "💍" },
-  { id: "bangles", emoji: "🪬" },
-  { id: "necklaces", emoji: "📿" },
-];
 
 type SheetMode = "create" | "addStock" | "customisedProduct";
 
@@ -399,19 +391,7 @@ export function SaleAddProductSheet({
                 <>
                   <div>
                     <label className="block text-xs font-semibold text-muted-foreground mb-2 uppercase">{t("category")}</label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {CATEGORIES.map(({ id, emoji }) => (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() => setCategory(id)}
-                          className={`flex flex-col items-center gap-1 py-3 rounded-xl border transition-all active:scale-95 ${category === id ? "bg-primary/20 border-primary text-primary" : "bg-background border-border text-muted-foreground"}`}
-                        >
-                          <span className="text-xl leading-none">{emoji}</span>
-                          <span className="text-[10px] font-medium">{categoryLabel(id, lang)}</span>
-                        </button>
-                      ))}
-                    </div>
+                    <ProductCategoryPicker value={category} onChange={setCategory} lang={lang} />
                   </div>
 
                   <ItemTypePicker

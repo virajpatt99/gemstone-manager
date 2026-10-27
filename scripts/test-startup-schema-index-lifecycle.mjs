@@ -18,15 +18,16 @@ const norm = (s) => s.replace(/\s+/g, " ").trim();
 
 const schemaPath = process.argv[2] ?? path.join(root, "artifacts", "api-server", "src", "lib", "startupSchema.ts");
 const src = readFileSync(schemaPath, "utf8");
+const stepNames = [...src.matchAll(/runSchemaStep\("(step_\d+)"/g)].map((m) => m[1]);
 const steps = [...src.matchAll(/runSchemaStep\("(step_\d+)",\s*sql`([\s\S]*?)`\);/g)].map((m, i) => ({
   step: m[1],
   order: i,
   body: norm(m[2]),
 }));
 
-check("steps_parsed", steps.length === 133, `steps=${steps.length}`);
-check("steps_sequential", steps.every((s, i) => s.step === `step_${i + 1}`));
-check("completion_logs_133_steps", /logger\.info\(\{ steps: 133 \}, "Schema initialization complete"\)/.test(src));
+check("steps_parsed", stepNames.length === 151, `steps=${stepNames.length}`);
+check("steps_sequential", stepNames.every((step, i) => step === `step_${i + 1}`));
+check("completion_logs_151_steps", /logger\.info\(\{ steps: 151 \}, "Schema initialization complete"\)/.test(src));
 check(
   "step_118_products_huid",
   steps.some((s) => s.step === "step_118" && s.body.includes("products") && s.body.includes("huid")),
@@ -96,6 +97,39 @@ check(
 check("lot_index_never_created", !created.some((c) => c.index === "products_source_material_lot_unique"));
 
 const stepBody = (name) => steps.find((s) => s.step === name)?.body;
+const step144At = src.indexOf('runSchemaStep("step_144"');
+const step145At = src.indexOf('runSchemaStep("step_145"');
+const step144 = step144At >= 0 && step145At > step144At ? src.slice(step144At, step145At) : "";
+check(
+  "step_144_adds_category_values_without_prices",
+  step144.includes("sql.raw") &&
+    step144.includes("product_category") &&
+    step144.includes("lucky") &&
+    !step144.includes("design_price") &&
+    !step144.includes("making_charge"),
+);
+check(
+  "step_145_pricing_mode_defaults_metal_plus_making",
+  stepBody("step_145") === "ALTER TABLE products ADD COLUMN IF NOT EXISTS pricing_mode TEXT DEFAULT 'metal_plus_making'",
+);
+check(
+  "step_146_fills_only_null_pricing_mode",
+  stepBody("step_146") === "UPDATE products SET pricing_mode = 'metal_plus_making' WHERE pricing_mode IS NULL",
+);
+check(
+  "step_147_design_price_is_separate_and_not_backfilled",
+  stepBody("step_147") === "ALTER TABLE products ADD COLUMN IF NOT EXISTS design_price TEXT",
+);
+check(
+  "step_149_sale_line_snapshots_design_price",
+  stepBody("step_148") === "ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS pricing_mode TEXT" &&
+    stepBody("step_149") === "ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS design_price TEXT",
+);
+check(
+  "step_151_exchange_replacement_snapshots_design_price",
+  stepBody("step_150") === "ALTER TABLE exchange_replacement_items ADD COLUMN IF NOT EXISTS pricing_mode TEXT" &&
+    stepBody("step_151") === "ALTER TABLE exchange_replacement_items ADD COLUMN IF NOT EXISTS design_price TEXT",
+);
 check("step_46_drops_lot_index", stepBody("step_46") === "DROP INDEX IF EXISTS products_source_material_lot_unique");
 check("step_69_still_drops_lot_index", stepBody("step_69") === "DROP INDEX IF EXISTS products_source_material_lot_unique");
 check(

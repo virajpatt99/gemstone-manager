@@ -711,6 +711,70 @@ export async function initializeSchema(): Promise<void> {
   await runSchemaStep("step_134", sql`
     ALTER TABLE historical_bills ADD COLUMN IF NOT EXISTS scan_file_name TEXT
   `);
+  await runSchemaStep("step_135", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS tracking_mode TEXT DEFAULT 'labeled'`);
+  await runSchemaStep("step_136", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS parent_product_id INTEGER`);
+  await runSchemaStep("step_137", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS variant_color TEXT`);
+  await runSchemaStep("step_138", sql`
+    CREATE INDEX IF NOT EXISTS idx_products_parent_product_id ON products (parent_product_id)
+  `);
+  await runSchemaStep("step_139", sql`ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS variant_color TEXT`);
+  await runSchemaStep("step_140", sql`UPDATE products SET tracking_mode = 'labeled' WHERE tracking_mode IS NULL`);
+  await runSchemaStep("step_141", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS deactivated_at TIMESTAMPTZ`);
+  await runSchemaStep("step_142", sql`ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS product_label TEXT`);
+  await runSchemaStep("step_143", sql`ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS variant_color TEXT`);
+  await runSchemaStep("step_144", sql.raw(`
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'lucky') THEN
+      ALTER TYPE product_category ADD VALUE 'lucky';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'bracelet') THEN
+      ALTER TYPE product_category ADD VALUE 'bracelet';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'mala') THEN
+      ALTER TYPE product_category ADD VALUE 'mala';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'tops') THEN
+      ALTER TYPE product_category ADD VALUE 'tops';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'mangalsutra') THEN
+      ALTER TYPE product_category ADD VALUE 'mangalsutra';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'bali') THEN
+      ALTER TYPE product_category ADD VALUE 'bali';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'jhumka') THEN
+      ALTER TYPE product_category ADD VALUE 'jhumka';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'kada') THEN
+      ALTER TYPE product_category ADD VALUE 'kada';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'payal') THEN
+      ALTER TYPE product_category ADD VALUE 'payal';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'toe_ring') THEN
+      ALTER TYPE product_category ADD VALUE 'toe_ring';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'rudraksha') THEN
+      ALTER TYPE product_category ADD VALUE 'rudraksha';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'anklet') THEN
+      ALTER TYPE product_category ADD VALUE 'anklet';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'brooch') THEN
+      ALTER TYPE product_category ADD VALUE 'brooch';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'product_category' AND e.enumlabel = 'other_jewellery') THEN
+      ALTER TYPE product_category ADD VALUE 'other_jewellery';
+    END IF;
+  END $$;
+`));
+  await runSchemaStep("step_145", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS pricing_mode TEXT DEFAULT 'metal_plus_making'`);
+  await runSchemaStep("step_146", sql`UPDATE products SET pricing_mode = 'metal_plus_making' WHERE pricing_mode IS NULL`);
+  await runSchemaStep("step_147", sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS design_price TEXT`);
+  await runSchemaStep("step_148", sql`ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS pricing_mode TEXT`);
+  await runSchemaStep("step_149", sql`ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS design_price TEXT`);
+  await runSchemaStep("step_150", sql`ALTER TABLE exchange_replacement_items ADD COLUMN IF NOT EXISTS pricing_mode TEXT`);
+  await runSchemaStep("step_151", sql`ALTER TABLE exchange_replacement_items ADD COLUMN IF NOT EXISTS design_price TEXT`);
 
-  logger.info({ steps: 134 }, "Schema initialization complete");
+  logger.info({ steps: 151 }, "Schema initialization complete");
 }

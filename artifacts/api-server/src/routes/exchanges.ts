@@ -10,7 +10,7 @@ import {
   productsTable,
   historicalBillsTable,
 } from "@workspace/db";
-import { eq, desc, and, sql, or, ilike, gt, inArray } from "drizzle-orm";
+import { eq, desc, and, sql, or, ilike, gt, inArray, isNull } from "drizzle-orm";
 import { requireAuth, requireManagement } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { DomainError, resolveExchangeConfirmError } from "../lib/safeErrors";
@@ -32,6 +32,7 @@ import { insertAuditLog } from "../lib/auditLog";
 import { insertStockMovement } from "../lib/stockLedger";
 import { productTracksInventoryStock } from "../lib/inventoryStock";
 import {
+  applyProductPricingToReplacementLine,
   sumReplacementLineTotal,
   sumReturnedExchangeValue,
   validateExchangeFinancials,
@@ -39,7 +40,8 @@ import {
   type ReplacementLineInput,
   type ReturnedLineInput,
 } from "../lib/exchangePricing";
-import { roundMoney } from "../lib/saleCalculation";
+import { moneyMatches, roundMoney } from "../lib/saleCalculation";
+import { PRICING_FIXED_DESIGN_PRICE, PRICING_METAL_PLUS_MAKING } from "@workspace/jewellery-items";
 
 const router = Router();
 
@@ -88,9 +90,12 @@ async function enrichExchange(row: typeof exchangesTable.$inferSelect) {
       gstAmount: exchangeReplacementItemsTable.gstAmount,
       lineTotal: exchangeReplacementItemsTable.lineTotal,
       notes: exchangeReplacementItemsTable.notes,
+      pricingMode: exchangeReplacementItemsTable.pricingMode,
+      designPrice: exchangeReplacementItemsTable.designPrice,
       productName: productsTable.name,
       itemTypeKey: productsTable.itemTypeKey,
       productBarcode: productsTable.barcode,
+      variantColor: productsTable.variantColor,
     })
     .from(exchangeReplacementItemsTable)
     .leftJoin(productsTable, eq(exchangeReplacementItemsTable.productId, productsTable.id))
@@ -211,9 +216,41 @@ async function replaceExchangeItems(
       taxableValue: it.taxableValue != null ? String(it.taxableValue) : null,
       gstAmount: it.gstAmount != null ? String(it.gstAmount) : null,
       lineTotal: it.lineTotal != null ? String(it.lineTotal) : null,
+      pricingMode: it.pricingMode ?? null,
+      designPrice: it.designPrice ?? null,
       notes: it.notes ?? null,
     });
   }
+}
+
+async function resolveReplacementItems(items: ReplacementInput[]): Promise<{ lines: ReplacementInput[]; error: string | null }> {
+  const ids = [...new Set(items
+    .map((it) => it.productId)
+    .filter((id): id is number => id != null && id > 0))];
+  const rows = ids.length > 0
+    ? await db.select({
+      id: productsTable.id,
+      name: productsTable.name,
+      pricingMode: productsTable.pricingMode,
+      designPrice: productsTable.designPrice,
+      trackingMode: productsTable.trackingMode,
+      deactivatedAt: productsTable.deactivatedAt,
+      variantColor: productsTable.variantColor,
+    }).from(productsTable).where(inArray(productsTable.id, ids))
+    : [];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const lines: ReplacementInput[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const productId = item.productId != null && item.productId > 0 ? item.productId : null;
+    if (productId && !byId.has(productId)) {
+      return { lines: [], error: `Replacement product ${productId} not found` };
+    }
+    const applied = applyProductPricingToReplacementLine(item, productId ? byId.get(productId)! : null, i);
+    if (applied.error) return { lines: [], error: applied.error };
+    lines.push(applied.line);
+  }
+  return { lines, error: null };
 }
 
 async function allocateExchangeNumber(tx: Parameters<Parameters<typeof db.transaction>[0]>[0]): Promise<string> {
@@ -281,9 +318,16 @@ router.get("/exchange-products/search", requireManagement, async (req, res) => {
         barcode: productsTable.barcode,
         category: productsTable.category,
         status: productsTable.status,
+        pricingMode: productsTable.pricingMode,
+        designPrice: productsTable.designPrice,
+        variantColor: productsTable.variantColor,
       })
       .from(productsTable)
-      .where(and(...conditions))
+      .where(and(
+        ...conditions,
+        isNull(productsTable.deactivatedAt),
+        sql`COALESCE(${productsTable.trackingMode}, '') <> 'design'`,
+      ))
       .orderBy(desc(productsTable.updatedAt))
       .limit(25);
     res.json(rows);
@@ -336,7 +380,13 @@ router.post("/exchanges", requireManagement, async (req, res) => {
       return;
     }
 
-    const payloadError = validateExchangePayload(returnedItems ?? [], replacementItems ?? [], {
+    const resolvedReplacement = await resolveReplacementItems(replacementItems ?? []);
+    if (resolvedReplacement.error) {
+      res.status(400).json({ error: resolvedReplacement.error });
+      return;
+    }
+
+    const payloadError = validateExchangePayload(returnedItems ?? [], resolvedReplacement.lines, {
       originalValueUsed,
       replacementValue,
     });
@@ -362,7 +412,7 @@ router.post("/exchanges", requireManagement, async (req, res) => {
     }
 
     const computedOriginal = sumReturnedExchangeValue(returnedItems);
-    const computedReplacement = sumReplacementLineTotal(replacementItems);
+    const computedReplacement = sumReplacementLineTotal(resolvedReplacement.lines);
     const diff = computeExchangeDifference(computedOriginal, computedReplacement);
 
     const created = await db.transaction(async (tx) => {
@@ -382,7 +432,7 @@ router.post("/exchanges", requireManagement, async (req, res) => {
         approvedBy: req.session.user?.id ?? null,
       }).returning();
 
-      await replaceExchangeItems(tx, row.id, returnedItems, replacementItems);
+      await replaceExchangeItems(tx, row.id, returnedItems, resolvedReplacement.lines);
       return row;
     });
 
@@ -447,10 +497,18 @@ router.patch("/exchanges/:id", requireManagement, async (req, res) => {
         taxableValue: r.taxableValue,
         gstAmount: r.gstAmount,
         lineTotal: r.lineTotal,
+        pricingMode: r.pricingMode,
+        designPrice: r.designPrice,
         notes: r.notes,
       }));
 
-    const payloadError = validateExchangePayload(effectiveReturned, effectiveReplacement, {
+    const resolvedReplacement = await resolveReplacementItems(effectiveReplacement);
+    if (resolvedReplacement.error) {
+      res.status(400).json({ error: resolvedReplacement.error });
+      return;
+    }
+
+    const payloadError = validateExchangePayload(effectiveReturned, resolvedReplacement.lines, {
       originalValueUsed,
       replacementValue,
     });
@@ -467,7 +525,7 @@ router.patch("/exchanges/:id", requireManagement, async (req, res) => {
     }
 
     const computedOriginal = sumReturnedExchangeValue(effectiveReturned);
-    const computedReplacement = sumReplacementLineTotal(effectiveReplacement);
+    const computedReplacement = sumReplacementLineTotal(resolvedReplacement.lines);
     const diff = computeExchangeDifference(computedOriginal, computedReplacement);
 
     const updated = await db.transaction(async (tx) => {
@@ -485,7 +543,7 @@ router.patch("/exchanges/:id", requireManagement, async (req, res) => {
       }).where(eq(exchangesTable.id, id)).returning();
 
       if (Array.isArray(returnedItems) && Array.isArray(replacementItems)) {
-        await replaceExchangeItems(tx, id, returnedItems, replacementItems);
+        await replaceExchangeItems(tx, id, returnedItems, resolvedReplacement.lines);
       }
 
       return row;
@@ -657,6 +715,8 @@ router.post("/exchanges/:id/confirm", requireManagement, async (req, res) => {
         taxableValue: r.taxableValue,
         gstAmount: r.gstAmount,
         lineTotal: r.lineTotal,
+        pricingMode: r.pricingMode,
+        designPrice: r.designPrice,
         notes: r.notes,
       }));
 
@@ -717,15 +777,41 @@ router.post("/exchanges/:id/confirm", requireManagement, async (req, res) => {
       for (const it of replacement) {
         if (!it.productId) continue;
         const locked = await tx.execute(
-          sql`SELECT id, name, quantity, origin_type FROM products WHERE id = ${it.productId} FOR UPDATE`,
+          sql`SELECT id, name, quantity, origin_type, tracking_mode, variant_color, deactivated_at, pricing_mode, design_price FROM products WHERE id = ${it.productId} FOR UPDATE`,
         );
         const prod = locked.rows[0] as {
           id: number;
           name: string;
           quantity: number;
           origin_type?: string | null;
+          tracking_mode?: string | null;
+          variant_color?: string | null;
+          deactivated_at?: Date | string | null;
+          pricing_mode?: string | null;
+          design_price?: string | null;
         } | undefined;
         if (!prod) throw new DomainError("PRODUCT_NOT_FOUND", `Replacement product ${it.productId} not found`);
+        if (prod.tracking_mode === "design") {
+          throw new DomainError("DESIGN_NOT_SELLABLE", `Choose a colour of ${prod.name}`);
+        }
+        if (prod.deactivated_at) {
+          const inactiveLabel = prod.variant_color ? `${prod.name} · ${prod.variant_color}` : prod.name;
+          throw new DomainError("VARIANT_INACTIVE", `${inactiveLabel} is not available for new sales`);
+        }
+        const storedMode = it.pricingMode ?? PRICING_METAL_PLUS_MAKING;
+        const currentMode = prod.pricing_mode ?? PRICING_METAL_PLUS_MAKING;
+        const storedDesign = it.designPrice != null && String(it.designPrice).trim() !== ""
+          ? roundMoney(parseFloat(String(it.designPrice)))
+          : null;
+        const currentDesign = prod.design_price != null && String(prod.design_price).trim() !== ""
+          ? roundMoney(parseFloat(String(prod.design_price)))
+          : null;
+        if (
+          storedMode !== currentMode
+          || (currentMode === PRICING_FIXED_DESIGN_PRICE && !moneyMatches(storedDesign ?? 0, currentDesign ?? 0))
+        ) {
+          throw new DomainError("PRICING_CHANGED", "This product's price changed. Add it to the bill again.");
+        }
         if (!productTracksInventoryStock(prod)) {
           throw new DomainError("INSUFFICIENT_STOCK", `${prod.name} is not inventory stock`);
         }
