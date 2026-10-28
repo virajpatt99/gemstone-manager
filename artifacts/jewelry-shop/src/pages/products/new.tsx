@@ -1,7 +1,8 @@
 import { useState, useRef } from "react";
 import { useLocation } from "wouter";
 import { ArrowLeft, X } from "lucide-react";
-import { useCreateProduct, useUpdateProduct, useAddProductImage, getListProductsQueryKey } from "@workspace/api-client-react";
+import { useCreateProduct, useUpdateProduct, useAddProductImage } from "@workspace/api-client-react";
+import { peekProductsListReturn } from "@/lib/productsListState";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
@@ -170,12 +171,9 @@ export default function NewProductPage() {
         toast({ title: t("netWeightRequired"), variant: "destructive" });
         return;
       }
-      if (prepared.some((row) => !row.huid)) {
-        toast({ title: t("multiPieceHuidRequired"), variant: "destructive" });
-        return;
-      }
       const huidSeen = new Set<string>();
       for (const row of prepared) {
+        if (!row.huid) continue;
         const key = row.huid.toLowerCase();
         if (huidSeen.has(key)) {
           toast({ title: t("duplicateHuidInForm"), variant: "destructive" });
@@ -193,7 +191,7 @@ export default function NewProductPage() {
             weight: row.net,
             gross_weight: Number.isFinite(row.gross) ? row.gross : row.net,
             quantity: 1,
-            huid: row.huid,
+            huid: row.huid || undefined,
             barcode: row.barcode || undefined,
             tracking_mode: "labeled",
           });
@@ -228,9 +226,10 @@ export default function NewProductPage() {
           }
         }
         setPendingPhotos([]);
-        await queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+        await queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+        await queryClient.refetchQueries({ queryKey: ["/api/products"] });
         toast({ title: t("multiPieceCreated").replace("{count}", String(createdIds.length)) });
-        navigate(createdIds[0] != null ? `/products/${createdIds[0]}` : "/products");
+        navigate(createdIds[0] != null ? `/products?added=${createdIds[0]}` : "/products");
       } catch (err: any) {
         toast({
           title: err?.response?.data?.error ?? t("failedAddProduct"),
@@ -321,7 +320,8 @@ export default function NewProductPage() {
               });
             }
           }
-          await queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+          await queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+          await queryClient.refetchQueries({ queryKey: ["/api/products"] });
           toast({
             title: t("productAdded"),
             description: t("productAddedBarcode").replace("{barcode}", product.barcode ?? "…"),
@@ -343,7 +343,7 @@ export default function NewProductPage() {
     <div className="mlj-page-canvas pb-28">
       <div className="px-5 pt-12 pb-4">
         <div className="flex items-center gap-3 mb-6">
-          <button onClick={() => navigate("/products")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-card border border-border hover:bg-secondary hover:border-primary/40 transition-all active:scale-95">
+          <button type="button" onClick={() => navigate(peekProductsListReturn())} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-card border border-border hover:bg-secondary hover:border-primary/40 transition-all active:scale-95">
             <ArrowLeft size={18} className="text-foreground" />
             <span className="text-foreground text-sm font-medium">{t("back")}</span>
           </button>
@@ -450,7 +450,7 @@ export default function NewProductPage() {
                       <input
                         value={row.huid}
                         onChange={(e) => setPieces((prev) => prev.map((item, i) => i === index ? { ...item, huid: e.target.value } : item))}
-                        placeholder={`${t("huidField")} *`}
+                        placeholder={t("huidFieldPlaceholder")}
                         className="h-11 bg-card border border-border rounded-xl px-3 text-foreground font-mono text-sm"
                       />
                       <input

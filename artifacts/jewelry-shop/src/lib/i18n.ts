@@ -321,6 +321,7 @@ export type Translations = {
   validNetWeightRequired: string; noCustomersFor: string; tapUploadPhoto: string;
   chooseFromGallery: string; takePhoto: string; useThisPhoto: string; retakePhoto: string; chooseAgain: string; cameraFallbackHint: string;
   customOrderScreenshot: string; customOrderDesignReference: string; customOrderNoPhoto: string;
+  customOrderHandoverPhotoKept: string; customOrderPhotoNeedsProduct: string;
   grossWtField: string; netWtField: string; makingChargeField: string;
   pricingModeLabel: string; pricingMetalPlusMaking: string; pricingFixedDesign: string;
   designPriceLabel: string; designPriceHint: string; designPriceLine: string; pricingSharedHint: string;
@@ -832,6 +833,8 @@ const en: Translations = {
   customOrderScreenshot: "Design Reference",
   customOrderDesignReference: "Design Reference",
   customOrderNoPhoto: "No photo attached to this order",
+  customOrderHandoverPhotoKept: "Sale handover photo is kept separately and was not changed.",
+  customOrderPhotoNeedsProduct: "Link this order to a product before adding a photo.",
 
   grossWtField: "Gross wt (g)", netWtField: "Net wt (g)", makingChargeField: "Making Charge",
   pricingModeLabel: "Pricing", pricingMetalPlusMaking: "Metal rate + making charge", pricingFixedDesign: "Fixed design price",
@@ -1358,6 +1361,8 @@ const gu: Translations = {
   customOrderScreenshot: "ડિઝાઇન રેફરન્સ",
   customOrderDesignReference: "ડિઝાઇન રેફરન્સ",
   customOrderNoPhoto: "આ ઓર્ડર સાથે કોઈ ફોટો નથી",
+  customOrderHandoverPhotoKept: "વેચાણ હેન્ડઓવર ફોટો અલગ રાખ્યો છે અને બદલાયો નથી.",
+  customOrderPhotoNeedsProduct: "ફોટો ઉમેરતા પહેલા આ ઓર્ડરને ઉત્પાદન સાથે લિંક કરો.",
 
   grossWtField: "કુલ વજન (ગ્રા)", netWtField: "શુદ્ધ વજન (ગ્રા)", makingChargeField: "મેકિંગ ચાર્જ",
   pricingModeLabel: "કિંમત", pricingMetalPlusMaking: "ધાતુ દર + મેકિંગ ચાર્જ", pricingFixedDesign: "નિશ્ચિત ડિઝાઇન કિંમત",
@@ -1884,6 +1889,8 @@ const hi: Translations = {
   customOrderScreenshot: "डिज़ाइन रेफ़रेंस",
   customOrderDesignReference: "डिज़ाइन रेफ़रेंस",
   customOrderNoPhoto: "इस ऑर्डर से कोई फ़ोटो जुड़ा नहीं है",
+  customOrderHandoverPhotoKept: "बिक्री हैंडओवर फ़ोटो अलग सुरक्षित है और बदली नहीं गई.",
+  customOrderPhotoNeedsProduct: "फ़ोटो जोड़ने से पहले इस ऑर्डर को उत्पाद से लिंक करें.",
 
   grossWtField: "कुल वजन (ग्रा)", netWtField: "शुद्ध वजन (ग्रा)", makingChargeField: "मेकिंग चार्ज",
   pricingModeLabel: "कीमत", pricingMetalPlusMaking: "धातु दर + मेकिंग चार्ज", pricingFixedDesign: "निश्चित डिज़ाइन कीमत",

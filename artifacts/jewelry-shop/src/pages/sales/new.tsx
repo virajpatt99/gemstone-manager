@@ -69,6 +69,8 @@ type LineItem = {
   displayNameOverride: string;
   /** Optional Hallmark Unique ID for this line (also saved on product when set). */
   huid: string;
+  /** Locked primary photo URL for this line (avoids stale/mixed gallery state). */
+  photoUrl: string | null;
   /** Set when line came from Custom Orders workflow on this bill. */
   customOrderId?: number;
 };
@@ -386,7 +388,44 @@ export default function NewSalePage() {
     return typeof url === "string" && url.trim() ? url.trim() : null;
   };
 
-  const applyProduct = (product: any, customOrderId?: number) => {
+  const resolveProductWithPhoto = async (product: any): Promise<{ product: any; photoUrl: string | null }> => {
+    let next = product;
+    let photoUrl = primaryPhotoUrl(next);
+    if (photoUrl) return { product: next, photoUrl };
+    const productId = Number(next?.id);
+    if (!Number.isInteger(productId) || productId <= 0) return { product: next, photoUrl: null };
+    try {
+      const res = await fetch(`/api/products/${productId}`, { credentials: "include" });
+      if (res.ok) {
+        const full = await res.json();
+        next = {
+          ...next,
+          ...full,
+          images: Array.isArray(full.images) && full.images.length > 0 ? full.images : next.images,
+        };
+        photoUrl = primaryPhotoUrl(next);
+      }
+      if (!photoUrl) {
+        const parentId = Number(next?.parent_product_id ?? next?.parentProductId);
+        if (Number.isInteger(parentId) && parentId > 0) {
+          const parentRes = await fetch(`/api/products/${parentId}`, { credentials: "include" });
+          if (parentRes.ok) {
+            const parent = await parentRes.json();
+            const parentImages = Array.isArray(parent.images) ? parent.images : [];
+            if (parentImages.length > 0) {
+              next = { ...next, images: parentImages };
+              photoUrl = primaryPhotoUrl(next);
+            }
+          }
+        }
+      }
+    } catch {
+      /* keep whatever we already have */
+    }
+    return { product: next, photoUrl };
+  };
+
+  const applyProduct = async (product: any, customOrderId?: number) => {
     const isCustomBillLine =
       customOrderId != null || product.origin_type === "bill_only" || product.originType === "bill_only";
     if (!isCustomBillLine) {
@@ -400,29 +439,36 @@ export default function NewSalePage() {
         return;
       }
     }
+    const { product: resolved, photoUrl } = await resolveProductWithPhoto(product);
+    const makingType =
+      resolved.making_charge_type === "percentage" || resolved.makingChargeType === "percentage"
+        ? "percentage"
+        : "fixed";
+    const makingValue = resolved.making_charge ?? resolved.makingCharge ?? "";
     const customName =
       isCustomBillLine
-        ? String(product.name ?? "").trim() || productDisplayName(product, lang)
+        ? String(resolved.name ?? "").trim() || productDisplayName(resolved, lang)
         : "";
     setLineItems((prev) => [...prev, {
       key: String(++itemKeyRef.current),
-      product,
+      product: resolved,
       pcs: "1",
-      netWeight: product.weight ? String(product.weight) : "",
-      grossWeight: product.gross_weight ? String(product.gross_weight) : "",
-      makingChargeType: product.making_charge_type === "percentage" ? "percentage" : "fixed",
-      makingChargeValue: product.making_charge ? String(product.making_charge) : "",
+      netWeight: resolved.weight ? String(resolved.weight) : "",
+      grossWeight: (resolved.gross_weight ?? resolved.grossWeight) ? String(resolved.gross_weight ?? resolved.grossWeight) : "",
+      makingChargeType: makingType,
+      makingChargeValue: makingValue !== "" && makingValue != null ? String(makingValue) : "",
       // Preserve free-text customised description on the bill line.
       displayNameOverride: customName,
-      huid: String(product.huid ?? "").trim(),
+      huid: String(resolved.huid ?? "").trim(),
+      photoUrl,
       ...(customOrderId != null ? { customOrderId } : {}),
     }]);
     setScanPreview({
-      name: productDisplayName(product, lang),
-      photoUrl: primaryPhotoUrl(product),
-      weight: product.weight != null ? `${product.weight}g` : "",
-      huid: String(product.huid ?? "").trim(),
-      barcode: String(product.barcode ?? "").trim(),
+      name: productDisplayName(resolved, lang),
+      photoUrl,
+      weight: resolved.weight != null ? `${resolved.weight}g` : "",
+      huid: String(resolved.huid ?? "").trim(),
+      barcode: String(resolved.barcode ?? "").trim(),
     });
     setNameSearchQuery("");
   };
@@ -1021,16 +1067,24 @@ export default function NewSalePage() {
                     src={scanPreview.photoUrl}
                     alt=""
                     className="w-full h-full object-cover"
-                    onError={() => setScanPreview((prev) => prev ? { ...prev, photoUrl: null } : prev)}
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                      const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
+                      if (fallback) fallback.hidden = false;
+                    }}
                   />
-                ) : (
-                  <span className="text-xs text-muted-foreground px-2 text-center">{t("scannedProductPhoto")}</span>
-                )}
+                ) : null}
+                <span
+                  className="text-xs text-muted-foreground px-2 text-center"
+                  hidden={Boolean(scanPreview.photoUrl)}
+                >
+                  —
+                </span>
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-primary uppercase tracking-wide">{t("scannedProductPhoto")}</p>
-                <p className="text-sm font-bold text-foreground mt-1 truncate">{scanPreview.name}</p>
-                <p className="text-xs text-muted-foreground mt-1">
+                <p className="text-sm font-bold text-foreground mt-1 break-words">{scanPreview.name}</p>
+                <p className="text-xs text-muted-foreground mt-1 break-words">
                   {[scanPreview.weight, scanPreview.huid, scanPreview.barcode].filter(Boolean).join(" · ")}
                 </p>
                 <button
@@ -1071,12 +1125,30 @@ export default function NewSalePage() {
             return (
               <motion.div key={it.key} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
                 className="bg-card border border-primary/30 rounded-2xl p-4">
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <p className="font-bold text-foreground text-base">{i + 1}. {itemLabel(it)}</p>
-                    <p className="text-xs text-muted-foreground capitalize">
-                      {categoryLabel(it.product.category, lang)} · {it.product.purity} · {it.product.metal_type === "silver" ? t("silver") : t("gold")}
-                    </p>
+                <div className="flex items-start justify-between gap-3 mb-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <div className="w-16 h-16 rounded-xl bg-secondary overflow-hidden shrink-0 flex items-center justify-center">
+                      {it.photoUrl ? (
+                        <img
+                          src={it.photoUrl}
+                          alt=""
+                          className="w-full h-full object-cover"
+                          data-testid={`sale-line-photo-${it.key}`}
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                            const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
+                            if (fallback) fallback.hidden = false;
+                          }}
+                        />
+                      ) : null}
+                      <span className="text-[10px] text-muted-foreground px-1 text-center" hidden={Boolean(it.photoUrl)}>—</span>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-foreground text-base break-words">{i + 1}. {itemLabel(it)}</p>
+                      <p className="text-xs text-muted-foreground capitalize break-words">
+                        {categoryLabel(it.product.category, lang)} · {it.product.purity} · {it.product.metal_type === "silver" ? t("silver") : t("gold")}
+                      </p>
+                    </div>
                   </div>
                   <button onClick={() => removeItem(it.key)} className="w-7 h-7 bg-secondary rounded-full flex items-center justify-center shrink-0">
                     <X size={13} className="text-muted-foreground" />

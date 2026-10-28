@@ -9,11 +9,13 @@ import { useLang } from "@/contexts/LangContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { saleStatusLabelKey, saleStatusStyleKey } from "@/lib/saleStatusDisplay";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
   partial: { bg: "bg-blue-500/20", text: "text-blue-400" },
   completed: { bg: "bg-emerald-500/20", text: "text-emerald-400" },
+  voided: { bg: "bg-red-500/20", text: "text-red-400" },
 };
 
 function formatAmount(v: number | string) { return "₹" + Number(v).toLocaleString("en-IN"); }
@@ -260,8 +262,9 @@ export default function CustomerDetailPage({ id }: { id: number }) {
               </div>
             ) : (
               salesList.map((sale: any, i: number) => {
-                const ss = STATUS_STYLES[sale.status] ?? STATUS_STYLES.pending;
-                const sk = sale.status === "completed" ? "paid" : sale.status === "partial" ? "partial" : "pending";
+                const styleKey = saleStatusStyleKey(sale);
+                const ss = STATUS_STYLES[styleKey] ?? STATUS_STYLES.pending;
+                const sk = saleStatusLabelKey(sale);
                 return (
                   <motion.button
                     key={sale.id}

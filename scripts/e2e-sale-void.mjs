@@ -298,12 +298,26 @@ async function main() {
       `expected ${stockAfterSale + 1} got ${stockAfterFailedVoid}`,
     );
 
-    // --- Historical bill still accessible ---
+    // --- Historical bill still accessible + voided flag for Bills UI ---
     const bills = await api("/bills", owner.cookie);
     const hist = (bills.body ?? []).find(
       (b) => (b.import_source ?? b.importSource) === `sale:${sale1Id}`,
     );
     expect("historical_invoice_accessible", !!hist);
+    expect(
+      "historical_bill_linked_voided",
+      !!hist &&
+        (hist.linkedSaleVoided === true || hist.linked_sale_voided === true) &&
+        (hist.linkedSaleStatus === "voided" || hist.linked_sale_status === "voided") &&
+        Number(hist.finalAmount ?? hist.final_amount) > 0,
+      hist ? `status=${hist.linkedSaleStatus} voided=${hist.linkedSaleVoided}` : "missing hist",
+    );
+    const histDetail = await api(`/bills/${hist.id}`, owner.cookie);
+    expect(
+      "historical_bill_detail_linked_voided",
+      histDetail.status === 200 &&
+        (histDetail.body?.linkedSaleVoided === true || histDetail.body?.linked_sale_voided === true),
+    );
 
     // --- Audit entry ---
     const audit = await api("/reports/audit-logs", owner.cookie);

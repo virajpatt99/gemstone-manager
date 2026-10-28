@@ -17,6 +17,20 @@ export async function listProductImages(productId: number) {
     .orderBy(...productImagesOrder());
 }
 
+/**
+ * Colour variants often share the design parent's gallery. Prefer the piece's
+ * own photos; when empty, fall back to the parent's primary gallery so New Sale
+ * and list cards can show a photograph.
+ */
+export async function listDisplayImagesForProduct(
+  productId: number,
+  parentProductId?: number | null,
+) {
+  const own = await listProductImages(productId);
+  if (own.length > 0 || parentProductId == null) return own;
+  return listProductImages(parentProductId);
+}
+
 export async function primaryProductImageUrl(productId: number): Promise<string | null> {
   const [row] = await db
     .select({ url: productImagesTable.url })

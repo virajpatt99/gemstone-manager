@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { db, historicalBillsTable } from "@workspace/db";
-import { eq, ilike, and, gte, lte, sql, or, isNull } from "drizzle-orm";
+import { db, historicalBillsTable, salesTable } from "@workspace/db";
+import { eq, ilike, and, gte, lte, sql, or, isNull, inArray } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { resolveUploadClientError } from "../lib/safeErrors";
@@ -26,6 +26,55 @@ import { isSaleLinkedHistoricalBill, saleIdFromHistoricalBillImportSource } from
 import { mapHistoricalExcelHeaders, matchHistoricalScan, planScanNameBackfill } from "../lib/historicalBillScanMatch";
 import { assessHistoricalBillFileUrlPatch, consumeBillScanUploadGrant, issueBillScanUploadGrant } from "../lib/historicalBillFileUrl";
 import { insertAuditLog } from "../lib/auditLog";
+
+type LinkedSaleFields = {
+  linkedSaleId: number | null;
+  linkedSaleStatus: string | null;
+  linkedSaleVoided: boolean;
+};
+
+/** Attach live sale status for sale-linked historical bills (import_source = sale:{id}). */
+async function linkedSaleFieldsForBills(
+  bills: Array<{ importSource?: string | null }>,
+): Promise<LinkedSaleFields[]> {
+  const saleIds = [
+    ...new Set(
+      bills
+        .map((b) => saleIdFromHistoricalBillImportSource(b))
+        .filter((id): id is number => id != null && id > 0),
+    ),
+  ];
+  const statusById = new Map<number, { status: string; voidedAt: Date | null }>();
+  if (saleIds.length > 0) {
+    const rows = await db
+      .select({
+        id: salesTable.id,
+        status: salesTable.status,
+        voidedAt: salesTable.voidedAt,
+      })
+      .from(salesTable)
+      .where(inArray(salesTable.id, saleIds));
+    for (const row of rows) {
+      statusById.set(row.id, { status: String(row.status), voidedAt: row.voidedAt ?? null });
+    }
+  }
+  return bills.map((b) => {
+    const linkedSaleId = saleIdFromHistoricalBillImportSource(b);
+    if (linkedSaleId == null) {
+      return { linkedSaleId: null, linkedSaleStatus: null, linkedSaleVoided: false };
+    }
+    const sale = statusById.get(linkedSaleId);
+    if (!sale) {
+      return { linkedSaleId, linkedSaleStatus: null, linkedSaleVoided: false };
+    }
+    const linkedSaleVoided = sale.status === "voided" || sale.voidedAt != null;
+    return {
+      linkedSaleId,
+      linkedSaleStatus: sale.status,
+      linkedSaleVoided,
+    };
+  });
+}
 
 async function uploadToReplitStorage(buffer: Buffer, originalname: string, mimetype: string): Promise<string> {
   const privateDir = process.env.PRIVATE_OBJECT_DIR;
@@ -159,7 +208,14 @@ router.get("/bills", requireRole("owner", "manager"), async (req, res) => {
     );
     const extrasMap: Record<number, any> = {};
     for (const row of extras.rows) extrasMap[(row as any).id] = row;
-    res.json(bills.map((b) => ({ ...b, ...extrasMap[b.id] })));
+    const linked = await linkedSaleFieldsForBills(bills);
+    res.json(
+      bills.map((b, i) => ({
+        ...b,
+        ...extrasMap[b.id],
+        ...linked[i],
+      })),
+    );
   } catch (err) {
     logger.error({ err }, "List bills error");
     res.status(500).json({ error: "Internal server error" });
@@ -209,7 +265,8 @@ router.get("/bills/:id", requireRole("owner", "manager"), async (req, res) => {
     const id = parseInt(req.params.id as string);
     const [bill] = await db.select().from(historicalBillsTable).where(eq(historicalBillsTable.id, id));
     if (!bill) { res.status(404).json({ error: "Not found" }); return; }
-    res.json(bill);
+    const [linked] = await linkedSaleFieldsForBills([bill]);
+    res.json({ ...bill, ...linked });
   } catch (err) {
     logger.error({ err }, "Get bill error");
     res.status(500).json({ error: "Internal server error" });

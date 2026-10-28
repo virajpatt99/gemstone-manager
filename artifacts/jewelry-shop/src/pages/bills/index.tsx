@@ -7,6 +7,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
+import { isSaleLinkedBillVoided } from "@/lib/saleStatusDisplay";
 
 function BillStatusIcon({ bill }: { bill: any }) {
   const hasFile = !!bill.fileUrl;
@@ -430,6 +431,7 @@ export default function BillsPage() {
           const hasFile = !!bill.fileUrl;
           const fromExcel = bill.importSource?.startsWith("excel");
           const isMerged = hasFile && fromExcel;
+          const isVoided = isSaleLinkedBillVoided(bill as any);
 
           return (
             <motion.button
@@ -438,7 +440,15 @@ export default function BillsPage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: Math.min(i * 0.03, 0.3) }}
               onClick={() => navigate(`/bills/${bill.id}`)}
-              className={`w-full bg-card border rounded-2xl p-4 text-left transition-all hover:bg-primary/5 ${isMerged ? "border-green-500/30 hover:border-green-500/50" : "border-border hover:border-primary/50"}`}
+              data-testid={`sales-bill-card-${bill.id}`}
+              data-bill-voided={isVoided ? "true" : "false"}
+              className={`w-full bg-card border rounded-2xl p-4 text-left transition-all hover:bg-primary/5 ${
+                isVoided
+                  ? "border-red-500/35 hover:border-red-500/50"
+                  : isMerged
+                    ? "border-green-500/30 hover:border-green-500/50"
+                    : "border-border hover:border-primary/50"
+              }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3 flex-1 min-w-0">
@@ -476,6 +486,14 @@ export default function BillsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {isVoided && (
+                    <span
+                      data-testid={`sales-bill-voided-${bill.id}`}
+                      className="text-xs bg-red-500/20 text-red-400 px-2 py-0.5 rounded-full font-semibold"
+                    >
+                      {t("voided")}
+                    </span>
+                  )}
                   {(bill as any).metal_type === "silver" ? (
                     <span className="text-[10px] bg-slate-500/15 text-slate-400 px-1.5 py-0.5 rounded-full font-medium">{t("silver")}</span>
                   ) : (

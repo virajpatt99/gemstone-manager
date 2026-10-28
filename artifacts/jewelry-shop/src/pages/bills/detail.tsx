@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
+import { isSaleLinkedBillVoided } from "@/lib/saleStatusDisplay";
 
 interface Props { id: number }
 
@@ -32,6 +33,7 @@ export default function BillDetailPage({ id }: Props) {
   const legacyFileUrl = bill?.fileUrl && bill.fileUrl.startsWith("/objects/") ? `/api/storage/objects/${bill.fileUrl.replace("/objects/", "")}` : null;
   const isPdf = bill?.fileType === "pdf";
   const isMerged = bill?.fileUrl && bill?.importSource?.startsWith("excel");
+  const isVoided = bill ? isSaleLinkedBillVoided(bill as any) : false;
 
   const canManage = user?.role === "owner" || user?.role === "worker";
 
@@ -214,6 +216,14 @@ export default function BillDetailPage({ id }: Props) {
             <div className="flex-1">
               <h2 className="text-lg font-bold text-foreground">{bill.customerName}</h2>
               <div className="flex gap-2 mt-0.5 flex-wrap">
+                {isVoided && (
+                  <span
+                    data-testid="bill-detail-voided-badge"
+                    className="text-xs bg-red-500/20 text-red-400 px-2 py-0.5 rounded-full font-semibold"
+                  >
+                    {t("voided")}
+                  </span>
+                )}
                 {bill.year && <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">{bill.year}</span>}
                 {isMerged && (
                   <span className="text-xs bg-green-500/10 text-green-500 px-2 py-0.5 rounded-full font-medium flex items-center gap-1">

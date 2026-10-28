@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { ArrowLeft, Trash2, ChevronLeft, ChevronRight, Printer, Pencil, ScanBarcode, Loader2, Download } from "lucide-react";
+import { ArrowLeft, Trash2, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 import { useGetProduct, useDeleteProduct, useUpdateProduct, useAddProductImage, getListProductsQueryKey, getGetProductQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -14,18 +14,13 @@ import { productDisplayName } from "@/lib/itemDisplay";
 import { formatPurityValue, validateMetalPurity } from "@/lib/purity";
 import { ProductPurityPicker } from "@/components/ProductPurityPicker";
 import { combinedVariantQuantity, defaultPurityForMetal, isColourVariant, isDesignParent, isFixedDesignPrice, isProductCategory, isVariantActive, PRICING_FIXED_DESIGN_PRICE, PRICING_METAL_PLUS_MAKING, productDesignPrice, productPricingMode, variantColorOf } from "@workspace/jewellery-items";
-import { LabelTagPreview } from "@/components/LabelTagPreview";
-import { downloadLabelTagPdf } from "@/lib/labelTagExportPdf";
-import { downloadLabelTagSvg } from "@/lib/labelTagExportSvg";
-import { useLabelPrinter } from "@/contexts/LabelPrinterContext";
-import { LabelPrinterControls } from "@/components/LabelPrinterControls";
 import { getApiErrorMessage } from "@/lib/apiErrorMessage";
 import { productStockBadgeKey } from "@/lib/productStockDisplay";
 import { parseProductQuantityInput } from "@/lib/productQuantityValidation";
-import { productStaffReference } from "@/lib/businessRefDisplay";
 import { ProductPhotoPicker } from "@/components/ProductPhotoPicker";
 import { uploadProductImage, ProductImageUploadError } from "@/lib/productImageUpload";
 import { revokePreparedPreview } from "@/lib/prepareProductImageUpload";
+import { peekProductsListReturn } from "@/lib/productsListState";
 
 function ColourVariantManager({ product, onChanged }: { product: any; onChanged: () => void }) {
   const { t } = useLang();
@@ -225,10 +220,6 @@ export default function ProductDetailPage({ id }: { id: number }) {
   const [showDelete, setShowDelete] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [salesHistory, setSalesHistory] = useState<any[]>([]);
-  const { printTags, isBusy } = useLabelPrinter();
-  const [printingTag, setPrintingTag] = useState(false);
-  const [exportingPdf, setExportingPdf] = useState(false);
-  const [assigningBarcode, setAssigningBarcode] = useState(false);
   const editSectionRef = useRef<HTMLDivElement>(null);
   const editNameRef = useRef<HTMLInputElement>(null);
   const [editForm, setEditForm] = useState({
@@ -294,32 +285,15 @@ export default function ProductDetailPage({ id }: { id: number }) {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
           toast({ title: t("productDeleted") });
-          navigate("/products");
+          navigate(peekProductsListReturn());
         },
         onError: () => toast({ title: t("failedDeleteProduct"), variant: "destructive" }),
       }
     );
   };
 
-  const handleAssignBarcode = async () => {
-    if (assigningBarcode) return;
-    setAssigningBarcode(true);
-    try {
-      const res = await fetch(`/api/products/${id}/assign-barcode`, { method: "POST", credentials: "include" });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || t("failedAssignBarcode"));
-      }
-      await refetch();
-      toast({ title: t("barcodeAssigned") });
-    } catch (err) {
-      toast({
-        title: getApiErrorMessage(err, t("failedAssignBarcode")),
-        variant: "destructive",
-      });
-    } finally {
-      setAssigningBarcode(false);
-    }
+  const goBackToProductsList = () => {
+    navigate(peekProductsListReturn());
   };
 
   const handleMetalChange = (m: "gold" | "silver") => {
@@ -440,37 +414,6 @@ export default function ProductDetailPage({ id }: { id: number }) {
     }
   };
 
-  const handlePrintTag = async () => {
-    if (!product) return;
-    setPrintingTag(true);
-    try {
-      await printTags([product as any], lang);
-    } finally {
-      setPrintingTag(false);
-    }
-  };
-
-  const handleExportJoshSvg = () => {
-    if (!product) return;
-    downloadLabelTagSvg(product as any, lang);
-  };
-
-  const handleExportJoshPdf = async () => {
-    if (!product) return;
-    setExportingPdf(true);
-    try {
-      await downloadLabelTagPdf(product as any, lang);
-    } catch (err) {
-      toast({
-        title: t("exportFailed"),
-        description: err instanceof Error ? err.message : undefined,
-        variant: "destructive",
-      });
-    } finally {
-      setExportingPdf(false);
-    }
-  };
-
   if (isLoading && !product) {
     return (
       <div className="mlj-page-canvas">
@@ -493,7 +436,7 @@ export default function ProductDetailPage({ id }: { id: number }) {
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => navigate("/products")}
+            onClick={goBackToProductsList}
             className="h-11 px-4 rounded-xl border border-border bg-secondary text-sm font-semibold"
           >
             {t("back")}
@@ -607,14 +550,24 @@ export default function ProductDetailPage({ id }: { id: number }) {
               ) : null}
             </>
           ) : (
-            <div className="w-full h-full flex items-center justify-center">
+            <div className="w-full h-full flex flex-col items-center justify-center gap-3 px-6">
               <Icon size={64} className="text-muted-foreground/30" />
+              {(user?.role === "owner" || user?.role === "manager" || user?.role === "worker") && !isEditing ? (
+                <div className="w-full max-w-sm">
+                  <p className="mb-2 text-center text-xs font-medium text-muted-foreground">{t("tapToAddPhoto")}</p>
+                  <ProductPhotoPicker
+                    disabled={photoBusy}
+                    confirmGallery
+                    onAccept={(file) => { void handleAcceptProductPhoto(file); }}
+                  />
+                </div>
+              ) : null}
             </div>
           )}
         </div>
 
         <div className="absolute top-12 left-5">
-          <button onClick={() => navigate("/products")} className="flex items-center gap-1.5 px-3 py-2 bg-black/40 backdrop-blur-sm rounded-xl hover:bg-black/60 transition-all active:scale-95">
+          <button type="button" onClick={goBackToProductsList} className="flex items-center gap-1.5 px-3 py-2 bg-black/40 backdrop-blur-sm rounded-xl hover:bg-black/60 transition-all active:scale-95">
             <ArrowLeft size={18} className="text-white" />
             <span className="text-white text-sm font-medium">{t("back")}</span>
           </button>
@@ -643,38 +596,38 @@ export default function ProductDetailPage({ id }: { id: number }) {
       </div>
 
       <div className="px-5 pt-5">
-        <div className="flex items-start justify-between mb-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">{productDisplayName(p, lang)}</h1>
-            <p className="text-muted-foreground text-sm mt-0.5">{categoryLabel(p.category, lang)}</p>
+        <div className="mb-4 flex min-w-0 items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="break-words text-2xl font-bold text-foreground">{productDisplayName(p, lang)}</h1>
+            <p className="mt-0.5 break-words text-sm text-muted-foreground">{categoryLabel(p.category, lang)}</p>
           </div>
-          <div className="flex flex-col items-end gap-1 text-right">
+          <div className="flex shrink-0 flex-col items-end gap-1 text-right">
             <div className="text-sm text-muted-foreground">
               <span className="font-medium">{t("metalLabel")}: </span>
-              <span className="text-foreground font-semibold">{p.metal_type === "silver" ? t("silver") : t("gold")}</span>
+              <span className="font-semibold text-foreground">{p.metal_type === "silver" ? t("silver") : t("gold")}</span>
             </div>
             <div className="text-sm text-muted-foreground">
               <span className="font-medium">{t("purity")}: </span>
-              <span className="text-primary font-bold text-lg">{formatPurityValue(p.metal_type, p.purity)}</span>
+              <span className="text-lg font-bold text-primary">{formatPurityValue(p.metal_type, p.purity)}</span>
             </div>
-            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${stockBadgeClass}`}>
+            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${stockBadgeClass}`}>
               {t(stockBadgeKey)}
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 mb-5">
-          <div className="bg-card border border-border rounded-2xl p-4 text-center">
-            <p className="text-xl font-bold text-foreground">{displayQty}</p>
-            <p className="text-xs text-muted-foreground mt-1">{design ? t("designCombinedQty") : t("currentQuantity")}</p>
+        <div className="mb-5 grid grid-cols-3 gap-2 sm:gap-3">
+          <div className="min-w-0 rounded-2xl border border-border bg-card p-3 text-center sm:p-4">
+            <p className="truncate text-xl font-bold text-foreground">{displayQty}</p>
+            <p className="mt-1 break-words text-xs text-muted-foreground">{design ? t("designCombinedQty") : t("currentQuantity")}</p>
           </div>
-          <div className="bg-card border border-border rounded-2xl p-4 text-center">
-            <p className="text-lg font-bold text-foreground">{p.gross_weight ?? p.weight}g</p>
-            <p className="text-xs text-muted-foreground mt-1">{t("grossWt")}</p>
+          <div className="min-w-0 rounded-2xl border border-border bg-card p-3 text-center sm:p-4">
+            <p className="truncate text-lg font-bold text-foreground">{p.gross_weight ?? p.weight}g</p>
+            <p className="mt-1 text-xs text-muted-foreground">{t("grossWt")}</p>
           </div>
-          <div className="bg-card border border-border rounded-2xl p-4 text-center">
-            <p className="text-lg font-bold text-foreground">{p.weight}g</p>
-            <p className="text-xs text-muted-foreground mt-1">{t("netWt")}</p>
+          <div className="min-w-0 rounded-2xl border border-border bg-card p-3 text-center sm:p-4">
+            <p className="truncate text-lg font-bold text-foreground">{p.weight}g</p>
+            <p className="mt-1 text-xs text-muted-foreground">{t("netWt")}</p>
           </div>
         </div>
 
@@ -881,70 +834,17 @@ export default function ProductDetailPage({ id }: { id: number }) {
               </button>
             </div>
           </div>
-        ) : (
-          <div className="bg-card border border-border rounded-2xl p-4 mb-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-3">
-              <p className="text-sm font-semibold text-foreground shrink-0">{t("barcodes")}</p>
-              <div className="flex flex-wrap gap-2 justify-start sm:justify-end w-full sm:max-w-[72%]">
-                {!p.barcode && user?.role === "owner" && (
-                  <button
-                    type="button"
-                    onClick={handleAssignBarcode}
-                    disabled={assigningBarcode}
-                    className="flex items-center justify-center gap-1.5 min-h-10 px-3 py-2 flex-1 min-w-[calc(50%-0.25rem)] sm:flex-none sm:min-w-0 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all disabled:opacity-50"
-                  >
-                    <ScanBarcode size={13} className="shrink-0" /> <span className="truncate">{assigningBarcode ? t("preparing") : t("assignBarcode")}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void handlePrintTag()}
-                  disabled={printingTag || isBusy}
-                  className="flex items-center justify-center gap-1.5 min-h-10 px-3 py-2 flex-1 min-w-[calc(50%-0.25rem)] sm:flex-none sm:min-w-0 bg-primary/10 border border-primary/30 rounded-xl text-xs font-semibold text-primary active:scale-95 transition-all disabled:opacity-50"
-                >
-                  {printingTag ? <Loader2 size={13} className="animate-spin shrink-0" /> : <Printer size={13} className="shrink-0" />}
-                  <span className="truncate">{t("printTag")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportJoshSvg}
-                  className="flex items-center justify-center gap-1.5 min-h-10 px-3 py-2 flex-1 min-w-[calc(50%-0.25rem)] sm:flex-none sm:min-w-0 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all"
-                >
-                  <Download size={13} className="shrink-0" />
-                  <span className="truncate">{t("exportJoshSvg")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleExportJoshPdf()}
-                  disabled={exportingPdf}
-                  className="flex items-center justify-center gap-1.5 min-h-10 px-3 py-2 flex-1 min-w-[calc(50%-0.25rem)] sm:flex-none sm:min-w-0 bg-secondary border border-border rounded-xl text-xs font-semibold text-foreground active:scale-95 transition-all disabled:opacity-50"
-                >
-                  {exportingPdf ? <Loader2 size={13} className="animate-spin shrink-0" /> : <Download size={13} className="shrink-0" />}
-                  <span className="truncate">{t("exportJoshPdf")}</span>
-                </button>
-              </div>
-            </div>
-            <div className="mb-3">
-              <LabelPrinterControls embedded />
-            </div>
-            <div className="flex flex-col items-start gap-1 mb-2">
-              <LabelTagPreview product={p} lang={lang} showSizeCaption={false} />
-              <p className="text-[10px] text-muted-foreground">{t("tagPreviewHint")}</p>
-            </div>
-            <p className="text-center text-[10px] text-muted-foreground mt-0.5">
-              {(() => {
-                const ref = productStaffReference(p);
-                const displayLine =
-                  ref.kind === "display_code" ? ref.primary : ref.kind === "category_code" ? ref.primary : null;
-                return displayLine ? (
-                  <span className="block font-mono font-semibold text-foreground">{displayLine}</span>
-                ) : null;
-              })()}
-              {t("productBarcodeLabel")}: <span className="font-mono font-medium text-foreground">{p.barcode || "—"}</span>
-              <span className="block opacity-70">{t("systemIdFootnote")} · {p.id}</span>
-            </p>
+        ) : (user?.role === "owner" || user?.role === "manager" || user?.role === "worker") && images.length > 0 ? (
+          <div className="bg-card border border-border rounded-2xl p-4 mb-5" data-testid="product-photo-manage">
+            <p className="text-sm font-semibold text-foreground mb-2">{t("photos")}</p>
+            <p className="text-xs text-muted-foreground mb-3">{t("tapToAddPhoto")}</p>
+            <ProductPhotoPicker
+              disabled={photoBusy}
+              confirmGallery
+              onAccept={(file) => { void handleAcceptProductPhoto(file); }}
+            />
           </div>
-        )}
+        ) : null}
 
         {salesHistory.length > 0 && (
           <div className="bg-card border border-border rounded-2xl p-4 mb-5">

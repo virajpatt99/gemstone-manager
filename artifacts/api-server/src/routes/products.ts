@@ -43,6 +43,7 @@ import { huidPieceQuantityError, normalizeHuid, validateHuidInput } from "../lib
 import { validateProductBoundImageUrl } from "../lib/productImageBinding";
 import {
   deleteProductImageRecord,
+  listDisplayImagesForProduct,
   listProductImages,
   setPrimaryProductImage,
 } from "../lib/productImages";
@@ -191,13 +192,13 @@ router.get("/products", requireStaff, async (req, res) => {
       conditions.push(or(...searchConds));
     }
     if (conditions.length) query = query.where(and(...conditions));
-    const products = await query.orderBy(productsTable.createdAt);
+    const products = await query.orderBy(desc(productsTable.createdAt), desc(productsTable.id));
     const catalogOnly = req.query.catalog !== "all";
     const withImages = await Promise.all(
       products
         .filter((p) => !catalogOnly || isInventoryCatalogProduct(p))
         .map(async (p) => {
-        const images = await listProductImages(p.id);
+        const images = await listDisplayImagesForProduct(p.id, p.parentProductId);
         return withExtras({ ...p, images });
       }),
     );
@@ -543,7 +544,7 @@ router.get("/products/barcode/:code", requireStaff, async (req, res) => {
       });
       return;
     }
-    const images = await listProductImages(product.id);
+    const images = await listDisplayImagesForProduct(product.id, product.parentProductId);
     res.json(await withExtras({ ...product, images }));
   } catch (err) {
     logger.error({ err }, "Barcode lookup error");
