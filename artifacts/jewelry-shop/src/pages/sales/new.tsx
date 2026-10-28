@@ -210,6 +210,13 @@ export default function NewSalePage() {
   const [photoUploadPhase, setPhotoUploadPhase] = useState<ProductImageUploadPhase | null>(null);
   /** True only after storage upload + product image attach both succeed. */
   const [customProductPhotoAttached, setCustomProductPhotoAttached] = useState(false);
+  const [scanPreview, setScanPreview] = useState<{
+    name: string;
+    photoUrl: string | null;
+    weight: string;
+    huid: string;
+    barcode: string;
+  } | null>(null);
   const photoUploadBusyRef = useRef(false);
   const galleryRef = useRef<HTMLInputElement>(null);
 
@@ -373,6 +380,12 @@ export default function NewSalePage() {
     applyProduct(product);
   };
 
+  const primaryPhotoUrl = (p: any): string | null => {
+    const images = Array.isArray(p?.images) ? p.images : [];
+    const url = images[0]?.url ?? images[0]?.Url;
+    return typeof url === "string" && url.trim() ? url.trim() : null;
+  };
+
   const applyProduct = (product: any, customOrderId?: number) => {
     const isCustomBillLine =
       customOrderId != null || product.origin_type === "bill_only" || product.originType === "bill_only";
@@ -404,12 +417,20 @@ export default function NewSalePage() {
       huid: String(product.huid ?? "").trim(),
       ...(customOrderId != null ? { customOrderId } : {}),
     }]);
+    setScanPreview({
+      name: productDisplayName(product, lang),
+      photoUrl: primaryPhotoUrl(product),
+      weight: product.weight != null ? `${product.weight}g` : "",
+      huid: String(product.huid ?? "").trim(),
+      barcode: String(product.barcode ?? "").trim(),
+    });
     setNameSearchQuery("");
   };
 
   const renderPickerProduct = (p: any) => {
     const qtyAvailable = availableQty(p);
     const pieceWeight = p.weight ?? p.gross_weight ?? p.grossWeight;
+    const photoUrl = primaryPhotoUrl(p);
     return (
       <button
         key={p.id}
@@ -417,10 +438,18 @@ export default function NewSalePage() {
         onClick={() => applyProduct(p)}
         className="flex w-full items-center gap-3 p-3 bg-background rounded-xl border border-border text-left min-w-0 active:scale-[0.99] transition-transform"
       >
+        <div className="w-14 h-14 rounded-xl bg-secondary overflow-hidden shrink-0 flex items-center justify-center">
+          {photoUrl ? (
+            <img src={photoUrl} alt="" className="w-full h-full object-cover" />
+          ) : (
+            <span className="text-[10px] text-muted-foreground">—</span>
+          )}
+        </div>
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-foreground text-sm truncate">{productDisplayName(p, lang)}</p>
           <p className="text-xs text-muted-foreground mt-0.5">
             {p.purity} · {pieceWeight}g
+            {p.huid ? ` · ${p.huid}` : ""}
           </p>
         </div>
         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 bg-emerald-500/15 text-emerald-400">
@@ -983,6 +1012,37 @@ export default function NewSalePage() {
               <Search size={18} />
             </button>
           </div>
+
+          {scanPreview ? (
+            <div className="mt-3 rounded-2xl border border-primary/30 bg-primary/5 p-3 flex gap-3 items-start" data-testid="sale-scan-preview">
+              <div className="w-28 h-28 rounded-xl bg-secondary overflow-hidden shrink-0 flex items-center justify-center">
+                {scanPreview.photoUrl ? (
+                  <img
+                    src={scanPreview.photoUrl}
+                    alt=""
+                    className="w-full h-full object-cover"
+                    onError={() => setScanPreview((prev) => prev ? { ...prev, photoUrl: null } : prev)}
+                  />
+                ) : (
+                  <span className="text-xs text-muted-foreground px-2 text-center">{t("scannedProductPhoto")}</span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-primary uppercase tracking-wide">{t("scannedProductPhoto")}</p>
+                <p className="text-sm font-bold text-foreground mt-1 truncate">{scanPreview.name}</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {[scanPreview.weight, scanPreview.huid, scanPreview.barcode].filter(Boolean).join(" · ")}
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 text-xs text-muted-foreground underline"
+                  onClick={() => setScanPreview(null)}
+                >
+                  {t("cancelEdit")}
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           <div className="mt-3">
             {!nameSearchQuery.trim() ? (

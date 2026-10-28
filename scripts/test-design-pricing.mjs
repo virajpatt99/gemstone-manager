@@ -84,6 +84,7 @@ check("exchange_fixed_line_without_mode_rejected", typeof exchangeFixedWithoutMo
 check("exchange_fixed_line_with_saved_price_accepted", exchangeFixedWithMode == null, exchangeFixedWithMode ?? "");
 
 function linePayload(product, computed, netWeight) {
+  const makingValue = product.making_charge ?? product.makingCharge ?? "0";
   return {
     productId: product.id,
     pcs: computed.pcs,
@@ -91,8 +92,8 @@ function linePayload(product, computed, netWeight) {
     grossWeight: netWeight,
     purity: product.purity,
     metalType: "gold",
-    makingChargeType: "fixed",
-    makingChargeValue: computed.pricingMode === PRICING_FIXED_DESIGN_PRICE ? "0" : "100",
+    makingChargeType: product.making_charge_type ?? product.makingChargeType ?? "fixed",
+    makingChargeValue: computed.pricingMode === PRICING_FIXED_DESIGN_PRICE ? "0" : String(makingValue),
     metalValue: computed.metalValue,
     makingChargeAmount: computed.makingChargeAmount,
     taxableValue: computed.taxableValue,
@@ -152,10 +153,10 @@ async function live() {
       `${metalDesign.body?.pricing_mode} ${metalChild?.body?.making_charge}`,
     );
 
-    const workerCreate = worker ? await api("/products", worker.cookie, {
+    const fixedCreateBlocked = await api("/products", owner.cookie, {
       method: "POST",
       body: JSON.stringify({
-        name: e2eName("Worker fixed design"),
+        name: e2eName("Blocked fixed design"),
         category: "necklaces",
         weight: 0.5,
         purity: "22K",
@@ -166,60 +167,54 @@ async function live() {
         design_price: 5000,
         variants: [{ color: "Green", quantity: 0, weight: "0.500" }],
       }),
-    }) : { status: 0 };
-    check("worker_cannot_set_fixed_price", workerCreate.status === 403, String(workerCreate.status));
+    });
+    check(
+      "new_fixed_design_create_blocked",
+      fixedCreateBlocked.status === 400,
+      `${fixedCreateBlocked.status} ${fixedCreateBlocked.body?.error ?? ""}`,
+    );
 
-    const fixed = await api("/products", owner.cookie, {
+    const design = await api("/products", owner.cookie, {
       method: "POST",
       body: JSON.stringify({
-        name: e2eName("Fixed design"),
+        name: e2eName("Metal colour design"),
         category: "necklaces",
         weight: 0.5,
         purity: "22K",
         quantity: 0,
         metal_type: "gold",
-        making_charge: 999,
+        making_charge: 500,
         making_charge_type: "fixed",
         tracking_mode: "design",
-        pricing_mode: PRICING_FIXED_DESIGN_PRICE,
-        design_price: 6000,
+        pricing_mode: PRICING_METAL_PLUS_MAKING,
         variants: [
           { color: "Green", quantity: 2, weight: "0.400" },
           { color: "Maroon", quantity: 1, weight: "1.100" },
         ],
       }),
     });
-    check("fixed_design_created", fixed.status === 201, `${fixed.status} ${fixed.body?.error ?? ""}`);
-    const parentId = fixed.body?.id;
-    const colours = fixed.body?.variants ?? [];
+    check("metal_colour_design_created", design.status === 201, `${design.status} ${design.body?.error ?? ""}`);
+    const parentId = design.body?.id;
+    const colours = design.body?.variants ?? [];
     const green = colours.find((row) => row.variantColor === "Green" || row.variant_color === "Green");
     const maroon = colours.find((row) => row.variantColor === "Maroon" || row.variant_color === "Maroon");
     if (parentId) createdIds.push(green?.id, maroon?.id, parentId);
     check(
-      "colours_share_price_and_keep_weight",
-      fixed.body?.pricing_mode === PRICING_FIXED_DESIGN_PRICE
-        && fixed.body?.design_price === "6000.00"
-        && green?.designPrice === "6000.00"
-        && maroon?.designPrice === "6000.00"
+      "colours_share_making_and_keep_weight",
+      design.body?.pricing_mode === PRICING_METAL_PLUS_MAKING
+        && (design.body?.design_price == null || design.body?.design_price === "")
         && String(green?.weight) === "0.400"
         && String(maroon?.weight) === "1.100"
-        && Number(green?.makingCharge) === 999,
-      `${green?.designPrice} ${green?.weight} ${maroon?.weight} ${green?.makingCharge}`,
+        && Number(green?.makingCharge) === 500
+        && Number(maroon?.makingCharge) === 500,
+      `${green?.weight} ${maroon?.weight} ${green?.makingCharge}`,
     );
 
-    const badPatch = await api(`/products/${parentId}`, owner.cookie, {
+    const switchToFixed = await api(`/products/${parentId}`, owner.cookie, {
       method: "PATCH",
-      body: JSON.stringify({ pricing_mode: PRICING_FIXED_DESIGN_PRICE, design_price: -1 }),
+      body: JSON.stringify({ pricing_mode: PRICING_FIXED_DESIGN_PRICE, design_price: 7000 }),
     });
-    const afterBad = await api(`/products/${parentId}`, owner.cookie);
-    check("invalid_price_rejected", badPatch.status === 400 && afterBad.body?.design_price === "6000.00", `${badPatch.status} ${afterBad.body?.design_price}`);
-
-    const colourOverride = await api(`/products/${green.id}`, owner.cookie, {
-      method: "PATCH",
-      body: JSON.stringify({ pricing_mode: PRICING_METAL_PLUS_MAKING }),
-    });
-    const greenAfter = await api(`/products/${green.id}`, owner.cookie);
-    check("colour_cannot_override_price", colourOverride.status === 400 && greenAfter.body?.design_price === "6000.00", String(colourOverride.status));
+    check("cannot_switch_to_fixed_design_price", switchToFixed.status === 400, String(switchToFixed.status));
 
     const quantityProduct = await api("/products", owner.cookie, {
       method: "POST",
@@ -247,41 +242,46 @@ async function live() {
 
     const managerPatch = manager ? await api(`/products/${parentId}`, manager.cookie, {
       method: "PATCH",
-      body: JSON.stringify({ pricing_mode: PRICING_METAL_PLUS_MAKING }),
+      body: JSON.stringify({ making_charge: 1 }),
     }) : { status: 0 };
     const workerPatch = worker ? await api(`/products/${parentId}`, worker.cookie, {
       method: "PATCH",
-      body: JSON.stringify({ design_price: 1 }),
+      body: JSON.stringify({ making_charge: 1 }),
     }) : { status: 0 };
     const afterRole = await api(`/products/${parentId}`, owner.cookie);
-    check("manager_cannot_change_pricing", managerPatch.status === 403 && afterRole.body?.design_price === "6000.00", String(managerPatch.status));
-    check("worker_cannot_change_pricing", workerPatch.status === 403 && afterRole.body?.design_price === "6000.00", String(workerPatch.status));
+    check("manager_cannot_change_making_on_design", managerPatch.status === 403 && Number(afterRole.body?.making_charge) === 500, String(managerPatch.status));
+    check("worker_cannot_change_making_on_design", workerPatch.status === 403 && Number(afterRole.body?.making_charge) === 500, String(workerPatch.status));
 
-    const greenBarcode = greenAfter.body?.barcode;
-    const priceUpdate = await api(`/products/${parentId}`, owner.cookie, {
+    const greenFresh = await api(`/products/${green.id}`, owner.cookie);
+    const makingSync = await api(`/products/${parentId}`, owner.cookie, {
       method: "PATCH",
-      body: JSON.stringify({ pricing_mode: PRICING_FIXED_DESIGN_PRICE, design_price: 7000 }),
+      body: JSON.stringify({ making_charge: 750, making_charge_type: "fixed", pricing_mode: PRICING_METAL_PLUS_MAKING }),
     });
     const syncedGreen = await api(`/products/${green.id}`, owner.cookie);
     const syncedMaroon = await api(`/products/${maroon.id}`, owner.cookie);
     check(
-      "parent_price_syncs_without_changing_identity",
-      priceUpdate.status === 200
-        && syncedGreen.body?.design_price === "7000.00"
-        && syncedMaroon.body?.design_price === "7000.00"
-        && syncedGreen.body?.barcode === greenBarcode
+      "parent_making_syncs_without_changing_identity",
+      makingSync.status === 200
+        && Number(syncedGreen.body?.making_charge) === 750
+        && Number(syncedMaroon.body?.making_charge) === 750
+        && syncedGreen.body?.barcode === greenFresh.body?.barcode
         && String(syncedGreen.body?.weight) === "0.400"
         && String(syncedMaroon.body?.weight) === "1.100"
         && Number(syncedGreen.body?.quantity) === 2,
-      `${priceUpdate.status} ${syncedGreen.body?.design_price} ${syncedGreen.body?.barcode}`,
+      `${makingSync.status} ${syncedGreen.body?.making_charge} ${syncedGreen.body?.barcode}`,
     );
 
     const customers = await api("/customers", owner.cookie);
     const customerId = Array.isArray(customers.body) ? customers.body[0]?.id : null;
     check("customer_available", Number.isInteger(customerId), String(customerId));
     const today = new Date().toISOString().slice(0, 10);
-    const fixedComputed = computeSaleLineItem({
-      pcs: 2, netWeight: "0.400", pricingMode: PRICING_FIXED_DESIGN_PRICE, designPrice: "7000", productWeight: "0.400",
+    const greenComputed = computeSaleLineItem({
+      pcs: 2,
+      netWeight: "0.400",
+      makingChargeType: "fixed",
+      makingChargeValue: "750",
+      productWeight: "0.400",
+      pricingMode: PRICING_METAL_PLUS_MAKING,
     }, 11000);
     const goldComputed = computeSaleLineItem({
       pcs: 1, netWeight: "1.000", makingChargeType: "fixed", makingChargeValue: "100", productWeight: "1.000",
@@ -297,7 +297,7 @@ async function live() {
         gstAmount: 420,
         totalAmount: 14420,
         items: [{
-          ...linePayload(syncedGreen.body, fixedComputed, "0.400"),
+          ...linePayload(syncedGreen.body, greenComputed, "0.400"),
           metalValue: 4400,
           makingChargeAmount: 999,
           taxableValue: 19399,
@@ -318,31 +318,28 @@ async function live() {
         metalRate: 11000,
         idempotencyKey: e2eIdempotencyKey("mixed-design"),
         advancePaid: 0,
-        gstAmount: roundMoney(goldComputed.gstAmount + fixedComputed.gstAmount),
-        totalAmount: roundMoney(goldComputed.lineTotal + fixedComputed.lineTotal),
+        gstAmount: roundMoney(goldComputed.gstAmount + greenComputed.gstAmount),
+        totalAmount: roundMoney(goldComputed.lineTotal + greenComputed.lineTotal),
         items: [
           linePayload({ ...quantityAfter.body, purity: "22K" }, goldComputed, "1.000"),
-          linePayload(syncedGreen.body, fixedComputed, "0.400"),
+          linePayload(syncedGreen.body, greenComputed, "0.400"),
         ],
       }),
     });
     saleId = sale.body?.id;
-    const savedFixed = (sale.body?.items ?? []).find((row) => row.productId === green.id);
+    const savedGreen = (sale.body?.items ?? []).find((row) => row.productId === green.id);
     const savedGold = (sale.body?.items ?? []).find((row) => row.productId === quantityId);
     check("mixed_sale_saved", sale.status === 201, `${sale.status} ${sale.body?.error ?? ""}`);
     check(
-      "saved_fixed_line",
-      savedFixed
-        && Number(savedFixed.metalValue) === 0
-        && Number(savedFixed.makingChargeAmount) === 0
-        && Number(savedFixed.taxableValue) === 14000
-        && Number(savedFixed.gstAmount) === 420
-        && Number(savedFixed.lineTotal) === 14420
-        && savedFixed.pricingMode === PRICING_FIXED_DESIGN_PRICE
-        && savedFixed.designPrice === "7000.00"
-        && String(savedFixed.netWeight) === "0.400"
-        && savedFixed.variantColor === "Green",
-      `${savedFixed?.taxableValue} ${savedFixed?.pricingMode} ${savedFixed?.designPrice}`,
+      "saved_design_colour_metal_line",
+      savedGreen
+        && Number(savedGreen.metalValue) === greenComputed.metalValue
+        && Number(savedGreen.makingChargeAmount) === greenComputed.makingChargeAmount
+        && Number(savedGreen.taxableValue) === greenComputed.taxableValue
+        && (savedGreen.pricingMode == null || savedGreen.pricingMode === PRICING_METAL_PLUS_MAKING)
+        && String(savedGreen.netWeight) === "0.400"
+        && savedGreen.variantColor === "Green",
+      `${savedGreen?.taxableValue} ${savedGreen?.pricingMode} ${savedGreen?.metalValue}`,
     );
     check(
       "saved_gold_line",
@@ -351,7 +348,8 @@ async function live() {
     );
     check(
       "saved_invoice_totals",
-      Number(sale.body?.totalAmount) === 25853 && Number(sale.body?.gstAmount ?? sale.body?.gst_amount) === 753,
+      Number(sale.body?.totalAmount) === roundMoney(goldComputed.lineTotal + greenComputed.lineTotal)
+        && Number(sale.body?.gstAmount ?? sale.body?.gst_amount) === roundMoney(goldComputed.gstAmount + greenComputed.gstAmount),
       `${sale.body?.totalAmount} ${sale.body?.gstAmount ?? sale.body?.gst_amount}`,
     );
     const afterSaleGreen = await api(`/products/${green.id}`, owner.cookie);
@@ -374,7 +372,7 @@ async function live() {
     const restoredGold = await api(`/products/${quantityId}`, owner.cookie);
     const voidedLine = (afterVoid.body?.items ?? []).find((row) => row.productId === green.id);
     check("sale_voided", voided.status === 200 && afterVoid.body?.status === "voided", `${voided.status} ${afterVoid.body?.status}`);
-    check("void_keeps_saved_price", Number(voidedLine?.taxableValue) === 14000 && voidedLine?.designPrice === "7000.00");
+    check("void_keeps_saved_metal_line", Number(voidedLine?.taxableValue) === greenComputed.taxableValue);
     check("stock_restored", Number(restoredGreen.body?.quantity) === 2 && Number(restoredGold.body?.quantity) === 2, `${restoredGreen.body?.quantity} ${restoredGold.body?.quantity}`);
   } finally {
     for (const id of createdIds) {

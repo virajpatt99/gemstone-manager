@@ -324,6 +324,11 @@ export type Translations = {
   grossWtField: string; netWtField: string; makingChargeField: string;
   pricingModeLabel: string; pricingMetalPlusMaking: string; pricingFixedDesign: string;
   designPriceLabel: string; designPriceHint: string; designPriceLine: string; pricingSharedHint: string;
+  designMetalMakingHint: string; restoreMetalMaking: string; legacyFixedDesignNotice: string;
+  multiPieceToggle: string; multiPieceHint: string; multiPieceHuidRequired: string; duplicateHuidInForm: string;
+  multiPieceCreated: string; pieceLabel: string; addPiece: string; removePiece: string;
+  setAsPrimaryPhoto: string; primaryPhotoBadge: string; removePhoto: string; photoRemoved: string;
+  primaryPhotoUpdated: string; scannedProductPhoto: string;
   selectWorkerTitle: string; scanBarcodePh: string; searchProductNamePh: string;
   searchProductIdPh: string;   newSaleTitle: string; addItemsBelow: string;
   // Sales form extra
@@ -832,6 +837,23 @@ const en: Translations = {
   pricingModeLabel: "Pricing", pricingMetalPlusMaking: "Metal rate + making charge", pricingFixedDesign: "Fixed design price",
   designPriceLabel: "Design price", designPriceHint: "Selling price per piece, before GST. This is not a making charge.",
   designPriceLine: "Design price", pricingSharedHint: "Every colour uses this price.",
+  designMetalMakingHint: "Colours are billed like normal jewellery: metal weight × today's rate, plus this making charge, then GST.",
+  restoreMetalMaking: "Switch to metal rate + making charge",
+  legacyFixedDesignNotice: "This design still has a saved fixed price from earlier. New sales use that fixed price until you switch it back.",
+  multiPieceToggle: "Add multiple pieces with the same name",
+  multiPieceHint: "Enter shared details once. Each piece keeps its own weight, HUID and barcode.",
+  multiPieceHuidRequired: "Each piece needs its own HUID",
+  duplicateHuidInForm: "The same HUID appears twice — each piece must be unique",
+  multiPieceCreated: "Added {count} pieces",
+  pieceLabel: "Piece {n}",
+  addPiece: "Add another piece",
+  removePiece: "Remove piece",
+  setAsPrimaryPhoto: "Set as primary",
+  primaryPhotoBadge: "Primary",
+  removePhoto: "Remove photo",
+  photoRemoved: "Photo removed",
+  primaryPhotoUpdated: "Primary photo updated",
+  scannedProductPhoto: "Scanned item",
   selectWorkerTitle: "Select Staff Member",
   scanBarcodePh: "Scan or type barcode…", searchProductNamePh: "Search product name…",
   searchProductIdPh: "Enter product ID…", newSaleTitle: "New Sale", addItemsBelow: "Add items below",
@@ -1339,6 +1361,23 @@ const gu: Translations = {
 
   grossWtField: "કુલ વજન (ગ્રા)", netWtField: "શુદ્ધ વજન (ગ્રા)", makingChargeField: "મેકિંગ ચાર્જ",
   pricingModeLabel: "કિંમત", pricingMetalPlusMaking: "ધાતુ દર + મેકિંગ ચાર્જ", pricingFixedDesign: "નિશ્ચિત ડિઝાઇન કિંમત",
+  designMetalMakingHint: "રંગો સામાન્ય ઘરેણાંની જેમ વેચાય છે: વજન × દર + મેકિંગ, પછી GST.",
+  restoreMetalMaking: "ધાતુ દર + મેકિંગ પર ફેરવો",
+  legacyFixedDesignNotice: "આ ડિઝાઇન પર જૂની નિશ્ચિત કિંમત છે. પાછા ફેરવો ત્યાં સુધી નવા વેચાણ તેનો ઉપયોગ કરે છે.",
+  multiPieceToggle: "એક જ નામની ઘણી પીસ ઉમેરો",
+  multiPieceHint: "સામાન્ય વિગતો એકવાર. દરેક પીસનું વજન, HUID અને બારકોડ અલગ.",
+  multiPieceHuidRequired: "દરેક પીસને અલગ HUID જોઈએ",
+  duplicateHuidInForm: "એક જ HUID બે વાર છે",
+  multiPieceCreated: "{count} પીસ ઉમેરાયા",
+  pieceLabel: "પીસ {n}",
+  addPiece: "બીજી પીસ ઉમેરો",
+  removePiece: "પીસ કાઢો",
+  setAsPrimaryPhoto: "મુખ્ય ફોટો બનાવો",
+  primaryPhotoBadge: "મુખ્ય",
+  removePhoto: "ફોટો કાઢો",
+  photoRemoved: "ફોટો કાઢ્યો",
+  primaryPhotoUpdated: "મુખ્ય ફોટો બદલાયો",
+  scannedProductPhoto: "સ્કેન થયેલ આઇટમ",
   designPriceLabel: "ડિઝાઇન કિંમત", designPriceHint: "આ એક પીસની વેચાણ કિંમત છે, GST અલગ ઉમેરાશે. આ મેકિંગ ચાર્જ નથી.",
   designPriceLine: "ડિઝાઇન કિંમત", pricingSharedHint: "દરેક રંગ આ જ કિંમત વાપરે છે.",
   selectWorkerTitle: "સ્ટાફ પસંદ કરો",
@@ -1848,6 +1887,23 @@ const hi: Translations = {
 
   grossWtField: "कुल वजन (ग्रा)", netWtField: "शुद्ध वजन (ग्रा)", makingChargeField: "मेकिंग चार्ज",
   pricingModeLabel: "कीमत", pricingMetalPlusMaking: "धातु दर + मेकिंग चार्ज", pricingFixedDesign: "निश्चित डिज़ाइन कीमत",
+  designMetalMakingHint: "रंग सामान्य जेवर की तरह बिकते हैं: वजन × दर + मेकिंग, फिर GST.",
+  restoreMetalMaking: "धातु दर + मेकिंग पर बदलें",
+  legacyFixedDesignNotice: "इस डिज़ाइन पर पुरानी निश्चित कीमत है। वापस बदलने तक नए बिल उसी का उपयोग करेंगे।",
+  multiPieceToggle: "एक ही नाम के कई पीस जोड़ें",
+  multiPieceHint: "साझा विवरण एक बार। हर पीस का वजन, HUID और बारकोड अलग।",
+  multiPieceHuidRequired: "हर पीस के लिए अलग HUID चाहिए",
+  duplicateHuidInForm: "एक ही HUID दो बार है",
+  multiPieceCreated: "{count} पीस जोड़े गए",
+  pieceLabel: "पीस {n}",
+  addPiece: "और पीस जोड़ें",
+  removePiece: "पीस हटाएँ",
+  setAsPrimaryPhoto: "मुख्य फोटो बनाएँ",
+  primaryPhotoBadge: "मुख्य",
+  removePhoto: "फोटो हटाएँ",
+  photoRemoved: "फोटो हटाई",
+  primaryPhotoUpdated: "मुख्य फोटो बदली",
+  scannedProductPhoto: "स्कैन की गई वस्तु",
   designPriceLabel: "डिज़ाइन कीमत", designPriceHint: "यह एक पीस की बिक्री कीमत है। GST अलग जुड़ेगा। यह मेकिंग चार्ज नहीं है।",
   designPriceLine: "डिज़ाइन कीमत", pricingSharedHint: "हर रंग यही कीमत इस्तेमाल करता है।",
   selectWorkerTitle: "स्टाफ चुनें",

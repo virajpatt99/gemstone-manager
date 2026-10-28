@@ -28,6 +28,7 @@ import { productTracksInventoryStock } from "../lib/inventoryStock";
 import { normalizeHuid, validateHuidInput } from "../lib/huid";
 import { legacySaleMovementRef, PRICING_FIXED_DESIGN_PRICE } from "@workspace/jewellery-items";
 import { normalizeSalePaymentMethod } from "../lib/salePaymentMethods";
+import { snapshotHandoverImageFromUrl } from "../lib/handoverImageSnapshot";
 
 const router = Router();
 
@@ -663,7 +664,7 @@ router.post("/sales", requireStaff, async (req, res) => {
 
       if (parsedCustomOrderId != null) {
         const orderLocked = await tx.execute(
-          sql`SELECT id, customer_id, status, sale_id, replacement_sale_id FROM custom_orders WHERE id = ${parsedCustomOrderId} FOR UPDATE`,
+          sql`SELECT id, customer_id, status, sale_id, replacement_sale_id, product_id FROM custom_orders WHERE id = ${parsedCustomOrderId} FOR UPDATE`,
         );
         const orderRow = orderLocked.rows[0] as {
           id: number;
@@ -671,6 +672,7 @@ router.post("/sales", requireStaff, async (req, res) => {
           status: string;
           sale_id: number | null;
           replacement_sale_id: number | null;
+          product_id: number | null;
         } | undefined;
         if (!orderRow) {
           throw new DomainError("CUSTOM_ORDER_NOT_FOUND", "Custom order not found");
@@ -690,6 +692,26 @@ router.post("/sales", requireStaff, async (req, res) => {
         // Only bind product_id when exactly one customised line uniquely matches this order.
         // Never use lineItems[0] on multi-line bills; leave existing product_id unchanged if ambiguous.
         const bindProductId = uniqueCustomisedLineProductId(lineItems, productMap);
+        // Snapshot the primary product photo at handover into an immutable storage copy
+        // so later gallery edits/deletes cannot rewrite or orphan history.
+        const snapshotProductId =
+          bindProductId
+          ?? (orderRow.product_id != null ? Number(orderRow.product_id) : null);
+        let handoverImageUrl: string | null = null;
+        if (snapshotProductId != null && Number.isFinite(snapshotProductId) && snapshotProductId > 0) {
+          const snap = await tx.execute(sql`
+            SELECT url
+            FROM product_images
+            WHERE product_id = ${snapshotProductId}
+            ORDER BY COALESCE(sort_order, 0) ASC, id ASC
+            LIMIT 1
+          `);
+          const url = (snap.rows[0] as { url?: string } | undefined)?.url;
+          const sourceUrl = typeof url === "string" && url.trim() ? url.trim() : null;
+          if (sourceUrl) {
+            handoverImageUrl = await snapshotHandoverImageFromUrl(sourceUrl, parsedCustomOrderId);
+          }
+        }
         if (isRebillFulfilment(orderSnapshot)) {
           const rebill =
             bindProductId != null
@@ -697,6 +719,7 @@ router.post("/sales", requireStaff, async (req, res) => {
                   UPDATE custom_orders
                   SET replacement_sale_id = ${created.id},
                       product_id = COALESCE(product_id, ${bindProductId}),
+                      handover_image_url = COALESCE(handover_image_url, ${handoverImageUrl}),
                       status = 'fulfilled',
                       fulfilled_date = ${fulfilDate}::date,
                       updated_at = now()
@@ -709,6 +732,7 @@ router.post("/sales", requireStaff, async (req, res) => {
               : await tx.execute(sql`
                   UPDATE custom_orders
                   SET replacement_sale_id = ${created.id},
+                      handover_image_url = COALESCE(handover_image_url, ${handoverImageUrl}),
                       status = 'fulfilled',
                       fulfilled_date = ${fulfilDate}::date,
                       updated_at = now()
@@ -728,6 +752,7 @@ router.post("/sales", requireStaff, async (req, res) => {
                   UPDATE custom_orders
                   SET sale_id = ${created.id},
                       product_id = COALESCE(product_id, ${bindProductId}),
+                      handover_image_url = COALESCE(handover_image_url, ${handoverImageUrl}),
                       status = 'fulfilled',
                       fulfilled_date = ${fulfilDate}::date,
                       updated_at = now()
@@ -740,6 +765,7 @@ router.post("/sales", requireStaff, async (req, res) => {
               : await tx.execute(sql`
                   UPDATE custom_orders
                   SET sale_id = ${created.id},
+                      handover_image_url = COALESCE(handover_image_url, ${handoverImageUrl}),
                       status = 'fulfilled',
                       fulfilled_date = ${fulfilDate}::date,
                       updated_at = now()

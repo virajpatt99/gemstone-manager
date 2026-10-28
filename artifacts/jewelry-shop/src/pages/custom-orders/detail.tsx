@@ -106,6 +106,17 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
 
     void (async () => {
       try {
+        // Prefer the handover snapshot so later product gallery edits do not rewrite history.
+        const handoverUrl = String(
+          (order as any)?.handoverImageUrl
+          ?? (order as any)?.handover_image_url
+          ?? "",
+        ).trim();
+        if (handoverUrl) {
+          if (!cancelled) setProductImages([{ url: handoverUrl }]);
+          return;
+        }
+
         const linkedId = order?.productId != null ? Number(order.productId) : NaN;
         if (Number.isFinite(linkedId) && linkedId > 0) {
           // Linked productId is authoritative for this order (already the design product).
@@ -155,7 +166,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
     return () => {
       cancelled = true;
     };
-  }, [order?.productId, order?.saleId]);
+  }, [order?.productId, order?.saleId, (order as any)?.handoverImageUrl, (order as any)?.handover_image_url]);
 
   const primaryPhotoUrl = productImages[0]?.url ?? null;
 

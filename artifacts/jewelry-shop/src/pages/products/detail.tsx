@@ -364,14 +364,6 @@ export default function ProductDetailPage({ id }: { id: number }) {
       toast({ title: t("huidPieceQuantity"), variant: "destructive" });
       return;
     }
-    const fixedDesign = design && editForm.pricingMode === PRICING_FIXED_DESIGN_PRICE;
-    if (fixedDesign) {
-      const price = parseFloat(editForm.designPrice);
-      if (!Number.isFinite(price) || price <= 0) {
-        toast({ title: t("designPriceLabel"), description: t("designPriceHint"), variant: "destructive" });
-        return;
-      }
-    }
     if (!isProductCategory(editForm.category)) {
       toast({ title: t("categoryNotListed"), variant: "destructive" });
       return;
@@ -391,9 +383,10 @@ export default function ProductDetailPage({ id }: { id: number }) {
           metal_type: editForm.metalType,
           making_charge: editForm.makingCharge ? parseFloat(editForm.makingCharge) : 0,
           making_charge_type: editForm.makingChargeType,
+          // Designs always save as metal + making (restores legacy fixed designs on edit).
           ...(design ? {
-            pricing_mode: editForm.pricingMode,
-            design_price: fixedDesign ? parseFloat(editForm.designPrice) : null,
+            pricing_mode: PRICING_METAL_PLUS_MAKING,
+            design_price: null,
           } : {}),
           notes: editForm.notes.trim() || undefined,
           barcode: editForm.barcode.trim(),
@@ -552,6 +545,66 @@ export default function ProductDetailPage({ id }: { id: number }) {
                   </div>
                 </>
               )}
+              {user?.role === "owner" || user?.role === "manager" || user?.role === "worker" ? (
+                <div className="absolute bottom-3 right-3 flex flex-col gap-1.5">
+                  {imgIndex === 0 ? (
+                    <span className="text-[10px] font-semibold px-2 py-1 rounded-lg bg-black/50 text-white">{t("primaryPhotoBadge")}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={photoBusy}
+                      className="text-[10px] font-semibold px-2 py-1 rounded-lg bg-black/50 text-white"
+                      onClick={async () => {
+                        const image = images[imgIndex];
+                        if (!image?.id) return;
+                        setPhotoBusy(true);
+                        try {
+                          const res = await fetch(`/api/products/${id}/images/${image.id}/primary`, {
+                            method: "POST",
+                            credentials: "include",
+                          });
+                          if (!res.ok) throw new Error("primary failed");
+                          setImgIndex(0);
+                          queryClient.invalidateQueries({ queryKey: getGetProductQueryKey(id) });
+                          toast({ title: t("primaryPhotoUpdated") });
+                        } catch {
+                          toast({ title: t("uploadFailed"), variant: "destructive" });
+                        } finally {
+                          setPhotoBusy(false);
+                        }
+                      }}
+                    >
+                      {t("setAsPrimaryPhoto")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={photoBusy}
+                    className="text-[10px] font-semibold px-2 py-1 rounded-lg bg-destructive/90 text-white"
+                    onClick={async () => {
+                      const image = images[imgIndex];
+                      if (!image?.id) return;
+                      setPhotoBusy(true);
+                      try {
+                        const res = await fetch(`/api/products/${id}/images/${image.id}`, {
+                          method: "DELETE",
+                          credentials: "include",
+                        });
+                        if (!res.ok) throw new Error("delete failed");
+                        setImgIndex(0);
+                        queryClient.invalidateQueries({ queryKey: getGetProductQueryKey(id) });
+                        toast({ title: t("photoRemoved") });
+                      } catch {
+                        toast({ title: t("uploadFailed"), variant: "destructive" });
+                      } finally {
+                        setPhotoBusy(false);
+                      }
+                    }}
+                  >
+                    {t("removePhoto")}
+                  </button>
+                </div>
+              ) : null}
             </>
           ) : (
             <div className="w-full h-full flex items-center justify-center">
@@ -626,11 +679,41 @@ export default function ProductDetailPage({ id }: { id: number }) {
         </div>
 
         {isFixedDesignPrice(p) && productDesignPrice(p) != null && (
-          <div className="bg-card border border-border rounded-2xl p-4 mb-4">
+          <div className="bg-card border border-amber-500/40 rounded-2xl p-4 mb-4">
             <p className="text-xs text-muted-foreground font-medium">{t("designPriceLabel")}</p>
             <p className="text-foreground font-semibold text-lg">₹{Number(productDesignPrice(p)).toLocaleString("en-IN")}</p>
-            <p className="text-xs text-muted-foreground mt-1">{t("designPriceHint")}</p>
-            <p className="text-xs text-muted-foreground mt-1">{t("pricingSharedHint")}</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("legacyFixedDesignNotice")}</p>
+            {user?.role === "owner" ? (
+              <button
+                type="button"
+                className="mt-3 h-10 px-3 rounded-xl bg-primary text-primary-foreground text-xs font-semibold"
+                disabled={updateProduct.isPending}
+                onClick={() => {
+                  updateProduct.mutate(
+                    {
+                      id,
+                      data: {
+                        pricing_mode: PRICING_METAL_PLUS_MAKING,
+                        design_price: null,
+                        making_charge: editForm.makingCharge ? parseFloat(editForm.makingCharge) : (p.making_charge ?? 0),
+                        making_charge_type: editForm.makingChargeType || "fixed",
+                      } as any,
+                    },
+                    {
+                      onSuccess: () => {
+                        queryClient.invalidateQueries({ queryKey: getGetProductQueryKey(id) });
+                        toast({ title: t("restoreMetalMaking") });
+                      },
+                      onError: (err: unknown) => {
+                        toast({ title: getApiErrorMessage(err, t("failedUpdateProduct")), variant: "destructive" });
+                      },
+                    },
+                  );
+                }}
+              >
+                {t("restoreMetalMaking")}
+              </button>
+            ) : null}
           </div>
         )}
 
@@ -740,39 +823,35 @@ export default function ProductDetailPage({ id }: { id: number }) {
               onPurityChange={(value) => setEditForm({ ...editForm, purity: value })}
               t={t}
             />
-            {design ? (
-              <div className="flex flex-col gap-2">
-                <p className="text-xs text-muted-foreground font-medium">{t("pricingModeLabel")}</p>
-                {([
-                  [PRICING_METAL_PLUS_MAKING, t("pricingMetalPlusMaking")],
-                  [PRICING_FIXED_DESIGN_PRICE, t("pricingFixedDesign")],
-                ] as const).map(([id, label]) => (
+            <div className="flex flex-col gap-2">
+              {design ? (
+                <>
+                  <p className="text-xs text-muted-foreground font-medium">{t("pricingMetalPlusMaking")}</p>
+                  <p className="text-xs text-muted-foreground">{t("designMetalMakingHint")}</p>
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground font-medium">{t("makingChargeField")}</p>
+              )}
+              <div className="flex gap-2">
+                {(["fixed", "percentage"] as const).map((type) => (
                   <button
-                    key={id}
+                    key={type}
                     type="button"
-                    onClick={() => setEditForm({ ...editForm, pricingMode: id })}
-                    className={`h-10 rounded-xl border text-xs font-semibold text-left px-3 ${editForm.pricingMode === id ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border text-muted-foreground"}`}
+                    onClick={() => setEditForm({ ...editForm, makingChargeType: type })}
+                    className={`flex-1 h-10 rounded-xl border text-xs font-semibold ${editForm.makingChargeType === type ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border text-muted-foreground"}`}
                   >
-                    {label}
+                    {type === "fixed" ? t("fixedLabel") : t("percentLabel")}
                   </button>
                 ))}
-                {editForm.pricingMode === PRICING_FIXED_DESIGN_PRICE ? (
-                  <div>
-                    <label className="text-xs text-muted-foreground font-medium">{t("designPriceLabel")}</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={editForm.designPrice}
-                      onChange={(e) => setEditForm({ ...editForm, designPrice: e.target.value })}
-                      className="mt-1 h-11 w-full bg-background border border-border rounded-xl px-3 text-sm"
-                    />
-                    <p className="text-xs text-muted-foreground mt-1">{t("designPriceHint")}</p>
-                    <p className="text-xs text-muted-foreground mt-1">{t("pricingSharedHint")}</p>
-                  </div>
-                ) : null}
               </div>
-            ) : null}
+              <input
+                type="number"
+                value={editForm.makingCharge}
+                onChange={(e) => setEditForm({ ...editForm, makingCharge: e.target.value })}
+                className="h-11 bg-background border border-border rounded-xl px-3 text-sm"
+                placeholder={t("makingChargeField")}
+              />
+            </div>
             <textarea value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
               className="bg-background border border-border rounded-xl px-3 py-2 text-sm resize-none" rows={2} placeholder={t("notes")} />
             <div>

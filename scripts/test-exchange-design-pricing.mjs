@@ -13,11 +13,13 @@ import { buildInvoiceHtml, invoiceFromExchange } from "../artifacts/jewelry-shop
 import {
   api,
   createProductWithStock,
+  E2E_PREFIX,
   e2eIdempotencyKey,
   e2eMobile,
   e2eName,
   login,
   loginOwner,
+  withDbClient,
 } from "./e2e-helpers.mjs";
 
 let failed = 0;
@@ -280,10 +282,28 @@ async function live() {
     making_charge_type: "fixed",
     tracking_mode: "quantity",
   });
-  const fixed = await api("/products", owner.cookie, {
+  const blockedFixed = await api("/products", owner.cookie, {
     method: "POST",
     body: JSON.stringify({
-      name: e2eName("Exchange fixed design"),
+      name: e2eName("Blocked fixed design"),
+      category: "necklaces",
+      weight: 0.5,
+      purity: "22K",
+      quantity: 0,
+      metal_type: "gold",
+      tracking_mode: "design",
+      pricing_mode: PRICING_FIXED_DESIGN_PRICE,
+      design_price: 7000,
+      variants: [{ color: "Green", quantity: 1, weight: "0.400" }],
+    }),
+  });
+  check("new_fixed_design_create_blocked", blockedFixed.status === 400, String(blockedFixed.status));
+
+  // Seed a legacy fixed-design catalogue via SQL (API no longer creates new fixed designs).
+  const legacySeed = await api("/products", owner.cookie, {
+    method: "POST",
+    body: JSON.stringify({
+      name: e2eName("Exchange legacy fixed design"),
       category: "necklaces",
       weight: 0.5,
       purity: "22K",
@@ -292,25 +312,59 @@ async function live() {
       making_charge: 999,
       making_charge_type: "fixed",
       tracking_mode: "design",
-      pricing_mode: PRICING_FIXED_DESIGN_PRICE,
-      design_price: 7000,
+      pricing_mode: PRICING_METAL_PLUS_MAKING,
       variants: [
         { color: "Green", quantity: 4, weight: "0.400" },
         { color: "Maroon", quantity: 1, weight: "1.100" },
       ],
     }),
   });
+  const fixed = legacySeed;
   const green = (fixed.body?.variants ?? []).find((row) => row.variantColor === "Green" || row.variant_color === "Green");
+  if (fixed.status === 201 && fixed.body?.id) {
+    await withDbClient(async (client) => {
+      await client.query(
+        `UPDATE products
+         SET pricing_mode = $1, design_price = $2
+         WHERE id = $3 OR parent_product_id = $3`,
+        [PRICING_FIXED_DESIGN_PRICE, "7000.00", fixed.body.id],
+      );
+    });
+  }
+
+  const metalDesign = await api("/products", owner.cookie, {
+    method: "POST",
+    body: JSON.stringify({
+      name: e2eName("Exchange metal design"),
+      category: "necklaces",
+      weight: 0.5,
+      purity: "22K",
+      quantity: 0,
+      metal_type: "gold",
+      making_charge: 750,
+      making_charge_type: "fixed",
+      tracking_mode: "design",
+      pricing_mode: PRICING_METAL_PLUS_MAKING,
+      variants: [{ color: "Blue", quantity: 3, weight: "0.400" }],
+    }),
+  });
+  const blue = (metalDesign.body?.variants ?? []).find((row) => row.variantColor === "Blue" || row.variant_color === "Blue");
+
   const customers = await api("/customers", owner.cookie);
   const customerId = Array.isArray(customers.body) ? customers.body[0]?.id : null;
-  check("exchange_fixtures_created", gold.status === 201 && ordinary.status === 201 && fixed.status === 201 && green?.id && customerId, `${gold.status} ${ordinary.status} ${fixed.status}`);
-  if (!green?.id || !customerId || gold.status !== 201) return;
+  check(
+    "exchange_fixtures_created",
+    gold.status === 201 && ordinary.status === 201 && fixed.status === 201 && green?.id && metalDesign.status === 201 && blue?.id && customerId,
+    `${gold.status} ${ordinary.status} ${fixed.status} ${metalDesign.status}`,
+  );
+  if (!green?.id || !blue?.id || !customerId || gold.status !== 201) return;
 
   const saleOrdinary = await sellGold(owner.cookie, customerId, gold.body);
   const saleFixed = await sellGold(owner.cookie, customerId, gold.body);
   const saleMixed = await sellGold(owner.cookie, customerId, gold.body);
+  const saleMetal = await sellGold(owner.cookie, customerId, gold.body);
   const saleBrowser = await sellGold(owner.cookie, customerId, gold.body);
-  check("source_sales_created", [saleOrdinary, saleFixed, saleMixed, saleBrowser].every((sale) => sale.status === 201), saleOrdinary.body?.error ?? String(saleOrdinary.status));
+  check("source_sales_created", [saleOrdinary, saleFixed, saleMixed, saleMetal, saleBrowser].every((sale) => sale.status === 201), saleOrdinary.body?.error ?? String(saleOrdinary.status));
   const ordinarySaleBefore = saleOrdinary.body?.items?.[0]?.taxableValue;
 
   const unsigned = await api("/exchanges", "", { method: "POST", body: JSON.stringify({}) });
@@ -411,6 +465,46 @@ async function live() {
       && fixedHtml.includes("7,000.00"),
   );
 
+  // Metal+making colour exchange (restored design pricing). Making edits do not block
+  // confirm the way fixed design_price edits do — only mode/design_price locks do.
+  const metalTaxable = 5000 + 750;
+  const metalGst = roundMoney(metalTaxable * 0.03);
+  const metalTotal = roundMoney(metalTaxable + metalGst);
+  const metalReplacement = moneyLine(blue, "0.400", 12500, "fixed", 750, 5000, 750, metalTaxable, metalGst, metalTotal);
+  const metalDraft = await api("/exchanges", owner.cookie, {
+    method: "POST",
+    body: JSON.stringify(exchangeBody(saleMetal, [metalReplacement], metalTotal)),
+  });
+  await withDbClient(async (client) => {
+    await client.query(
+      `UPDATE products SET pricing_mode = $1, design_price = $2 WHERE id = $3 OR parent_product_id = $3`,
+      [PRICING_FIXED_DESIGN_PRICE, "9999.00", metalDesign.body.id],
+    );
+  });
+  const metalStale = metalDraft.status === 201
+    ? await api(`/exchanges/${metalDraft.body.id}/confirm`, owner.cookie, { method: "POST" })
+    : metalDraft;
+  check("metal_colour_mode_change_blocks_confirm", metalStale.status === 409, `${metalStale.status} ${metalStale.body?.error ?? ""}`);
+  await withDbClient(async (client) => {
+    await client.query(
+      `UPDATE products SET pricing_mode = $1, design_price = NULL WHERE id = $2 OR parent_product_id = $2`,
+      [PRICING_METAL_PLUS_MAKING, metalDesign.body.id],
+    );
+  });
+  const metalConfirmed = await api(`/exchanges/${metalDraft.body.id}/confirm`, owner.cookie, { method: "POST" });
+  const metalSaved = metalConfirmed.body?.replacementItems?.[0];
+  check(
+    "metal_colour_exchange_amounts",
+    metalConfirmed.status === 200
+      && Number(metalSaved?.metalValue) === 5000
+      && Number(metalSaved?.makingChargeAmount) === 750
+      && Number(metalSaved?.taxableValue) === metalTaxable
+      && Number(metalSaved?.gstAmount) === metalGst
+      && Number(metalSaved?.lineTotal) === metalTotal
+      && (metalSaved?.pricingMode == null || metalSaved?.pricingMode === PRICING_METAL_PLUS_MAKING),
+    `${metalConfirmed.status} ${metalSaved?.taxableValue} ${metalSaved?.pricingMode}`,
+  );
+
   const mixed = await api("/exchanges", owner.cookie, {
     method: "POST",
     body: JSON.stringify(exchangeBody(saleMixed, [
@@ -442,10 +536,12 @@ async function live() {
   const goldAfter = await api(`/products/${gold.body.id}`, owner.cookie);
   const ordinaryAfter = await api(`/products/${ordinary.body.id}`, owner.cookie);
   const greenAfter = await api(`/products/${green.id}`, owner.cookie);
+  const blueAfter = await api(`/products/${blue.id}`, owner.cookie);
   const saleAfter = await api(`/sales/${saleOrdinary.body.id}`, owner.cookie);
   const historicalAfter = await api("/sales/181", owner.cookie);
   check("returned_gold_stock_restored", Number(goldAfter.body?.quantity) === 4, String(goldAfter.body?.quantity));
   check("ordinary_and_fixed_stock_deducted", Number(ordinaryAfter.body?.quantity) === 1 && Number(greenAfter.body?.quantity) === 2, `${ordinaryAfter.body?.quantity} ${greenAfter.body?.quantity}`);
+  check("metal_colour_stock_deducted", Number(blueAfter.body?.quantity) === 2, String(blueAfter.body?.quantity));
   check(
     "source_sale_was_not_repriced",
     Number(saleAfter.body?.items?.[0]?.taxableValue) === Number(ordinarySaleBefore) && Number(saleAfter.body?.totalAmount) === 12978,
@@ -460,11 +556,23 @@ async function live() {
     `${historicalTotal} -> ${historicalAfter.body?.totalAmount}`,
   );
 
-  const today = new Date().toISOString().slice(0, 10);
-  const movements = await api(`/reports/stock-movements?from=${today}&to=${today}&search=${encodeURIComponent(e2eName("Exchange"))}`, owner.cookie);
+  // Use local calendar dates (ISO UTC can lag IST past midnight).
+  const localDay = (offsetDays = 0) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+  const movements = await api(`/reports/stock-movements?from=${localDay(-1)}&to=${localDay(0)}&search=${encodeURIComponent(E2E_PREFIX)}`, owner.cookie);
   const rows = movements.body?.rows ?? [];
   const types = rows.map((row) => String(row.movement_type ?? row.movementType ?? ""));
-  check("stock_movements_record_return_and_replacement", movements.status === 200 && types.includes("exchange_return") && types.includes("exchange_replacement"), types.slice(0, 8).join(","));
+  check(
+    "stock_movements_record_return_and_replacement",
+    movements.status === 200 && types.includes("exchange_return") && types.includes("exchange_replacement"),
+    `${movements.status} types=${types.slice(0, 12).join(",") || "(none)"} rows=${rows.length}`,
+  );
 
   console.log(`BROWSER_SALE_ID ${saleBrowser.body?.id}`);
   console.log(`BROWSER_GOLD_ID ${gold.body.id}`);
