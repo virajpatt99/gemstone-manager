@@ -16,6 +16,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import { getPaymentMethodLabel } from "@/lib/invoice-i18n";
+import { isSaleVoided, saleStatusLabelKey, saleStatusStyleKey } from "@/lib/saleStatusDisplay";
 
 const PAYMENT_METHOD_KEYS = ["cash", "upi", "bank_transfer", "card", "mixed"] as const;
 type PaymentMethodKey = (typeof PAYMENT_METHOD_KEYS)[number];
@@ -96,9 +97,9 @@ export default function SaleDetailPage({ id }: { id: number }) {
   }
 
   const s = sale as any;
-  const isVoided = s.status === "voided" || !!s.voidedAt || !!s.voided_at;
-  const statusStyle = isVoided ? STATUS_STYLES.voided : (STATUS_STYLES[s.status] ?? STATUS_STYLES.pending);
-  const statusKey = isVoided ? "voided" : s.status === "completed" ? "paid" : s.status === "partial" ? "partial" : "pending";
+  const isVoided = isSaleVoided(s);
+  const statusStyle = STATUS_STYLES[saleStatusStyleKey(s)] ?? STATUS_STYLES.pending;
+  const statusKey = saleStatusLabelKey(s);
   const invoiceNo = `MLJ-${String(s.id).padStart(6, "0")}`;
   const lineItems = s.items?.length
     ? s.items
@@ -236,8 +237,17 @@ export default function SaleDetailPage({ id }: { id: number }) {
           </div>
           <div className="bg-card border border-border rounded-2xl p-2.5 sm:p-3 text-center min-w-0">
             <p className="text-[10px] sm:text-xs text-muted-foreground mb-1 leading-tight truncate px-0.5">{t("due")}</p>
-            <p className={`font-bold text-[11px] sm:text-sm tabular-nums leading-snug break-all ${Number(s.remainingAmount) > 0 ? "text-amber-400" : "text-emerald-400"}`}>
-              {formatAmount(s.remainingAmount)}
+            <p
+              data-testid="sale-detail-due-amount"
+              className={`font-bold text-[11px] sm:text-sm tabular-nums leading-snug break-all ${
+                isVoided
+                  ? "text-muted-foreground"
+                  : Number(s.remainingAmount) > 0
+                    ? "text-amber-400"
+                    : "text-emerald-400"
+              }`}
+            >
+              {isVoided ? "—" : formatAmount(s.remainingAmount)}
             </p>
           </div>
         </div>

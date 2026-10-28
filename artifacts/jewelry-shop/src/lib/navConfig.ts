@@ -198,14 +198,15 @@ export function isNavItemActive(
   item: Pick<NavItemConfig, "href" | "activePrefixes">,
   location: string,
 ): boolean {
+  const path = location.split("?")[0] || location;
   if (item.href === "/") {
-    return location === "/";
+    return path === "/";
   }
-  if (location === item.href || location.startsWith(`${item.href}/`)) {
+  if (path === item.href || path.startsWith(`${item.href}/`)) {
     return true;
   }
   return (item.activePrefixes ?? []).some(
-    (prefix) => location === prefix || location.startsWith(`${prefix}/`),
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
   );
 }
 

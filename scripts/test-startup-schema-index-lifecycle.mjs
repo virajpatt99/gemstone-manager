@@ -25,9 +25,9 @@ const steps = [...src.matchAll(/runSchemaStep\("(step_\d+)",\s*sql`([\s\S]*?)`\)
   body: norm(m[2]),
 }));
 
-check("steps_parsed", stepNames.length === 151, `steps=${stepNames.length}`);
+check("steps_parsed", stepNames.length === 153, `steps=${stepNames.length}`);
 check("steps_sequential", stepNames.every((step, i) => step === `step_${i + 1}`));
-check("completion_logs_151_steps", /logger\.info\(\{ steps: 151 \}, "Schema initialization complete"\)/.test(src));
+check("completion_logs_153_steps", /logger\.info\(\{ steps: 153 \}, "Schema initialization complete"\)/.test(src));
 check(
   "step_118_products_huid",
   steps.some((s) => s.step === "step_118" && s.body.includes("products") && s.body.includes("huid")),
@@ -129,6 +129,14 @@ check(
   "step_151_exchange_replacement_snapshots_design_price",
   stepBody("step_150") === "ALTER TABLE exchange_replacement_items ADD COLUMN IF NOT EXISTS pricing_mode TEXT" &&
     stepBody("step_151") === "ALTER TABLE exchange_replacement_items ADD COLUMN IF NOT EXISTS design_price TEXT",
+);
+check(
+  "step_152_product_images_sort_order",
+  stepBody("step_152") === "ALTER TABLE product_images ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0",
+);
+check(
+  "step_153_custom_orders_handover_image",
+  stepBody("step_153") === "ALTER TABLE custom_orders ADD COLUMN IF NOT EXISTS handover_image_url TEXT",
 );
 check("step_46_drops_lot_index", stepBody("step_46") === "DROP INDEX IF EXISTS products_source_material_lot_unique");
 check("step_69_still_drops_lot_index", stepBody("step_69") === "DROP INDEX IF EXISTS products_source_material_lot_unique");

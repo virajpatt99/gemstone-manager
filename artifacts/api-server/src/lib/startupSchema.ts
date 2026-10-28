@@ -775,6 +775,8 @@ export async function initializeSchema(): Promise<void> {
   await runSchemaStep("step_149", sql`ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS design_price TEXT`);
   await runSchemaStep("step_150", sql`ALTER TABLE exchange_replacement_items ADD COLUMN IF NOT EXISTS pricing_mode TEXT`);
   await runSchemaStep("step_151", sql`ALTER TABLE exchange_replacement_items ADD COLUMN IF NOT EXISTS design_price TEXT`);
+  await runSchemaStep("step_152", sql`ALTER TABLE product_images ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0`);
+  await runSchemaStep("step_153", sql`ALTER TABLE custom_orders ADD COLUMN IF NOT EXISTS handover_image_url TEXT`);
 
-  logger.info({ steps: 151 }, "Schema initialization complete");
+  logger.info({ steps: 153 }, "Schema initialization complete");
 }

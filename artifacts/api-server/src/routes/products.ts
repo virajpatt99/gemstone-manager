@@ -41,8 +41,18 @@ import {
 import { quantityEditBlockedReason } from "../lib/inventoryEligibility";
 import { huidPieceQuantityError, normalizeHuid, validateHuidInput } from "../lib/huid";
 import { validateProductBoundImageUrl } from "../lib/productImageBinding";
+import {
+  deleteProductImageRecord,
+  listDisplayImagesForProduct,
+  listProductImages,
+  setPrimaryProductImage,
+} from "../lib/productImages";
 
 const router = Router();
+
+/** New design products always use metal + making. Fixed design price remains only for legacy rows. */
+const NEW_FIXED_DESIGN_PRICE_BLOCKED =
+  "Design products use metal rate plus making charge. Fixed design price cannot be set on new or converted products.";
 
 function resolveProductMetal(value: unknown): ProductMetal {
   return value === "silver" ? "silver" : "gold";
@@ -182,13 +192,13 @@ router.get("/products", requireStaff, async (req, res) => {
       conditions.push(or(...searchConds));
     }
     if (conditions.length) query = query.where(and(...conditions));
-    const products = await query.orderBy(productsTable.createdAt);
+    const products = await query.orderBy(desc(productsTable.createdAt), desc(productsTable.id));
     const catalogOnly = req.query.catalog !== "all";
     const withImages = await Promise.all(
       products
         .filter((p) => !catalogOnly || isInventoryCatalogProduct(p))
         .map(async (p) => {
-        const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, p.id));
+        const images = await listDisplayImagesForProduct(p.id, p.parentProductId);
         return withExtras({ ...p, images });
       }),
     );
@@ -288,8 +298,8 @@ router.post("/products", requireStaff, async (req, res) => {
         res.status(400).json({ error: pricing.error });
         return;
       }
-      if (pricing.pricingMode === PRICING_FIXED_DESIGN_PRICE && req.session.user?.role !== "owner") {
-        res.status(403).json({ error: "Only the owner can set a fixed design price" });
+      if (pricing.pricingMode === PRICING_FIXED_DESIGN_PRICE) {
+        res.status(400).json({ error: NEW_FIXED_DESIGN_PRICE_BLOCKED });
         return;
       }
       const sessionUser = req.session.user!;
@@ -534,7 +544,7 @@ router.get("/products/barcode/:code", requireStaff, async (req, res) => {
       });
       return;
     }
-    const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, product.id));
+    const images = await listDisplayImagesForProduct(product.id, product.parentProductId);
     res.json(await withExtras({ ...product, images }));
   } catch (err) {
     logger.error({ err }, "Barcode lookup error");
@@ -581,7 +591,7 @@ router.get("/products/:id", requireStaff, async (req, res) => {
       res.status(404).json({ error: "Not found" });
       return;
     }
-    const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
+    const images = await listProductImages(id);
     const variantRows = isDesignParent(product)
       ? await db.select().from(productsTable).where(eq(productsTable.parentProductId, id))
       : [];
@@ -606,7 +616,7 @@ router.post("/products/:id/assign-barcode", requireOwner, async (req, res) => {
       return;
     }
     if (product.barcode) {
-      const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
+      const images = await listProductImages(id);
       res.json(await withExtras({ ...product, images }));
       return;
     }
@@ -616,7 +626,7 @@ router.post("/products/:id/assign-barcode", requireOwner, async (req, res) => {
       .set({ barcode: assigned })
       .where(eq(productsTable.id, id))
       .returning();
-    const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
+    const images = await listProductImages(id);
     res.json(await withExtras({ ...updated, images }));
   } catch (err) {
     logger.error({ err }, "Assign barcode error");
@@ -909,6 +919,13 @@ router.patch("/products/:id", requireStaff, async (req, res) => {
         res.status(400).json({ error: pricing.error });
         return;
       }
+      if (
+        pricing.pricingMode === PRICING_FIXED_DESIGN_PRICE
+        && existing.pricingMode !== PRICING_FIXED_DESIGN_PRICE
+      ) {
+        res.status(400).json({ error: NEW_FIXED_DESIGN_PRICE_BLOCKED });
+        return;
+      }
       updateData.pricingMode = pricing.pricingMode;
       updateData.designPrice = pricing.designPrice;
     }
@@ -993,7 +1010,7 @@ router.patch("/products/:id", requireStaff, async (req, res) => {
         return updated;
       });
 
-      const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
+      const images = await listProductImages(id);
       invalidateVirtualDisplayCodeCache();
       res.json(await withExtras({ ...product, images }));
       return;
@@ -1001,7 +1018,7 @@ router.patch("/products/:id", requireStaff, async (req, res) => {
 
     const [product] = await db.update(productsTable).set(updateData).where(eq(productsTable.id, id)).returning();
     await syncDesignChildren(db, existing, updateData);
-    const images = await db.select().from(productImagesTable).where(eq(productImagesTable.productId, id));
+    const images = await listProductImages(id);
     invalidateVirtualDisplayCodeCache();
     res.json(await withExtras({ ...product, images }));
   } catch (err) {
@@ -1079,7 +1096,13 @@ router.post("/products/:id/images", requireStaff, async (req, res) => {
       return;
     }
 
-    const [image] = await db.insert(productImagesTable).values({ productId: id, url }).returning();
+    const existing = await listProductImages(id);
+    // New gallery photos append after the current primary (sort_order > 0 when a primary exists).
+    const nextSort = existing.length === 0 ? 0 : Math.max(...existing.map((img) => Number(img.sortOrder) || 0)) + 1;
+    const [image] = await db
+      .insert(productImagesTable)
+      .values({ productId: id, url, sortOrder: nextSort })
+      .returning();
     res.status(201).json(image);
   } catch (err) {
     logger.error({ err }, "Add product image error");
@@ -1087,11 +1110,41 @@ router.post("/products/:id/images", requireStaff, async (req, res) => {
   }
 });
 
+router.post("/products/:id/images/:imageId/primary", requireStaff, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id as string);
+    const imageId = parseInt(req.params.imageId as string);
+    if (!Number.isFinite(id) || id <= 0 || !Number.isFinite(imageId) || imageId <= 0) {
+      res.status(400).json({ error: "Invalid product or image ID" });
+      return;
+    }
+    const updated = await setPrimaryProductImage(id, imageId);
+    if (!updated) {
+      res.status(404).json({ error: "Image not found" });
+      return;
+    }
+    const images = await listProductImages(id);
+    res.json({ success: true, image: updated, images });
+  } catch (err) {
+    logger.error({ err }, "Set primary product image error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 router.delete("/products/:id/images/:imageId", requireStaff, async (req, res) => {
   try {
+    const id = parseInt(req.params.id as string);
     const imageId = parseInt(req.params.imageId as string);
-    await db.delete(productImagesTable).where(eq(productImagesTable.id, imageId));
-    res.json({ success: true });
+    if (!Number.isFinite(id) || id <= 0 || !Number.isFinite(imageId) || imageId <= 0) {
+      res.status(400).json({ error: "Invalid product or image ID" });
+      return;
+    }
+    const result = await deleteProductImageRecord(id, imageId);
+    if (!result.ok) {
+      res.status(404).json({ error: result.error });
+      return;
+    }
+    res.json({ success: true, images: await listProductImages(id) });
   } catch (err) {
     logger.error({ err }, "Delete product image error");
     res.status(500).json({ error: "Internal server error" });

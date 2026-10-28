@@ -52,6 +52,8 @@ export const productImagesTable = pgTable("product_images", {
   id: serial("id").primaryKey(),
   productId: integer("product_id").notNull().references(() => productsTable.id, { onDelete: "cascade" }),
   url: text("url").notNull(),
+  /** Lower values sort first. The primary/display photo is the lowest sort_order (then id). */
+  sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

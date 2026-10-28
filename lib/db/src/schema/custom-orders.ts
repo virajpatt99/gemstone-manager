@@ -25,6 +25,13 @@ export const customOrdersTable = pgTable("custom_orders", {
   saleId: integer("sale_id").references(() => salesTable.id),
   replacementSaleId: integer("replacement_sale_id").references(() => salesTable.id),
   productId: integer("product_id").references(() => productsTable.id),
+  /**
+   * Snapshot of the primary product image URL at handover/fulfilment.
+   * Prefer an immutable copy under handovers/{orderId}/; historical rows may
+   * still point at a gallery URL (storage delete skips those references).
+   * Null on older orders without a photo at fulfilment.
+   */
+  handoverImageUrl: text("handover_image_url"),
   description: text("description").notNull(),
   category: text("category"),
   metalType: text("metal_type").default("gold"),

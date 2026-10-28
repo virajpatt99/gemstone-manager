@@ -15,6 +15,7 @@ import { productBarcodeValue } from "@/lib/stickerProduct";
 import { isAvailableHuidPiece, isNonHuidProduct, isSoldHuidPiece, productHuid } from "@/lib/huidInventory";
 import { isVariantActive, requiresIndividualLabel } from "@workspace/jewellery-items";
 import { downloadWePrintLabelsCsv } from "@/lib/wePrintLabelsCsvExport";
+import { sortProductsNewestFirst } from "@/lib/productNewestFirst";
 
 function productQuantity(product: { quantity?: number | string | null }): number {
   const n = parseInt(String(product.quantity ?? 0), 10);
@@ -56,7 +57,8 @@ export default function BarcodesPage() {
     { query: { queryKey: getListProductsQueryKey({}) } },
   );
 
-  const rows = allProducts as any[];
+  // Match Products page / GET /products: newest createdAt first, then highest id.
+  const rows = useMemo(() => sortProductsNewestFirst(allProducts as any[]), [allProducts]);
   const huidProducts = useMemo(
     () => rows.filter((product) => requiresIndividualLabel(product) && isVariantActive(product) && isAvailableHuidPiece(product)),
     [rows],
@@ -74,13 +76,15 @@ export default function BarcodesPage() {
 
   const products = useMemo(
     () =>
-      listedProducts.filter(
-        (p) =>
-          !search ||
-          p.name.toLowerCase().includes(search.toLowerCase()) ||
-          (p.barcode ?? "").toLowerCase().includes(search.toLowerCase()) ||
-          productHuid(p).toLowerCase().includes(search.toLowerCase()) ||
-          String(p.id).includes(search),
+      sortProductsNewestFirst(
+        listedProducts.filter(
+          (p) =>
+            !search ||
+            p.name.toLowerCase().includes(search.toLowerCase()) ||
+            (p.barcode ?? "").toLowerCase().includes(search.toLowerCase()) ||
+            productHuid(p).toLowerCase().includes(search.toLowerCase()) ||
+            String(p.id).includes(search),
+        ),
       ),
     [listedProducts, search],
   );

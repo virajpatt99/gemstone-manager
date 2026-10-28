@@ -28,7 +28,10 @@ export function AppLayout({ children }: AppLayoutProps) {
     <SidebarProvider defaultOpen className="h-svh max-h-svh overflow-hidden">
       <MljAmbientBackground variant="app" />
       <AppSidebar />
-      <SidebarInset className="relative z-[1] h-svh min-h-0 bg-transparent text-foreground overflow-x-hidden overflow-y-auto">
+      <SidebarInset
+        data-mlj-scroll-root="app"
+        className="relative z-[1] h-svh min-h-0 bg-transparent text-foreground overflow-x-hidden overflow-y-auto"
+      >
         <div className="relative min-h-full">{children}</div>
       </SidebarInset>
       <BottomNav />

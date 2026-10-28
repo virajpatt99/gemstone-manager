@@ -5,11 +5,13 @@ import { Plus, ShoppingBag } from "lucide-react";
 import { useListSales, getListSalesQueryKey } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
 import { MljPageShell, MljPrimaryIconButton, MljLoadingState, MljEmptyState, MljListCard } from "@/components/MljPageLayout";
+import { saleStatusLabelKey, saleStatusStyleKey, shouldShowSaleDueAmount } from "@/lib/saleStatusDisplay";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
   partial: { bg: "bg-blue-500/20", text: "text-blue-400" },
   completed: { bg: "bg-emerald-500/20", text: "text-emerald-400" },
+  voided: { bg: "bg-red-500/20", text: "text-red-400" },
 };
 
 function formatAmount(v: number | string) {
@@ -74,8 +76,10 @@ export default function SalesPage() {
         ) : (
           <div className="flex flex-col gap-3">
             {sales?.map((sale: any, i: number) => {
-              const s = STATUS_STYLES[sale.status] ?? STATUS_STYLES.pending;
-              const statusLabel = sale.status === "completed" ? t("paid") : sale.status === "partial" ? t("partial") : t("pending");
+              const styleKey = saleStatusStyleKey(sale);
+              const s = STATUS_STYLES[styleKey] ?? STATUS_STYLES.pending;
+              const statusLabel = t(saleStatusLabelKey(sale));
+              const showDue = shouldShowSaleDueAmount(sale);
               return (
                 <motion.button
                   key={sale.id}
@@ -101,8 +105,10 @@ export default function SalesPage() {
                   <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
                     <p className="font-bold text-foreground">{formatAmount(sale.totalAmount)}</p>
                     <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${s.bg} ${s.text}`}>{statusLabel}</span>
-                    {sale.remainingAmount > 0 && (
-                      <p className="text-xs text-amber-400">{formatAmount(sale.remainingAmount)} {t("due")}</p>
+                    {showDue && (
+                      <p className="text-xs text-amber-400" data-testid={`sale-due-${sale.id}`}>
+                        {formatAmount(sale.remainingAmount)} {t("due")}
+                      </p>
                     )}
                   </div>
                 </motion.button>

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useLocation } from "wouter";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import { motion } from "framer-motion";
 import { Plus, Search, Package } from "lucide-react";
 import { useListProducts, getListProductsQueryKey } from "@workspace/api-client-react";
@@ -15,13 +15,17 @@ import { productStaffReference } from "@/lib/businessRefDisplay";
 import { isSoldHuidPiece, productHuid } from "@/lib/huidInventory";
 import { getApiErrorMessage } from "@/lib/apiErrorMessage";
 import { MljPageShell, MljPrimaryIconButton, MljErrorState, MljEmptyState } from "@/components/MljPageLayout";
+import {
+  buildProductsListPath,
+  parseProductsListSearch,
+  rememberProductsListReturn,
+  saveProductsListScroll,
+  takeProductsListScroll,
+  writeProductsListScrollY,
+  type ProductsStockView,
+} from "@/lib/productsListState";
 
 const CATEGORY_IDS = [{ id: "", Icon: Package }, ...PRODUCT_CATEGORY_OPTIONS];
-
-function readAddedProductId(): number | null {
-  const raw = Number(new URLSearchParams(window.location.search).get("added"));
-  return Number.isInteger(raw) && raw > 0 ? raw : null;
-}
 
 function formatCatalogCount(count: { products: number; pieces: number }): string {
   return `${count.products} · ${count.pieces}`;
@@ -38,14 +42,28 @@ function catalogCountPhrase(
 
 export default function ProductsPage() {
   const [location, navigate] = useLocation();
+  const searchString = useSearch();
   const { t, lang } = useLang();
-  const [category, setCategory] = useState("");
-  const [search, setSearch] = useState("");
-  const [stockView, setStockView] = useState<"available" | "sold">("available");
+
+  const urlFilters = useMemo(() => parseProductsListSearch(searchString), [searchString]);
+  const [category, setCategory] = useState(urlFilters.category);
+  const [search, setSearch] = useState(urlFilters.search);
+  const [stockView, setStockView] = useState<ProductsStockView>(urlFilters.stockView);
   const [highlightId, setHighlightId] = useState<number | null>(null);
   const appliedAddedId = useRef<number | null>(null);
   const addedRetry = useRef(false);
   const scrolledFor = useRef<number | null>(null);
+  const skipUrlSync = useRef(false);
+
+  const listPath = useMemo(
+    () => buildProductsListPath({
+      category,
+      search,
+      stockView,
+      addedId: urlFilters.addedId,
+    }),
+    [category, search, stockView, urlFilters.addedId],
+  );
 
   const getFilterLabel = (id: string) => (id ? categoryLabel(id, lang) : t("viewAll"));
 
@@ -78,8 +96,30 @@ export default function ProductsPage() {
   const availableCount = catalogCountFor(summary, "available", category);
   const soldCount = catalogCountFor(summary, "sold", category);
 
+  // Browser Back / deep links: adopt filters from the URL.
   useEffect(() => {
-    const addedId = readAddedProductId();
+    skipUrlSync.current = true;
+    setCategory(urlFilters.category);
+    setSearch(urlFilters.search);
+    setStockView(urlFilters.stockView);
+  }, [urlFilters.category, urlFilters.search, urlFilters.stockView]);
+
+  // Keep the address bar in sync so history + detail back restore the same list.
+  useEffect(() => {
+    if (skipUrlSync.current) {
+      skipUrlSync.current = false;
+      rememberProductsListReturn(listPath);
+      return;
+    }
+    const current = `${location.split("?")[0]}${searchString ? (searchString.startsWith("?") ? searchString : `?${searchString}`) : ""}`;
+    if (listPath !== current && listPath !== location) {
+      navigate(listPath, { replace: true });
+    }
+    rememberProductsListReturn(listPath);
+  }, [listPath, location, navigate, searchString]);
+
+  useEffect(() => {
+    const addedId = urlFilters.addedId;
     if (!addedId || isLoading || !products || appliedAddedId.current === addedId) return;
     const match = productRows.find((product) => Number(product.id) === addedId);
     if (!match) {
@@ -95,7 +135,7 @@ export default function ProductsPage() {
     setCategory(String(match.category ?? ""));
     setStockView(isSoldHuidPiece(match) ? "sold" : "available");
     setHighlightId(cardId);
-  }, [isLoading, location, productRows, products, refetch]);
+  }, [isLoading, location, productRows, products, refetch, urlFilters.addedId]);
 
   useEffect(() => {
     if (!highlightId) return;
@@ -104,11 +144,9 @@ export default function ProductsPage() {
     const started = Date.now();
     const finish = () => {
       setHighlightId((current) => (current === highlightId ? null : current));
-      const url = new URL(window.location.href);
-      if (url.searchParams.has("added")) {
-        url.searchParams.delete("added");
-        window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-      }
+      const cleaned = buildProductsListPath({ category, search, stockView, addedId: null });
+      rememberProductsListReturn(cleaned);
+      navigate(cleaned, { replace: true });
     };
     const reveal = () => {
       if (cancelled) return;
@@ -132,7 +170,26 @@ export default function ProductsPage() {
       window.clearTimeout(timer);
       if (scrolledFor.current === highlightId) scrolledFor.current = null;
     };
-  }, [highlightId]);
+  }, [highlightId, category, search, stockView, navigate]);
+
+  // Restore scroll after returning from product detail (once per matching list URL).
+  useEffect(() => {
+    if (isLoading || highlightId != null) return;
+    const pathForScroll = buildProductsListPath({ category, search, stockView });
+    const y = takeProductsListScroll(pathForScroll);
+    if (y == null) return;
+    const frame = window.requestAnimationFrame(() => {
+      writeProductsListScrollY(y);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isLoading, catalog.length, category, search, stockView, highlightId]);
+
+  const openProduct = (productId: number) => {
+    const path = buildProductsListPath({ category, search, stockView });
+    saveProductsListScroll(path);
+    rememberProductsListReturn(path);
+    navigate(`/products/${productId}`);
+  };
 
   return (
     <MljPageShell
@@ -193,7 +250,7 @@ export default function ProductsPage() {
                 onClick={() => setCategory(id)}
                 aria-pressed={category === id}
                 aria-label={`${label}: ${catalogCountPhrase(count, t)}`}
-                className={`flex w-[7.4rem] shrink-0 flex-col gap-1 rounded-xl border px-2.5 py-2 text-left transition-all md:w-auto ${
+                className={`flex w-[7.75rem] shrink-0 flex-col gap-1 overflow-hidden rounded-xl border px-2 py-2 text-left transition-all md:w-auto md:min-w-0 ${
                   category === id
                     ? "bg-primary/15 border-primary text-primary"
                     : "bg-card border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
@@ -201,7 +258,7 @@ export default function ProductsPage() {
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <Icon size={14} className="shrink-0" aria-hidden="true" />
-                  <span className="truncate text-xs font-semibold">{label}</span>
+                  <span className="min-w-0 truncate text-xs font-semibold" title={label}>{label}</span>
                 </span>
                 <span className="font-mono text-[11px] tabular-nums">{formatCatalogCount(count)}</span>
               </button>
@@ -253,7 +310,7 @@ export default function ProductsPage() {
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ delay: i * 0.04 }}
-                  onClick={() => navigate(`/products/${product.id}`)}
+                  onClick={() => openProduct(product.id)}
                   data-testid={`product-card-${product.id}`}
                   className={`mlj-card scroll-mt-24 rounded-2xl overflow-hidden text-left active:scale-95 transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/10 ${highlightId === Number(product.id) ? "catalog-just-added" : ""}`}
                 >
@@ -275,10 +332,10 @@ export default function ProductsPage() {
                       </div>
                     )}
                   </div>
-                  <div className="p-3">
-                    <p className="font-semibold text-foreground text-sm truncate">{productDisplayName(product, lang)}</p>
+                  <div className="p-3 min-w-0">
+                    <p className="font-semibold text-foreground text-sm truncate" title={productDisplayName(product, lang)}>{productDisplayName(product, lang)}</p>
                     {variants.length > 0 ? (
-                      <p className="text-[11px] text-muted-foreground truncate">
+                      <p className="text-[11px] text-muted-foreground break-words leading-snug">
                         {stockQty} {stockQty === 1 ? t("pcSingular") : t("pcs")}
                         {" · "}
                         {variants.map((variant) => `${variantColorOf(variant)} ${variant.quantity ?? 0}${isVariantActive(variant) ? "" : ` ${t("variantInactiveBadge")}`}`).join(" · ")}
@@ -286,11 +343,11 @@ export default function ProductsPage() {
                     ) : isQuantityTracked(product) ? (
                       <p className="text-[11px] text-muted-foreground truncate">{t("trackingQuantity")}</p>
                     ) : null}
-                    <div className="flex items-center justify-between mt-1">
-                      <span className="text-xs text-primary font-medium">
+                    <div className="mt-1 flex min-w-0 items-start justify-between gap-2">
+                      <span className="min-w-0 truncate text-xs font-medium text-primary">
                         {(product as any).metal_type === "silver" ? t("silver") : t("gold")} · {formatPurityValue((product as any).metal_type, (product as any).purity)}
                       </span>
-                      <span className="text-xs text-muted-foreground text-right leading-tight">
+                      <span className="max-w-[55%] break-words text-right text-xs leading-tight text-muted-foreground">
                         {weightLabel}
                       </span>
                     </div>
