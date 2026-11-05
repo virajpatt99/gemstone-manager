@@ -12,10 +12,10 @@
  *   node scripts/historical-invoice-book-remap-dry-run.mjs
  *   node scripts/historical-invoice-book-remap-dry-run.mjs --connect   # read-only classify if DATABASE_URL set
  *
- * Planned rules (not executed here without flags):
- *   Gold sales (ordered by sale_date, id): MLJ-028, MLJ-029, MLJ-030 → seed MLJ:GOLD = 30
- *   Silver sales: leave invoice_number NULL; seed MLJ:SILVER = 42 → next MLJ-043
- *   Gold purchase PUR-001 → PUR-009 (+ lot/movement cascade) → seed PUR:GOLD = 9
+ * Approved numbering state (documentation; this script does not apply DB changes):
+ *   Gold sales: assigned through MLJ-030; seed MLJ:GOLD = 30 → next MLJ-031
+ *   Silver sales: reserved through MLJ-009; seed MLJ:SILVER = 9 → next MLJ-010
+ *   Gold purchase: purchase 443 PUR-0001 → PUR-043; seed PUR:GOLD = 43 → next PUR-044
  *   Silver purchases: seed PUR:SILVER = 1 → next PUR-002
  */
 import {
@@ -37,11 +37,11 @@ for (let i = 0; i < 3; i++) {
 }
 console.log(`  → seed MLJ:GOLD last_value = ${SALE_GOLD_COUNTER_FLOOR} (next ${formatSaleInvoice(SALE_GOLD_COUNTER_FLOOR + 1)})`);
 console.log("\nSilver Sales:");
-console.log("  - Leave existing application silver sale invoice_number NULL (do not assign MLJ-042)");
+console.log("  - Silver Sales numbering reserved through MLJ-009; next issue is MLJ-010");
 console.log(`  - seed MLJ:SILVER last_value = ${SALE_SILVER_COUNTER_FLOOR} (next ${formatSaleInvoice(SALE_SILVER_COUNTER_FLOOR + 1)})`);
 console.log("\nGold Purchases:");
-console.log(`  - Remap internal purchase_number PUR-001 → ${formatPurchaseNumber(PURCHASE_GOLD_COUNTER_FLOOR)}`);
-console.log("  - Cascade lot_code / movement reference / LOT: counter namespace (supervised)");
+console.log(`  - Purchase 443 assigned internal number ${formatPurchaseNumber(PURCHASE_GOLD_COUNTER_FLOOR)} (was PUR-0001); supplier bill unchanged`);
+console.log("  - Lot / movement / LOT: counter cascade already applied in approved production correction");
 console.log(`  - seed PUR:GOLD last_value = ${PURCHASE_GOLD_COUNTER_FLOOR} (next ${formatPurchaseNumber(PURCHASE_GOLD_COUNTER_FLOOR + 1)})`);
 console.log("\nSilver Purchases:");
 console.log(`  - seed PUR:SILVER last_value = ${PURCHASE_SILVER_COUNTER_FLOOR} (next ${formatPurchaseNumber(PURCHASE_SILVER_COUNTER_FLOOR + 1)})`);
