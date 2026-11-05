@@ -9,6 +9,8 @@ export const purchasesTable = pgTable("purchases", {
   billNumber: text("bill_number"),
   /** Sequential internal purchase number (PUR-009…). Allocated via business_ref_counters. */
   purchaseNumber: text("purchase_number"),
+  /** Purchase book: gold | silver. Null on legacy rows until classified; required for new numbered purchases. */
+  purchaseBook: text("purchase_book"),
   purchaseDate: date("purchase_date").notNull(),
   supplierName: text("supplier_name").notNull(),
   supplierMobile: text("supplier_mobile"),

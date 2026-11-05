@@ -3,7 +3,11 @@
  * Run (Node 22+ strip-types + tiny local resolve hook — no app code changes):
  *   node --experimental-strip-types --import ./scripts/lib/node-ts-resolve-hook.mjs scripts/test-gst-invoice-template.mjs
  */
-import { buildInvoiceHtml } from "../artifacts/jewelry-shop/src/lib/gst-invoice.ts";
+import {
+  buildInvoiceHtml,
+  formatSaleInvoiceWithBook,
+  invoiceFromSavedSale,
+} from "../artifacts/jewelry-shop/src/lib/gst-invoice.ts";
 import {
   planFrontPages,
   ROWS_PER_PAGE,
@@ -197,6 +201,39 @@ snapCityMissing.customer.city = null;
 snapCityMissing.customer.address = "Should Never Appear";
 const htmlNoCity = buildInvoiceHtml(snapCityMissing, "en");
 check("invoice_missing_city_blank", !htmlNoCity.includes("Should Never Appear"));
+
+const bookSale = invoiceFromSavedSale({
+  id: 9,
+  invoiceNumber: "MLJ-031",
+  invoiceBook: "gold",
+  saleDate: "2026-11-05",
+  totalAmount: "1000",
+  advancePaid: "0",
+  gstAmount: "0",
+  customerName: "Book Customer",
+  items: [
+    {
+      productName: "Ring",
+      metalType: "gold",
+      pcs: 1,
+      netWeight: "1",
+      metalValue: "970",
+      makingChargeAmount: "0",
+      taxableValue: "970",
+      gstAmount: "30",
+      metalRate: "1000",
+    },
+  ],
+});
+check(
+  "invoice_book_heading_helper",
+  formatSaleInvoiceWithBook({ invoiceNumber: "MLJ-031", invoiceBook: "gold" }) === "Gold · MLJ-031"
+    && formatSaleInvoiceWithBook({ invoiceNumber: "MLJ-043", invoiceBook: "silver" }) === "Silver · MLJ-043",
+);
+check("invoice_from_sale_includes_book", bookSale.invoiceNo === "Gold · MLJ-031");
+const htmlBook = buildInvoiceHtml(bookSale, "en");
+check("gst_html_shows_gold_beside_number", htmlBook.includes("Gold · MLJ-031"));
+check("gst_html_keeps_mlj_format", htmlBook.includes("MLJ-031"));
 
 if (failed) {
   process.exitCode = 1;

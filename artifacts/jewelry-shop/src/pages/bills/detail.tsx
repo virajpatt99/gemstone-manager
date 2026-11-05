@@ -250,6 +250,19 @@ export default function BillDetailPage({ id }: Props) {
 
           <div className="space-y-0">
             {row(<Hash size={15} />, t("billNumber"), bill.billNumber !== "N/A" ? bill.billNumber : null)}
+            {bill.linkedSaleInvoiceNumber
+              ? row(
+                  <Hash size={15} />,
+                  t("invoiceNoLabel"),
+                  `${
+                    bill.linkedSaleInvoiceBook === "silver"
+                      ? "Silver · "
+                      : bill.linkedSaleInvoiceBook === "gold"
+                        ? "Gold · "
+                        : ""
+                  }${bill.linkedSaleInvoiceNumber}`,
+                )
+              : null}
             {row(<Hash size={15} />, t("recordId"), bill.recordId)}
             {bill.scanFileName?.trim()
               ? row(<FileText size={15} />, t("scanFile"), bill.scanFileName.trim())

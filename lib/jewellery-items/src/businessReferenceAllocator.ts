@@ -7,12 +7,22 @@ import {
   type NumberingJewelleryCategory,
   type ProductDisplayPrefix,
 } from "./businessReferenceNumbering";
+import {
+  type InvoiceBook,
+  purchaseCounterNamespace,
+  saleInvoiceCounterNamespace,
+} from "./invoiceBook";
 
-/** Counter namespace for sequential purchase numbers (`PUR-009`, …). Independent of product prefix namespaces. */
-export const PURCHASE_COUNTER_NAMESPACE = "PUR";
-
-/** Counter namespace for sequential sale invoice numbers (`MLJ-028`, …). */
+/**
+ * @deprecated Shared legacy namespace — Phase 1 uses {@link saleInvoiceCounterNamespace}.
+ * Kept for older tests/docs; new allocations must pass an invoice book.
+ */
 export const SALE_INVOICE_COUNTER_NAMESPACE = "MLJ";
+
+/**
+ * @deprecated Shared legacy namespace — Phase 1 uses {@link purchaseCounterNamespace}.
+ */
+export const PURCHASE_COUNTER_NAMESPACE = "PUR";
 
 /** Counter namespace for material lots without a linked purchase (`LOT-001`, …). */
 export const MATERIAL_LOT_ORPHAN_COUNTER_NAMESPACE = "LOT:ORPHAN";
@@ -29,7 +39,7 @@ export const MATERIAL_LOT_ORPHAN_COUNTER_NAMESPACE = "LOT:ORPHAN";
  *    RETURNING last_value`
  *   or `UPDATE business_ref_counters SET last_value = last_value + 1
  *       WHERE namespace = $1 RETURNING last_value` after ensuring the row exists with `FOR UPDATE`.
- * - `namespace` must be stable for the life of the counter (product prefix `GR`, purchase `PUR`,
+ * - `namespace` must be stable for the life of the counter (product prefix `GR`, purchase `PUR:GOLD`,
  *   per-purchase lots `LOT:PUR-0001`, orphans `LOT:ORPHAN`).
  * - Returned value is the **new** sequence (first allocation → `1`).
  * - Concurrent transactions must not receive the same value (row-level lock / single UPDATE).
@@ -63,13 +73,19 @@ export async function allocateProductDisplayCode(
   };
 }
 
-export async function allocatePurchaseNumber(adapter: BusinessRefCounterAdapter): Promise<string> {
-  const sequence = await adapter.reserveNext(PURCHASE_COUNTER_NAMESPACE);
+export async function allocatePurchaseNumber(
+  adapter: BusinessRefCounterAdapter,
+  book: InvoiceBook,
+): Promise<string> {
+  const sequence = await adapter.reserveNext(purchaseCounterNamespace(book));
   return formatPurchaseDisplayNumber(sequence);
 }
 
-export async function allocateSaleInvoiceNumber(adapter: BusinessRefCounterAdapter): Promise<string> {
-  const sequence = await adapter.reserveNext(SALE_INVOICE_COUNTER_NAMESPACE);
+export async function allocateSaleInvoiceNumber(
+  adapter: BusinessRefCounterAdapter,
+  book: InvoiceBook,
+): Promise<string> {
+  const sequence = await adapter.reserveNext(saleInvoiceCounterNamespace(book));
   return formatSaleInvoiceNumber(sequence);
 }
 

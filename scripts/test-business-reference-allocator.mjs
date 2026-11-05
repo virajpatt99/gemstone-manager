@@ -44,14 +44,16 @@ async function run() {
     check(`prefix_${expectedPrefix}_first`, r.prefix === expectedPrefix && r.displayCode.startsWith(expectedPrefix));
   }
 
+  const { purchaseCounterNamespace } = await import("../lib/jewellery-items/src/invoiceBook.ts");
+  const purNs = purchaseCounterNamespace("gold");
   const purAdapter = createInMemoryBusinessRefCounterAdapter();
-  const pur1 = await allocatePurchaseNumber(purAdapter);
-  const pur2 = await allocatePurchaseNumber(purAdapter);
+  const pur1 = await allocatePurchaseNumber(purAdapter, "gold");
+  const pur2 = await allocatePurchaseNumber(purAdapter, "gold");
   check("purchase_monotonic", pur1 === "PUR-001" && pur2 === "PUR-002");
-  check("purchase_namespace", purAdapter.getLastValue(PURCHASE_COUNTER_NAMESPACE) === 2);
+  check("purchase_namespace", purAdapter.getLastValue(purNs) === 2);
 
-  const bigPur = createInMemoryBusinessRefCounterAdapter({ [PURCHASE_COUNTER_NAMESPACE]: 9999 });
-  const pur10000 = await allocatePurchaseNumber(bigPur);
+  const bigPur = createInMemoryBusinessRefCounterAdapter({ [purNs]: 9999 });
+  const pur10000 = await allocatePurchaseNumber(bigPur, "gold");
   check("purchase_10000", pur10000 === "PUR-10000");
 
   const lotAdapter = createInMemoryBusinessRefCounterAdapter();
@@ -85,11 +87,11 @@ async function run() {
   const det1 = createInMemoryBusinessRefCounterAdapter();
   const det2 = createInMemoryBusinessRefCounterAdapter();
   const seqA = [
-    await allocatePurchaseNumber(det1),
+    await allocatePurchaseNumber(det1, "gold"),
     await allocateProductDisplayCode(det1, { itemTypeKey: "vinti", metalType: "gold" }),
   ];
   const seqB = [
-    await allocatePurchaseNumber(det2),
+    await allocatePurchaseNumber(det2, "gold"),
     await allocateProductDisplayCode(det2, { itemTypeKey: "vinti", metalType: "gold" }),
   ];
   check("deterministic_fresh_adapter", JSON.stringify(seqA) === JSON.stringify(seqB));

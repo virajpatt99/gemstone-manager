@@ -321,9 +321,26 @@ export interface Sale {
   status?: SaleStatus;
   /** Stored customer-facing invoice number (MLJ-028…). @nullable */
   invoiceNumber?: string | null;
+  /**
+   * Invoice book (Gold or Silver). Null on legacy rows until classified.
+   * Independent counters per book.
+   * @nullable
+   */
+  invoiceBook?: InvoiceBook | null;
   items?: SaleItem[];
   createdAt: string;
 }
+
+/**
+ * Gold or Silver invoice/purchase book (independent counters; printed numbers remain MLJ-### / PUR-###)
+ */
+export type InvoiceBook = typeof InvoiceBook[keyof typeof InvoiceBook];
+
+
+export const InvoiceBook = {
+  gold: 'gold',
+  silver: 'silver',
+} as const;
 
 export interface SaleInput {
   customerId: number;
@@ -332,7 +349,40 @@ export interface SaleInput {
   totalAmount: number;
   advancePaid: number;
   notes?: string;
+  /**
+   * Required invoice book when line metals are mixed or ambiguous. When omitted, the server
+   * derives the book only if every line shares one metal. Mixed gold/silver lines are rejected
+   * with MIXED_METAL_INVOICE_BOOK. Mismatch between invoiceBook and line metals returns
+   * INVOICE_BOOK_METAL_MISMATCH.
+   */
+  invoiceBook?: InvoiceBook;
   items?: SaleItem[];
+}
+
+export interface Purchase {
+  id?: number;
+  /** Optional supplier bill reference (never auto-generated as PUR-*). @nullable */
+  billNumber?: string | null;
+  /** Internal sequential purchase number (PUR-010…). @nullable */
+  purchaseNumber?: string | null;
+  /** Purchase book. Null on legacy rows until classified. @nullable */
+  purchaseBook?: InvoiceBook | null;
+  supplierName?: string;
+  purchaseDate?: string;
+}
+
+export interface PurchaseInput {
+  /** Optional supplier bill number */
+  billNumber?: string;
+  /**
+   * Required when line metals are mixed or ambiguous. When omitted, derived only if every
+   * line shares one metal. Mixed metals → MIXED_METAL_INVOICE_BOOK; mismatch →
+   * INVOICE_BOOK_METAL_MISMATCH.
+   */
+  purchaseBook?: InvoiceBook;
+  supplierName: string;
+  purchaseDate: string;
+  items: unknown[];
 }
 
 export type SaleUpdateStatus = typeof SaleUpdateStatus[keyof typeof SaleUpdateStatus];
@@ -447,6 +497,18 @@ export interface HistoricalBill {
   importSource?: string | null;
   /** @nullable */
   uploadedBy?: number | null;
+  /** Enriched from linked sale when import_source = sale:{id}. */
+  linkedSaleId?: number | null;
+  linkedSaleStatus?: string | null;
+  linkedSaleVoided?: boolean;
+  /** @nullable */
+  linkedSaleInvoiceNumber?: string | null;
+  /** @nullable */
+  linkedSaleInvoiceBook?: "gold" | "silver" | string | null;
+  /** @nullable */
+  metalType?: string | null;
+  /** @nullable */
+  billType?: string | null;
   createdAt: string;
   updatedAt: string;
 }

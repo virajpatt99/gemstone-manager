@@ -6,7 +6,7 @@ import { useLang } from "@/contexts/LangContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { lineItemDisplayName } from "@/lib/itemDisplay";
 import { formatPurityValue } from "@/lib/purity";
-import { productStaffReference, purchaseListLabels } from "@/lib/businessRefDisplay";
+import { productStaffReference, purchaseListLabels, purchaseNumberListLabel } from "@/lib/businessRefDisplay";
 import { ProductPhotoCapture } from "@/components/ProductPhotoCapture";
 import { formatRupees } from "@/lib/moneyFormat";
 
@@ -140,7 +140,7 @@ export default function PurchaseDetailPage({ id }: { id: number }) {
               <p className="text-xs text-muted-foreground">
                 <span>{t("purchaseNumberInternal")}: </span>
                 <span className="font-mono text-foreground">
-                  {purchaseLabels?.purchaseNumber ?? purchaseLabels?.primary ?? "—"}
+                  {purchase ? purchaseNumberListLabel(purchase) : "—"}
                 </span>
               </p>
               <p className="text-xs text-muted-foreground">

@@ -27,6 +27,8 @@ export const salesTable = pgTable("sales", {
   billPhotoUrl: text("bill_photo_url"),
   /** Stored customer-facing invoice no (MLJ-028…). Null on legacy rows until remapped. */
   invoiceNumber: text("invoice_number"),
+  /** Invoice book: gold | silver. Null on legacy rows until classified; required for new numbered sales. */
+  invoiceBook: text("invoice_book"),
   voidedAt: timestamp("voided_at", { withTimezone: true }),
   voidedBy: integer("voided_by"),
   voidReason: text("void_reason"),

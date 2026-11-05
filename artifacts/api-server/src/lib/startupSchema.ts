@@ -605,11 +605,8 @@ export async function initializeSchema(): Promise<void> {
     ON products (display_code)
     WHERE display_code IS NOT NULL AND TRIM(display_code) <> ''
   `);
-  await runSchemaStep("step_110", sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS purchases_purchase_number_unique
-    ON purchases (purchase_number)
-    WHERE purchase_number IS NOT NULL AND TRIM(purchase_number) <> ''
-  `);
+  // Global purchase_number unique superseded by composite (book + number) in step_167/168.
+  await runSchemaStep("step_110", sql`SELECT 1`);
   await runSchemaStep("step_111", sql`
     CREATE UNIQUE INDEX IF NOT EXISTS material_stock_lots_lot_code_unique
     ON material_stock_lots (lot_code)
@@ -779,11 +776,8 @@ export async function initializeSchema(): Promise<void> {
   await runSchemaStep("step_153", sql`ALTER TABLE custom_orders ADD COLUMN IF NOT EXISTS handover_image_url TEXT`);
   await runSchemaStep("step_154", sql`ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS metal_rate TEXT`);
   await runSchemaStep("step_155", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS invoice_number TEXT`);
-  await runSchemaStep("step_156", sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS sales_invoice_number_unique
-    ON sales (invoice_number)
-    WHERE invoice_number IS NOT NULL AND TRIM(invoice_number) <> ''
-  `);
+  // Global invoice_number unique superseded by composite (book + number) in step_165/166.
+  await runSchemaStep("step_156", sql`SELECT 1`);
   await runSchemaStep("step_157", sql`
     ALTER TABLE products ADD COLUMN IF NOT EXISTS original_stocked_quantity INTEGER NOT NULL DEFAULT 0
   `);
@@ -793,45 +787,10 @@ export async function initializeSchema(): Promise<void> {
   // One-time controlled backfill (if needed) must be reviewed separately — not on every startup.
   await runSchemaStep("step_158", sql`SELECT 1`);
   await runSchemaStep("step_159", sql`SELECT 1`);
-  // Seed invoice counters for new allocations (never lowers an existing counter).
-  // Floor 27 → next allocate at least MLJ-028. Raise to max stored MLJ-### only.
-  // Do NOT reserve 27+sale_count here — that belongs exclusively to the separately
-  // controlled historical-remapping workflow (recommendedCounterAfterHistorical).
-  await runSchemaStep("step_160", sql`
-    INSERT INTO business_ref_counters (namespace, last_value)
-    SELECT 'MLJ', GREATEST(
-      27,
-      COALESCE((
-        SELECT MAX(CAST(SUBSTRING(invoice_number FROM 5) AS INTEGER))
-        FROM sales
-        WHERE invoice_number ~ '^MLJ-[0-9]+$'
-      ), 0)
-    )
-    ON CONFLICT (namespace) DO UPDATE
-      SET last_value = GREATEST(
-        business_ref_counters.last_value,
-        EXCLUDED.last_value
-      )
-  `);
-  // PUR floor 8 only → first allocation on a fresh install is PUR-009 (physical book ended at PUR-008).
-  // Do not treat test fixtures / E2E purchases as historical count for the floor seed.
-  // Raise to the max already-stored PUR-### sequence so new allocations never reuse numbers.
-  await runSchemaStep("step_161", sql`
-    INSERT INTO business_ref_counters (namespace, last_value)
-    SELECT 'PUR', GREATEST(
-      8,
-      COALESCE((
-        SELECT MAX(CAST(SUBSTRING(purchase_number FROM 5) AS INTEGER))
-        FROM purchases
-        WHERE purchase_number ~ '^PUR-[0-9]+$'
-      ), 0)
-    )
-    ON CONFLICT (namespace) DO UPDATE
-      SET last_value = GREATEST(
-        business_ref_counters.last_value,
-        EXCLUDED.last_value
-      )
-  `);
+  // step_160/161: shared MLJ/PUR counters superseded by per-book namespaces (steps 167–170).
+  // Neutral no-ops — historical remapping remains a separate supervised workflow.
+  await runSchemaStep("step_160", sql`SELECT 1`);
+  await runSchemaStep("step_161", sql`SELECT 1`);
 
   // Supplier bill number is optional; internal purchase_number remains the sequential PUR-### ref.
   await runSchemaStep(
@@ -839,5 +798,168 @@ export async function initializeSchema(): Promise<void> {
     sql`ALTER TABLE purchases ALTER COLUMN bill_number DROP NOT NULL`,
   );
 
-  logger.info({ steps: 162 }, "Schema initialization complete");
+  // Phase 1: Gold/Silver invoice books (nullable for legacy rows — no auto remapping).
+  await runSchemaStep("step_163", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS invoice_book TEXT`);
+  await runSchemaStep("step_164", sql`ALTER TABLE purchases ADD COLUMN IF NOT EXISTS purchase_book TEXT`);
+
+  // Replace global number uniqueness with composite (book + number).
+  // Partial indexes ignore NULL book/number so legacy unnumbered rows never block startup.
+  await runSchemaStep("step_165", sql`DROP INDEX IF EXISTS sales_invoice_number_unique`);
+  await runSchemaStep("step_166", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS sales_invoice_book_number_unique
+    ON sales (invoice_book, invoice_number)
+    WHERE invoice_number IS NOT NULL AND TRIM(invoice_number) <> ''
+      AND invoice_book IS NOT NULL AND TRIM(invoice_book) <> ''
+  `);
+  await runSchemaStep("step_167", sql`DROP INDEX IF EXISTS purchases_purchase_number_unique`);
+  await runSchemaStep("step_168", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS purchases_purchase_book_number_unique
+    ON purchases (purchase_book, purchase_number)
+    WHERE purchase_number IS NOT NULL AND TRIM(purchase_number) <> ''
+      AND purchase_book IS NOT NULL AND TRIM(purchase_book) <> ''
+  `);
+  await runSchemaStep("step_169", sql`
+    CREATE INDEX IF NOT EXISTS sales_invoice_number_lookup
+    ON sales (invoice_number)
+    WHERE invoice_number IS NOT NULL AND TRIM(invoice_number) <> ''
+  `);
+  await runSchemaStep("step_170", sql`
+    CREATE INDEX IF NOT EXISTS purchases_purchase_number_lookup
+    ON purchases (purchase_number)
+    WHERE purchase_number IS NOT NULL AND TRIM(purchase_number) <> ''
+  `);
+
+  // Legacy NULL-book uniqueness: numbered rows without a book cannot duplicate each other.
+  // Does not remumber; does not block cross-book shared display strings (Gold vs Silver).
+  await runSchemaStep("step_171", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS sales_invoice_number_legacy_null_book_unique
+    ON sales (invoice_number)
+    WHERE invoice_number IS NOT NULL AND TRIM(invoice_number) <> ''
+      AND (invoice_book IS NULL OR TRIM(invoice_book) = '')
+  `);
+  await runSchemaStep("step_172", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS purchases_purchase_number_legacy_null_book_unique
+    ON purchases (purchase_number)
+    WHERE purchase_number IS NOT NULL AND TRIM(purchase_number) <> ''
+      AND (purchase_book IS NULL OR TRIM(purchase_book) = '')
+  `);
+
+  // Allow NULL (legacy) or gold/silver only — never rewrite historical rows.
+  await runSchemaStep("step_173", sql`
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'sales_invoice_book_check'
+      ) THEN
+        ALTER TABLE sales ADD CONSTRAINT sales_invoice_book_check
+          CHECK (invoice_book IS NULL OR invoice_book IN ('gold', 'silver'));
+      END IF;
+    END $$
+  `);
+  await runSchemaStep("step_174", sql`
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'purchases_purchase_book_check'
+      ) THEN
+        ALTER TABLE purchases ADD CONSTRAINT purchases_purchase_book_check
+          CHECK (purchase_book IS NULL OR purchase_book IN ('gold', 'silver'));
+      END IF;
+    END $$
+  `);
+
+  // Per-book counter seeds — never decrease. Raise to max(book rows, legacy NULL-book rows).
+  // Floors (owner-authoritative): Gold sales 30→031, Silver 9→010, Gold PUR 43→044, Silver PUR 1→002.
+  await runSchemaStep("step_175", sql`
+    INSERT INTO business_ref_counters (namespace, last_value)
+    SELECT 'MLJ:GOLD', GREATEST(
+      30,
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(invoice_number FROM 5) AS INTEGER))
+        FROM sales
+        WHERE invoice_book = 'gold'
+          AND invoice_number ~ '^MLJ-[0-9]+$'
+      ), 0),
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(invoice_number FROM 5) AS INTEGER))
+        FROM sales
+        WHERE (invoice_book IS NULL OR TRIM(invoice_book) = '')
+          AND invoice_number ~ '^MLJ-[0-9]+$'
+      ), 0)
+    )
+    ON CONFLICT (namespace) DO UPDATE
+      SET last_value = GREATEST(
+        business_ref_counters.last_value,
+        EXCLUDED.last_value
+      )
+  `);
+  await runSchemaStep("step_176", sql`
+    INSERT INTO business_ref_counters (namespace, last_value)
+    SELECT 'MLJ:SILVER', GREATEST(
+      9,
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(invoice_number FROM 5) AS INTEGER))
+        FROM sales
+        WHERE invoice_book = 'silver'
+          AND invoice_number ~ '^MLJ-[0-9]+$'
+      ), 0),
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(invoice_number FROM 5) AS INTEGER))
+        FROM sales
+        WHERE (invoice_book IS NULL OR TRIM(invoice_book) = '')
+          AND invoice_number ~ '^MLJ-[0-9]+$'
+      ), 0)
+    )
+    ON CONFLICT (namespace) DO UPDATE
+      SET last_value = GREATEST(
+        business_ref_counters.last_value,
+        EXCLUDED.last_value
+      )
+  `);
+  await runSchemaStep("step_177", sql`
+    INSERT INTO business_ref_counters (namespace, last_value)
+    SELECT 'PUR:GOLD', GREATEST(
+      43,
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(purchase_number FROM 5) AS INTEGER))
+        FROM purchases
+        WHERE purchase_book = 'gold'
+          AND purchase_number ~ '^PUR-[0-9]+$'
+      ), 0),
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(purchase_number FROM 5) AS INTEGER))
+        FROM purchases
+        WHERE (purchase_book IS NULL OR TRIM(purchase_book) = '')
+          AND purchase_number ~ '^PUR-[0-9]+$'
+      ), 0)
+    )
+    ON CONFLICT (namespace) DO UPDATE
+      SET last_value = GREATEST(
+        business_ref_counters.last_value,
+        EXCLUDED.last_value
+      )
+  `);
+  await runSchemaStep("step_178", sql`
+    INSERT INTO business_ref_counters (namespace, last_value)
+    SELECT 'PUR:SILVER', GREATEST(
+      1,
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(purchase_number FROM 5) AS INTEGER))
+        FROM purchases
+        WHERE purchase_book = 'silver'
+          AND purchase_number ~ '^PUR-[0-9]+$'
+      ), 0),
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(purchase_number FROM 5) AS INTEGER))
+        FROM purchases
+        WHERE (purchase_book IS NULL OR TRIM(purchase_book) = '')
+          AND purchase_number ~ '^PUR-[0-9]+$'
+      ), 0)
+    )
+    ON CONFLICT (namespace) DO UPDATE
+      SET last_value = GREATEST(
+        business_ref_counters.last_value,
+        EXCLUDED.last_value
+      )
+  `);
+
+  logger.info({ steps: 178 }, "Schema initialization complete");
 }

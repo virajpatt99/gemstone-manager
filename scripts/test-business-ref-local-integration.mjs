@@ -150,7 +150,7 @@ try {
   // 4) Purchase + lot code chain (synthetic rows)
   const chain = await db.transaction(async (tx) => {
     const adapter = createPostgresBusinessRefCounterAdapter(tx);
-    const purchaseNumber = await allocatePurchaseNumber(adapter);
+    const purchaseNumber = await allocatePurchaseNumber(adapter, "gold");
     const { lotCode } = await allocateMaterialLotCode(adapter, { purchaseNumber });
 
     const purchaseInsert = await tx.execute(sql`
@@ -197,7 +197,7 @@ try {
 
   const { rows: idxRows } = await pool.query(
     `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname IN (
-      'products_display_code_unique', 'purchases_purchase_number_unique', 'material_stock_lots_lot_code_unique'
+      'products_display_code_unique', 'purchases_purchase_book_number_unique', 'material_stock_lots_lot_code_unique'
     ) ORDER BY indexname`,
   );
   check("stage2a_indexes_present", idxRows.length === 3, `count=${idxRows.length}`);

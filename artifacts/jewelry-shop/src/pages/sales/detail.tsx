@@ -18,6 +18,7 @@ import { useLang } from "@/contexts/LangContext";
 import { getPaymentMethodLabel } from "@/lib/invoice-i18n";
 import { isSaleVoided, saleStatusLabelKey, saleStatusStyleKey } from "@/lib/saleStatusDisplay";
 import { formatRupees } from "@/lib/moneyFormat";
+import { saleInvoiceListLabel } from "@/lib/businessRefDisplay";
 
 const PAYMENT_METHOD_KEYS = ["cash", "upi", "bank_transfer", "card", "mixed"] as const;
 type PaymentMethodKey = (typeof PAYMENT_METHOD_KEYS)[number];
@@ -101,8 +102,7 @@ export default function SaleDetailPage({ id }: { id: number }) {
   const isVoided = isSaleVoided(s);
   const statusStyle = STATUS_STYLES[saleStatusStyleKey(s)] ?? STATUS_STYLES.pending;
   const statusKey = saleStatusLabelKey(s);
-  const invoiceNo = String(s.invoiceNumber ?? s.invoice_number ?? "").trim();
-  const invoiceDisplay = invoiceNo || "—";
+  const invoiceDisplay = saleInvoiceListLabel(s);
   const lineItems = s.items?.length
     ? s.items
     : [{ productId: s.productId, productName: s.productName, productCategory: s.productCategory, pcs: 1 }];

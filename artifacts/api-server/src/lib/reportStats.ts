@@ -180,6 +180,8 @@ export function salesExportRowsSql(range: DateRange, metalType?: string) {
       s.gst_amount,
       s.notes,
       s.created_at,
+      s.invoice_number,
+      s.invoice_book,
       c.name AS customer_name,
       c.mobile AS customer_mobile,
       c.city AS customer_city,

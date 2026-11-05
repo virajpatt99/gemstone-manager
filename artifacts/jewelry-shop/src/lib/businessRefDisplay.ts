@@ -1,9 +1,11 @@
 import {
+  formatBookAwareReference,
   formatMaterialLotBusinessRef,
   formatProductBusinessRef,
   formatPurchaseBusinessRef,
   formatSaleBusinessRef,
   getJewelleryItemType,
+  normalizeInvoiceBook,
 } from "@workspace/jewellery-items";
 
 export function productStaffReference(product: {
@@ -34,20 +36,58 @@ export function saleStaffReference(sale: {
   id: number;
   invoice_number?: string | null;
   invoiceNumber?: string | null;
+  invoice_book?: string | null;
+  invoiceBook?: string | null;
 }) {
+  const number = String(sale.invoice_number ?? sale.invoiceNumber ?? "").trim();
+  const book = normalizeInvoiceBook(sale.invoice_book ?? sale.invoiceBook);
+  if (number && book) return formatBookAwareReference(book, number);
   return formatSaleBusinessRef({
     id: sale.id,
     invoiceNumber: sale.invoice_number ?? sale.invoiceNumber,
   });
 }
 
+/** Sale invoice display with Gold/Silver book when present. */
+export function saleInvoiceListLabel(sale: {
+  invoiceNumber?: string | null;
+  invoice_number?: string | null;
+  invoiceBook?: string | null;
+  invoice_book?: string | null;
+}): string {
+  const number = String(sale.invoiceNumber ?? sale.invoice_number ?? "").trim();
+  const book = normalizeInvoiceBook(sale.invoiceBook ?? sale.invoice_book);
+  if (!number) return "—";
+  return book ? formatBookAwareReference(book, number) : number;
+}
+
+/** Internal purchase number with Gold/Silver book when present — never uses supplier bill. */
+export function purchaseNumberListLabel(purchase: {
+  purchaseNumber?: string | null;
+  purchase_number?: string | null;
+  purchaseBook?: string | null;
+  purchase_book?: string | null;
+}): string {
+  const number = String(purchase.purchaseNumber ?? purchase.purchase_number ?? "").trim();
+  const book = normalizeInvoiceBook(purchase.purchaseBook ?? purchase.purchase_book);
+  if (!number) return "—";
+  return book ? formatBookAwareReference(book, number) : number;
+}
+
 export function purchaseStaffReference(purchase: {
   id: number;
   purchase_number?: string | null;
   purchaseNumber?: string | null;
+  purchase_book?: string | null;
+  purchaseBook?: string | null;
   bill_number?: string | null;
   billNumber?: string | null;
 }) {
+  const purchaseNumber = String(purchase.purchase_number ?? purchase.purchaseNumber ?? "").trim();
+  const book = normalizeInvoiceBook(purchase.purchase_book ?? purchase.purchaseBook);
+  if (purchaseNumber && book) {
+    return formatBookAwareReference(book, purchaseNumber);
+  }
   return formatPurchaseBusinessRef({
     id: purchase.id,
     purchaseNumber: purchase.purchase_number ?? purchase.purchaseNumber,
@@ -63,6 +103,8 @@ export function purchaseListLabels(purchase: {
   id: number;
   purchase_number?: string | null;
   purchaseNumber?: string | null;
+  purchase_book?: string | null;
+  purchaseBook?: string | null;
   bill_number?: string | null;
   billNumber?: string | null;
 }): {

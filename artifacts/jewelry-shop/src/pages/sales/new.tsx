@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import {
   buildInvoiceHtml,
+  formatSaleInvoiceWithBook,
   resolveSaleInvoiceNo,
   printGSTInvoice,
   type InvoiceSnapshot,
@@ -718,7 +719,10 @@ export default function NewSalePage() {
       name: label,
       category: it.product.category,
       purity: it.product.purity,
-      metalType: it.product.metal_type === "silver" ? "silver" : "gold",
+      metalType: (() => {
+        const m = String(it.product.metal_type ?? "").trim().toLowerCase();
+        return m === "gold" || m === "silver" ? m : undefined;
+      })(),
       barcode: it.product.barcode || `MLJ${String(it.product.id).padStart(8, "0")}`,
       pcs: c.pcs,
       netWeight: String(c.net),
@@ -740,7 +744,7 @@ export default function NewSalePage() {
     const advancePaid = resolveAdvancePaid();
     const balanceDue = Math.max(0, remaining);
     const snapshot: InvoiceSnapshot = {
-      invoiceNo: resolveSaleInvoiceNo(completedSale ?? {}),
+      invoiceNo: formatSaleInvoiceWithBook(completedSale ?? {}) || resolveSaleInvoiceNo(completedSale ?? {}) || "—",
       date: saleDate,
       customer: {
         name: selectedCustomer?.name ?? "",
@@ -805,8 +809,24 @@ export default function NewSalePage() {
     const advance = resolveAdvancePaid();
     if (advance < 0) errors.push(t("advancePaidLabel"));
     if (advance > roundMoney(total)) errors.push(`${t("advancePaidLabel")} > ${t("totalLabel")}`);
+    const lineMetals = lineItems.map((it) => {
+      const m = String(it.product.metal_type ?? "").trim().toLowerCase();
+      return m === "gold" || m === "silver" ? m : null;
+    });
+    if (lineMetals.some((m) => m == null)) {
+      errors.push("Each product must be Gold or Silver");
+    }
+    const lineBooks = new Set(lineMetals.filter((m): m is "gold" | "silver" => m != null));
+    if (lineBooks.size > 1) {
+      errors.push("Gold and Silver items cannot share one invoice");
+    }
     if (errors.length > 0) {
       toast({ title: `${t("pleaseFillIn")} ${errors.join(", ")}`, variant: "destructive" });
+      return;
+    }
+    const invoiceBook = lineBooks.size === 1 ? [...lineBooks][0]! : null;
+    if (!invoiceBook) {
+      toast({ title: "Invoice book (Gold or Silver) is required", variant: "destructive" });
       return;
     }
     if (!saleIdempotencyRef.current) {
@@ -829,6 +849,7 @@ export default function NewSalePage() {
           gstAmount: gst,
           soldBy: soldBy || undefined,
           billPhotoUrl: canUploadBillPhoto ? (billPhotoUrl || undefined) : undefined,
+          invoiceBook,
           items: buildItems(),
           ...(customerGstin.trim()
             ? { customerGstin: customerGstin.trim().toUpperCase() }
@@ -847,7 +868,7 @@ export default function NewSalePage() {
       const savedRemaining = parseFloat(sale.remainingAmount);
       const snapshot: InvoiceSnapshot = {
         ...buildInvoiceSnapshot(),
-        invoiceNo: resolveSaleInvoiceNo(sale),
+        invoiceNo: formatSaleInvoiceWithBook(sale) || resolveSaleInvoiceNo(sale) || "—",
         advancePaid: savedAdvance,
         remaining: Number.isFinite(savedRemaining) ? savedRemaining : Math.max(0, total - savedAdvance),
       };
@@ -886,7 +907,7 @@ export default function NewSalePage() {
           <div className="text-center">
             <h2 className="text-2xl font-bold text-foreground mb-1">{t("saleRecorded")}</h2>
             <p className="text-muted-foreground text-sm font-mono" data-testid="sale-recorded-invoice">
-              {snap?.invoiceNo || resolveSaleInvoiceNo(completedSale) || "—"}
+              {snap?.invoiceNo || formatSaleInvoiceWithBook(completedSale) || resolveSaleInvoiceNo(completedSale) || "—"}
             </p>
           </div>
 

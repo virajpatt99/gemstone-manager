@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { purchaseListLabels } from "../artifacts/jewelry-shop/src/lib/businessRefDisplay.ts";
+import { purchaseListLabels, purchaseNumberListLabel } from "../artifacts/jewelry-shop/src/lib/businessRefDisplay.ts";
 import {
   allocatePurchaseNumber,
   createInMemoryBusinessRefCounterAdapter,
@@ -87,21 +87,34 @@ const onlyBillLegacy = purchaseListLabels({ id: 11, purchaseNumber: null, billNu
 check("labels_legacy_bill_only_as_supplier", onlyBillLegacy.supplierBill === "SUP-77");
 check("labels_legacy_no_internal", onlyBillLegacy.purchaseNumber === null);
 
+check(
+  "purchase_number_list_with_book",
+  purchaseNumberListLabel({ purchaseNumber: "PUR-010", purchaseBook: "gold" }) === "Gold · PUR-010",
+);
+check(
+  "purchase_number_list_missing_is_dash",
+  purchaseNumberListLabel({ purchaseNumber: null, billNumber: "SUP-77" }) === "—",
+);
+check(
+  "purchase_number_list_ignores_supplier_bill",
+  purchaseNumberListLabel({ purchaseNumber: "PUR-0001", billNumber: "PUR-03128105" }) === "PUR-0001",
+);
+
 // Sequential allocator (in-memory) — same architecture as production adapter
-const adapter = createInMemoryBusinessRefCounterAdapter({ PUR: 8 });
-const a = await allocatePurchaseNumber(adapter);
-const b = await allocatePurchaseNumber(adapter);
-const c = await allocatePurchaseNumber(adapter);
+const adapter = createInMemoryBusinessRefCounterAdapter({ "PUR:GOLD": 8 });
+const a = await allocatePurchaseNumber(adapter, "gold");
+const b = await allocatePurchaseNumber(adapter, "gold");
+const c = await allocatePurchaseNumber(adapter, "gold");
 check("seq_after_floor_8_is_009", a === "PUR-009");
 check("seq_next_010", b === "PUR-010");
 check("seq_next_011", c === "PUR-011");
 
 // Concurrent-style unique reservation (in-memory serializes; proves no duplicate format)
-const concurrentAdapter = createInMemoryBusinessRefCounterAdapter({ PUR: 20 });
+const concurrentAdapter = createInMemoryBusinessRefCounterAdapter({ "PUR:GOLD": 20 });
 const concurrent = await Promise.all([
-  allocatePurchaseNumber(concurrentAdapter),
-  allocatePurchaseNumber(concurrentAdapter),
-  allocatePurchaseNumber(concurrentAdapter),
+  allocatePurchaseNumber(concurrentAdapter, "gold"),
+  allocatePurchaseNumber(concurrentAdapter, "gold"),
+  allocatePurchaseNumber(concurrentAdapter, "gold"),
 ]);
 check(
   "concurrent_inmemory_unique",
@@ -110,15 +123,20 @@ check(
 );
 
 // Rollback simulation: reserve then discard in-memory snapshot
-const rb = createInMemoryBusinessRefCounterAdapter({ PUR: 30 });
-const before = rb.getLastValue("PUR");
-const reserved = await allocatePurchaseNumber(rb);
+const rb = createInMemoryBusinessRefCounterAdapter({ "PUR:GOLD": 30 });
+const before = rb.getLastValue("PUR:GOLD");
+const reserved = await allocatePurchaseNumber(rb, "gold");
 check("rollback_sim_reserved", reserved === "PUR-031");
 // Simulate rollback by restoring last_value
-const restored = createInMemoryBusinessRefCounterAdapter({ PUR: before });
-check("rollback_sim_counter_restored", restored.getLastValue("PUR") === before);
-const afterRb = await allocatePurchaseNumber(restored);
+const restored = createInMemoryBusinessRefCounterAdapter({ "PUR:GOLD": before });
+check("rollback_sim_counter_restored", restored.getLastValue("PUR:GOLD") === before);
+const afterRb = await allocatePurchaseNumber(restored, "gold");
 check("rollback_sim_next_reuses_sequence", afterRb === "PUR-031");
+
+// Silver book independent of gold
+const silverAdapter = createInMemoryBusinessRefCounterAdapter({ "PUR:SILVER": 1 });
+const silverNext = await allocatePurchaseNumber(silverAdapter, "silver");
+check("silver_book_next_002", silverNext === "PUR-002");
 
 if (failed) {
   console.error(`\n${failed} check(s) failed`);
