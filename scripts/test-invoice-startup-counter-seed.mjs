@@ -54,16 +54,25 @@ check(
   formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(SALE_GOLD_COUNTER_FLOOR)) === "MLJ-031",
 );
 check(
-  "silver_next_043",
-  formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(SALE_SILVER_COUNTER_FLOOR)) === "MLJ-043",
+  "silver_next_010",
+  formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(SALE_SILVER_COUNTER_FLOOR)) === "MLJ-010",
 );
 check(
-  "pur_gold_next_010",
-  formatPurchaseNumber(nextSaleInvoiceSequenceAfterSeed(PURCHASE_GOLD_COUNTER_FLOOR)) === "PUR-010",
+  "pur_gold_next_044",
+  formatPurchaseNumber(nextSaleInvoiceSequenceAfterSeed(PURCHASE_GOLD_COUNTER_FLOOR)) === "PUR-044",
 );
 check(
   "pur_silver_next_002",
   formatPurchaseNumber(nextSaleInvoiceSequenceAfterSeed(PURCHASE_SILVER_COUNTER_FLOOR)) === "PUR-002",
+);
+check("floor_constants", SALE_GOLD_COUNTER_FLOOR === 30 && SALE_SILVER_COUNTER_FLOOR === 9
+  && PURCHASE_GOLD_COUNTER_FLOOR === 43 && PURCHASE_SILVER_COUNTER_FLOOR === 1);
+check(
+  "schema_floors_match",
+  /SELECT 'MLJ:GOLD', GREATEST\(\s*30,/.test(schema)
+    && /SELECT 'MLJ:SILVER', GREATEST\(\s*9,/.test(schema)
+    && /SELECT 'PUR:GOLD', GREATEST\(\s*43,/.test(schema)
+    && /SELECT 'PUR:SILVER', GREATEST\(\s*1,/.test(schema),
 );
 check(
   "legacy_raises_without_remap",

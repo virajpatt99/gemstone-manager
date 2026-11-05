@@ -18,12 +18,13 @@ export const PURCHASE_NAMESPACE_SILVER = "PUR:SILVER";
 
 /**
  * Startup seed floors (last_value). Allocator increments then formats → next issue.
- * Gold sales 30 → MLJ-031; Silver sales 42 → MLJ-043;
- * Gold purchases 9 → PUR-010; Silver purchases 1 → PUR-002.
+ * Owner-authoritative (after approved historical assigns + purchase 443 → PUR-043):
+ * Gold sales 30 → MLJ-031; Silver sales 9 → MLJ-010;
+ * Gold purchases 43 → PUR-044; Silver purchases 1 → PUR-002.
  */
 export const SALE_GOLD_COUNTER_FLOOR = 30;
-export const SALE_SILVER_COUNTER_FLOOR = 42;
-export const PURCHASE_GOLD_COUNTER_FLOOR = 9;
+export const SALE_SILVER_COUNTER_FLOOR = 9;
+export const PURCHASE_GOLD_COUNTER_FLOOR = 43;
 export const PURCHASE_SILVER_COUNTER_FLOOR = 1;
 
 export function normalizeInvoiceBook(raw: unknown): InvoiceBook | null {

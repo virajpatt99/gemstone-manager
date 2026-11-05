@@ -234,7 +234,7 @@ async function applyPhase1Steps(client) {
   await q(client, `
     INSERT INTO business_ref_counters (namespace, last_value)
     SELECT 'MLJ:SILVER', GREATEST(
-      42,
+      9,
       COALESCE((SELECT MAX(CAST(SUBSTRING(invoice_number FROM 5) AS INTEGER)) FROM sales
         WHERE invoice_book = 'silver' AND invoice_number ~ '^MLJ-[0-9]+$'), 0),
       COALESCE((SELECT MAX(CAST(SUBSTRING(invoice_number FROM 5) AS INTEGER)) FROM sales
@@ -246,7 +246,7 @@ async function applyPhase1Steps(client) {
   await q(client, `
     INSERT INTO business_ref_counters (namespace, last_value)
     SELECT 'PUR:GOLD', GREATEST(
-      9,
+      43,
       COALESCE((SELECT MAX(CAST(SUBSTRING(purchase_number FROM 5) AS INTEGER)) FROM purchases
         WHERE purchase_book = 'gold' AND purchase_number ~ '^PUR-[0-9]+$'), 0),
       COALESCE((SELECT MAX(CAST(SUBSTRING(purchase_number FROM 5) AS INTEGER)) FROM purchases
@@ -383,13 +383,13 @@ async function main() {
      WHERE namespace IN ('MLJ:GOLD','MLJ:SILVER','PUR:GOLD','PUR:SILVER') ORDER BY 1`,
   );
   const map1 = Object.fromEntries(counters1.rows.map((r) => [r.namespace, Number(r.last_value)]));
-  // Legacy null max sales invoice = 50 → both gold/silver seeds include 50; floors 30/42
+  // Legacy null max sales invoice = 50 → both gold/silver seeds include 50; floors 30/9/43/1
   check("seed_mlj_gold", map1["MLJ:GOLD"] >= 50, `got ${map1["MLJ:GOLD"]}`);
   check("seed_mlj_silver", map1["MLJ:SILVER"] >= 50, `got ${map1["MLJ:SILVER"]}`);
-  check("seed_pur_gold", map1["PUR:GOLD"] >= 9, `got ${map1["PUR:GOLD"]}`);
+  check("seed_pur_gold", map1["PUR:GOLD"] >= 43, `got ${map1["PUR:GOLD"]}`);
   check("seed_pur_silver", map1["PUR:SILVER"] >= 1, `got ${map1["PUR:SILVER"]}`);
-  // PUR-001 legacy null raises silver/gold purchase seeds to at least 1; gold floor 9
-  check("seed_pur_respects_pur001", map1["PUR:GOLD"] >= 9 && map1["PUR:SILVER"] >= 1);
+  // PUR-001 legacy null; gold floor 43 keeps PUR:GOLD >= 43
+  check("seed_pur_respects_pur001", map1["PUR:GOLD"] >= 43 && map1["PUR:SILVER"] >= 1);
 
   // Idempotent re-run
   await applyPhase1Steps(client);

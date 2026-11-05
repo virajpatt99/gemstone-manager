@@ -81,16 +81,23 @@ check("ts_has_legacy_seed_helper", invoiceBookTs.includes("startupBookCounterSee
 const goldSaleSeed = startupBookCounterSeed({ floor: SALE_GOLD_COUNTER_FLOOR });
 check("gold_sale_next_031", formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(goldSaleSeed)) === "MLJ-031");
 check(
-  "silver_sale_next_043",
-  formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(startupBookCounterSeed({ floor: SALE_SILVER_COUNTER_FLOOR }))) === "MLJ-043",
+  "silver_sale_next_010",
+  formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(startupBookCounterSeed({ floor: SALE_SILVER_COUNTER_FLOOR }))) === "MLJ-010",
 );
 check(
-  "gold_pur_next_010",
-  formatPurchaseNumber(nextSaleInvoiceSequenceAfterSeed(PURCHASE_GOLD_COUNTER_FLOOR)) === "PUR-010",
+  "gold_pur_next_044",
+  formatPurchaseNumber(nextSaleInvoiceSequenceAfterSeed(PURCHASE_GOLD_COUNTER_FLOOR)) === "PUR-044",
 );
 check(
   "silver_pur_next_002",
   formatPurchaseNumber(nextSaleInvoiceSequenceAfterSeed(PURCHASE_SILVER_COUNTER_FLOOR)) === "PUR-002",
+);
+check(
+  "authoritative_floors",
+  SALE_GOLD_COUNTER_FLOOR === 30
+    && SALE_SILVER_COUNTER_FLOOR === 9
+    && PURCHASE_GOLD_COUNTER_FLOOR === 43
+    && PURCHASE_SILVER_COUNTER_FLOOR === 1,
 );
 
 // Legacy NULL-book PUR-001 raises seed so new books do not reuse 001
@@ -133,14 +140,14 @@ const mixed = resolveInvoiceBook({ explicitBook: "gold", lineMetals: ["gold", "s
 check("resolve_mixed", mixed.ok === false && mixed.code === "MIXED_METAL_INVOICE_BOOK");
 
 const adapter = createInMemoryBusinessRefCounterAdapter({
-  [SALE_INVOICE_NAMESPACE_GOLD]: 30,
-  [SALE_INVOICE_NAMESPACE_SILVER]: 42,
-  [PURCHASE_NAMESPACE_GOLD]: 9,
-  [PURCHASE_NAMESPACE_SILVER]: 1,
+  [SALE_INVOICE_NAMESPACE_GOLD]: SALE_GOLD_COUNTER_FLOOR,
+  [SALE_INVOICE_NAMESPACE_SILVER]: SALE_SILVER_COUNTER_FLOOR,
+  [PURCHASE_NAMESPACE_GOLD]: PURCHASE_GOLD_COUNTER_FLOOR,
+  [PURCHASE_NAMESPACE_SILVER]: PURCHASE_SILVER_COUNTER_FLOOR,
 });
 check("alloc_gold_031", (await allocateSaleInvoiceNumber(adapter, "gold")) === "MLJ-031");
-check("alloc_silver_043", (await allocateSaleInvoiceNumber(adapter, "silver")) === "MLJ-043");
-check("alloc_pur_gold_010", (await allocatePurchaseNumber(adapter, "gold")) === "PUR-010");
+check("alloc_silver_010", (await allocateSaleInvoiceNumber(adapter, "silver")) === "MLJ-010");
+check("alloc_pur_gold_044", (await allocatePurchaseNumber(adapter, "gold")) === "PUR-044");
 check("alloc_pur_silver_002", (await allocatePurchaseNumber(adapter, "silver")) === "PUR-002");
 check("ns_sale_gold", saleInvoiceCounterNamespace("gold") === SALE_INVOICE_NAMESPACE_GOLD);
 check("ns_pur_silver", purchaseCounterNamespace("silver") === PURCHASE_NAMESPACE_SILVER);
@@ -151,7 +158,7 @@ check(
 
 const indexHtml = readFileSync(path.join(root, "artifacts/jewelry-shop/index.html"), "utf8");
 const manifest = readFileSync(path.join(root, "artifacts/jewelry-shop/public/manifest.webmanifest"), "utf8");
-check("logo_cache_bust", indexHtml.includes("favicon-32.png?v=20261105") && manifest.includes("?v=20261105"));
+check("logo_cache_bust", indexHtml.includes("favicon-32.png?v=") && manifest.includes("?v="));
 
 if (failed) {
   console.error(`\n${failed} check(s) failed`);

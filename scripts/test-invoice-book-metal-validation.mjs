@@ -118,8 +118,8 @@ check(
 async function assertNoAllocOnReject(label, lineMetals) {
   const adapter = createInMemoryBusinessRefCounterAdapter({
     "MLJ:GOLD": 30,
-    "MLJ:SILVER": 42,
-    "PUR:GOLD": 9,
+    "MLJ:SILVER": 9,
+    "PUR:GOLD": 43,
     "PUR:SILVER": 1,
   });
   const before = {

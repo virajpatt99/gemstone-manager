@@ -867,7 +867,7 @@ export async function initializeSchema(): Promise<void> {
   `);
 
   // Per-book counter seeds — never decrease. Raise to max(book rows, legacy NULL-book rows).
-  // Floors: Gold sales 30→031, Silver 42→043, Gold PUR 9→010, Silver PUR 1→002.
+  // Floors (owner-authoritative): Gold sales 30→031, Silver 9→010, Gold PUR 43→044, Silver PUR 1→002.
   await runSchemaStep("step_175", sql`
     INSERT INTO business_ref_counters (namespace, last_value)
     SELECT 'MLJ:GOLD', GREATEST(
@@ -894,7 +894,7 @@ export async function initializeSchema(): Promise<void> {
   await runSchemaStep("step_176", sql`
     INSERT INTO business_ref_counters (namespace, last_value)
     SELECT 'MLJ:SILVER', GREATEST(
-      42,
+      9,
       COALESCE((
         SELECT MAX(CAST(SUBSTRING(invoice_number FROM 5) AS INTEGER))
         FROM sales
@@ -917,7 +917,7 @@ export async function initializeSchema(): Promise<void> {
   await runSchemaStep("step_177", sql`
     INSERT INTO business_ref_counters (namespace, last_value)
     SELECT 'PUR:GOLD', GREATEST(
-      9,
+      43,
       COALESCE((
         SELECT MAX(CAST(SUBSTRING(purchase_number FROM 5) AS INTEGER))
         FROM purchases

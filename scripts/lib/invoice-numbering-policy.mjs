@@ -12,8 +12,8 @@ export const PURCHASE_HISTORICAL_START = PURCHASE_PHYSICAL_FLOOR + 1; // 9
 
 /** Phase 1 per-book counter floors (last_value before next allocate). */
 export const SALE_GOLD_COUNTER_FLOOR = 30; // next MLJ-031
-export const SALE_SILVER_COUNTER_FLOOR = 42; // next MLJ-043
-export const PURCHASE_GOLD_COUNTER_FLOOR = 9; // next PUR-010
+export const SALE_SILVER_COUNTER_FLOOR = 9; // next MLJ-010
+export const PURCHASE_GOLD_COUNTER_FLOOR = 43; // next PUR-044 (after PUR-043 assigned)
 export const PURCHASE_SILVER_COUNTER_FLOOR = 1; // next PUR-002
 
 export const SALE_INVOICE_NAMESPACE_GOLD = "MLJ:GOLD";
