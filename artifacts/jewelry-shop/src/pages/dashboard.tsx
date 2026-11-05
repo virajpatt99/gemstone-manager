@@ -3,7 +3,7 @@ import { productMatchesLowStockAlert } from "@workspace/jewellery-items/inventor
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { Package, ShoppingBag, Users, AlertTriangle, TrendingUp, Plus, ChevronRight, LogOut, Gem, Clock, Delete, CalendarDays, ScanBarcode, Receipt, Wallet, UserCheck, UserX } from "lucide-react";
-import logoUrl from "/logo.jpeg";
+import logoUrl from "/mlj-logo-transparent.png";
 import {
   useGetDashboardSummary, useGetRecentSales, useGetPendingPayments, useGetInventoryAlerts,
   getGetDashboardSummaryQueryKey, getGetRecentSalesQueryKey, getGetPendingPaymentsQueryKey, getGetInventoryAlertsQueryKey,
@@ -12,6 +12,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LangContext";
 import { useToast } from "@/hooks/use-toast";
 import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
+import { formatRupees } from "@/lib/moneyFormat";
 
 const fadeIn = {
   hidden: { opacity: 0, y: 16 },
@@ -25,7 +26,7 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 function formatAmount(v: number | string) {
-  return "₹" + Number(v).toLocaleString("en-IN");
+  return formatRupees(v);
 }
 
 function matchesLowStockAlert(p: {
@@ -33,11 +34,16 @@ function matchesLowStockAlert(p: {
   status?: unknown;
   origin_type?: unknown;
   originType?: unknown;
+  original_stocked_quantity?: unknown;
+  originalStockedQuantity?: unknown;
 }) {
   return productMatchesLowStockAlert({
     quantity: Number(p.quantity ?? 0),
     status: p.status as string | null | undefined,
     origin_type: (p.origin_type ?? p.originType) as string | null | undefined,
+    original_stocked_quantity: Number(
+      p.original_stocked_quantity ?? p.originalStockedQuantity ?? 0,
+    ),
   });
 }
 
@@ -163,8 +169,8 @@ export default function DashboardPage() {
         <div className="px-5 pt-12 pb-6">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl overflow-hidden border border-primary/30 shadow flex-shrink-0">
-                <img src={logoUrl} alt="logo" className="w-full h-full object-cover" />
+              <div className="w-14 h-10 rounded-xl overflow-hidden border border-primary/30 shadow flex-shrink-0 bg-card/30 flex items-center justify-center p-0.5">
+                <img src={logoUrl} alt="logo" className="w-full h-full object-contain" />
               </div>
               <div>
                 <p className="text-muted-foreground text-xs">{t("welcome")}</p>
@@ -358,8 +364,8 @@ export default function DashboardPage() {
           {/* Header */}
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl overflow-hidden border border-violet-500/30 shadow flex-shrink-0">
-                <img src={logoUrl} alt="logo" className="w-full h-full object-cover" />
+              <div className="w-14 h-10 rounded-xl overflow-hidden border border-violet-500/30 shadow flex-shrink-0 bg-card/30 flex items-center justify-center p-0.5">
+                <img src={logoUrl} alt="logo" className="w-full h-full object-contain" />
               </div>
               <div>
                 <p className="text-muted-foreground text-xs">{t("welcomeBack")}</p>
@@ -624,8 +630,8 @@ export default function DashboardPage() {
         <section className="mlj-dashboard-hero relative z-[1] p-5 md:p-6 mb-6">
           <div className="relative z-[1] flex items-center justify-between mb-5">
             <div className="flex items-center gap-3">
-              <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-primary/45 shadow-lg flex-shrink-0 ring-2 ring-primary/15">
-                <img src={logoUrl} alt="logo" className="w-full h-full object-cover" />
+              <div className="w-20 h-14 rounded-2xl overflow-hidden border-2 border-primary/45 shadow-lg flex-shrink-0 ring-2 ring-primary/15 bg-card/20 flex items-center justify-center p-1">
+                <img src={logoUrl} alt="logo" className="w-full h-full object-contain" />
               </div>
               <div>
                 <p className="text-primary/90 text-xs font-medium tracking-wide uppercase mlj-display">{t("goodDay")}</p>

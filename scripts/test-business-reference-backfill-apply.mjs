@@ -44,10 +44,10 @@ check("products_apply_count", slice.products.length === 8);
 
 const pur501 = slice.purchases.find((p) => p.id === 501);
 check("purchase_bill_preserved", pur501?.legacy_bill_preserved === "SUP-INV-SYN-001");
-check("purchase_proposed_pur", pur501?.proposed_purchase_number === "PUR-0001");
+check("purchase_proposed_pur", pur501?.proposed_purchase_number === "PUR-001");
 
 const lot601 = slice.materialLots.find((l) => l.id === 601);
-check("lot_linked_purchase", lot601?.proposed_lot_code === "LOT-PUR-0001-001");
+check("lot_linked_purchase", lot601?.proposed_lot_code === "LOT-PUR-001-001");
 
 const withExisting = proposeProductMappings(
   [

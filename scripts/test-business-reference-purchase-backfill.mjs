@@ -36,48 +36,48 @@ check(
 );
 
 const mixed = proposePurchaseMappings([
-  { id: 10, bill_number: "LEG-A", purchase_number: "PUR-0005" },
+  { id: 10, bill_number: "LEG-A", purchase_number: "PUR-005" },
   { id: 11, bill_number: "PUR-87282006" },
   { id: 12, bill_number: "LEG-C" },
 ]);
 check(
   "preserve_existing_number",
-  byId(mixed, 10)?.proposed_purchase_number === "PUR-0005" &&
+  byId(mixed, 10)?.proposed_purchase_number === "PUR-005" &&
     byId(mixed, 10)?.preserved_existing_purchase_number === true,
 );
 check(
   "preserve_legacy_bill",
   byId(mixed, 10)?.legacy_bill_preserved === "LEG-A" && byId(mixed, 11)?.legacy_bill_preserved === "PUR-87282006",
 );
-check("allocate_skips_used_sequence", byId(mixed, 11)?.proposed_purchase_number === "PUR-0001");
-check("allocate_next_free", byId(mixed, 12)?.proposed_purchase_number === "PUR-0002");
+check("allocate_skips_used_sequence", byId(mixed, 11)?.proposed_purchase_number === "PUR-001");
+check("allocate_next_free", byId(mixed, 12)?.proposed_purchase_number === "PUR-002");
 check(
   "no_pur_gaps_from_preservation",
   byId(mixed, 11)?.sequence === 1 && byId(mixed, 12)?.sequence === 2 && byId(mixed, 10)?.sequence === 5,
 );
 
 const { eligible, skipped } = partitionPurchasesForPurchaseNumberBackfill([
-  { id: 1, bill_number: "A", purchase_number: "PUR-0003" },
+  { id: 1, bill_number: "A", purchase_number: "PUR-003" },
   { id: 2, bill_number: "B" },
 ]);
 check("partition_skipped_one", skipped.length === 1 && skipped[0].reason === "has_purchase_number");
 check("partition_eligible_one", eligible.length === 1 && eligible[0].id === 2);
 
 const dupRows = proposePurchaseMappings([
-  { id: 1, bill_number: "A", purchase_number: "PUR-0002" },
-  { id: 2, bill_number: "B", purchase_number: "PUR-0002" },
+  { id: 1, bill_number: "A", purchase_number: "PUR-002" },
+  { id: 2, bill_number: "B", purchase_number: "PUR-002" },
   { id: 3, bill_number: "C" },
 ]);
 const dupAnalysis = analyzeBackfillDryRun([], dupRows, [], []);
 check(
   "duplicate_purchase_number_detected",
   dupAnalysis.purchaseNumberDuplicates.some(
-    (d) => d.purchase_number === "PUR-0002" && d.purchaseIds.length === 2,
+    (d) => d.purchase_number === "PUR-002" && d.purchaseIds.length === 2,
   ),
 );
 check(
   "new_allocation_avoids_collision",
-  dupRows.find((r) => r.id === 3)?.proposed_purchase_number === "PUR-0001",
+  dupRows.find((r) => r.id === 3)?.proposed_purchase_number === "PUR-001",
 );
 
 const sequential = proposePurchaseMappings([
@@ -85,9 +85,9 @@ const sequential = proposePurchaseMappings([
   { id: 101, bill_number: "B2" },
   { id: 102, bill_number: "B3" },
 ]);
-check("sequential_pur_0001", byId(sequential, 100)?.proposed_purchase_number === "PUR-0001");
-check("sequential_pur_0002", byId(sequential, 101)?.proposed_purchase_number === "PUR-0002");
-check("sequential_pur_0003", byId(sequential, 102)?.proposed_purchase_number === "PUR-0003");
+check("sequential_pur_0001", byId(sequential, 100)?.proposed_purchase_number === "PUR-001");
+check("sequential_pur_0002", byId(sequential, 101)?.proposed_purchase_number === "PUR-002");
+check("sequential_pur_0003", byId(sequential, 102)?.proposed_purchase_number === "PUR-003");
 
 const purchaseMaps = proposePurchaseMappings([
   { id: 501, bill_number: "SUP-1", purchase_number: "PUR-0010" },

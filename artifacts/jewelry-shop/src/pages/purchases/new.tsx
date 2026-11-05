@@ -16,8 +16,16 @@ import {
 import { categoryLabel } from "@/lib/categoryLabels";
 import { getPaymentMethodLabel } from "@/lib/invoice-i18n";
 import { VoiceAwareInput, VoiceAwareTextarea } from "@/components/VoiceAwareField";
+import { formatRupees } from "@/lib/moneyFormat";
+import {
+  ProductImageUploadError,
+  uploadProductImage,
+} from "@/lib/productImageUpload";
+import { PRODUCT_IMAGE_ACCEPT_ATTR, productImageRejectReason } from "@/lib/productImageAccept";
+import { revokePreparedPreview } from "@/lib/prepareProductImageUpload";
+import { LiveCameraCapture } from "@/components/LiveCameraCapture";
 
-const fmt = (v: number) => "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (v: number) => formatRupees(v);
 
 type IntakeType = "material" | "melt" | "finished" | "restock";
 
@@ -37,6 +45,9 @@ type LineItem = {
   makingChargeType: "fixed" | "percentage";
   makingChargeValue: string;
   itemTypeKey: string | null;
+  /** Uploaded product photo URLs for finished intake (attached after product create). */
+  imageUrls: string[];
+  imagePreviewUrl: string | null;
 };
 
 function parseWeight(raw: string, fallback = 0) {
@@ -79,6 +90,7 @@ export default function NewPurchasePage() {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [inlineRestockKey, setInlineRestockKey] = useState<string | null>(null);
   const [showExceptionalIntake, setShowExceptionalIntake] = useState(false);
+  const [cameraItemKey, setCameraItemKey] = useState<string | null>(null);
 
   const newLine = (intakeType: IntakeType, product?: any): LineItem => ({
     key: String(++itemKeyRef.current),
@@ -96,6 +108,8 @@ export default function NewPurchasePage() {
     makingChargeType: "fixed",
     makingChargeValue: "0",
     itemTypeKey: product?.item_type_key ?? product?.itemTypeKey ?? null,
+    imageUrls: [],
+    imagePreviewUrl: null,
   });
 
   const addMaterialLine = () => setLineItems((prev) => [...prev, newLine("material")]);
@@ -311,11 +325,16 @@ export default function NewPurchasePage() {
         };
 
         if (it.intakeType === "restock") {
-          return { ...base, productId: it.product.id };
+          return {
+            ...base,
+            productId: it.product.id,
+            imageUrls: it.imageUrls.length ? it.imageUrls : undefined,
+          };
         }
         if (it.intakeType === "finished") {
           return {
             ...base,
+            imageUrls: it.imageUrls.length ? it.imageUrls : undefined,
             newProduct: {
               name: it.customName.trim() || undefined,
               item_type_key: it.itemTypeKey || undefined,
@@ -400,12 +419,23 @@ export default function NewPurchasePage() {
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{t("billDetails")}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div className="min-w-0">
-              <VoiceAwareInput value={billNumber} onChange={(e) => setBillNumber(e.target.value)} placeholder={t("billNoAuto")}
-                className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
+              <label className="block text-xs text-muted-foreground mb-1">{t("supplierBillNumber")}</label>
+              <VoiceAwareInput
+                value={billNumber}
+                onChange={(e) => setBillNumber(e.target.value)}
+                placeholder={t("supplierBillOptionalPh")}
+                className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm"
+              />
             </div>
-            <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)}
-              className="min-w-0 w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
+            <div className="min-w-0">
+              <label className="block text-xs text-muted-foreground mb-1">{t("date")}</label>
+              <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)}
+                className="min-w-0 w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm" />
+            </div>
           </div>
+          <p className="text-xs text-muted-foreground">
+            {t("purchaseNumberInternal")}: {t("purchaseNumberAssignedOnSave")}
+          </p>
           <label className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-background border border-border cursor-pointer text-sm">
             <Camera size={16} />
             {uploadingDoc ? t("uploading") : documentUrl ? t("documentAttached") : t("attachPurchaseBill")}
@@ -514,7 +544,65 @@ export default function NewPurchasePage() {
                   </div>
 
                   {showRestockProduct && (
-                    <p className="text-xs text-muted-foreground">{productDisplayName(it.product, lang)} · {it.product.barcode}</p>
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground">{productDisplayName(it.product, lang)} · {it.product.barcode}</p>
+                      <div>
+                        <label className="text-sm font-medium text-muted-foreground">{t("takePhoto")}</label>
+                        <div className="mt-1 flex items-center gap-3">
+                          {it.imagePreviewUrl ? (
+                            <img src={it.imagePreviewUrl} alt="" className="w-14 h-14 rounded-xl object-cover border border-border" />
+                          ) : (
+                            <div className="w-14 h-14 rounded-xl bg-secondary border border-border flex items-center justify-center text-muted-foreground">
+                              <Camera size={18} />
+                            </div>
+                          )}
+                          <label className="h-10 px-3 rounded-xl border border-border bg-background text-sm font-medium inline-flex items-center gap-2 cursor-pointer active:scale-95">
+                            <Camera size={14} /> {t("chooseFromGallery")}
+                            <input
+                              type="file"
+                              accept={PRODUCT_IMAGE_ACCEPT_ATTR}
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = "";
+                                if (!file || !it.product?.id) return;
+                                const reject = productImageRejectReason(file);
+                                if (reject) {
+                                  toast({ title: reject, variant: "destructive" });
+                                  return;
+                                }
+                                try {
+                                  const uploaded = await uploadProductImage(file, undefined, {
+                                    productId: Number(it.product.id),
+                                  });
+                                  updateItem(it.key, {
+                                    imageUrls: [uploaded.url],
+                                    imagePreviewUrl: uploaded.previewUrl,
+                                  });
+                                  revokePreparedPreview(uploaded.prepared);
+                                } catch (err) {
+                                  toast({
+                                    title: err instanceof ProductImageUploadError ? err.message : t("photoUploadFailedFormat"),
+                                    variant: "destructive",
+                                  });
+                                }
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setCameraItemKey(it.key)}
+                            className="h-10 px-3 rounded-xl border border-border bg-background text-sm font-medium inline-flex items-center gap-2 active:scale-95"
+                            data-testid={`purchase-restock-camera-${it.key}`}
+                          >
+                            <Camera size={14} /> {t("takePhoto")}
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-1">
+                          Adds a photo to the existing product — does not create a duplicate product.
+                        </p>
+                      </div>
+                    </div>
                   )}
 
                   {showRestockSearch && (
@@ -633,6 +721,49 @@ export default function NewPurchasePage() {
                             </select>
                           </div>
                           <p className="text-xs text-muted-foreground">{t("barcodeAutoHint")}</p>
+                          <div>
+                            <label className="text-sm font-medium text-muted-foreground">{t("takePhoto")}</label>
+                            <div className="mt-1 flex items-center gap-3">
+                              {it.imagePreviewUrl ? (
+                                <img src={it.imagePreviewUrl} alt="" className="w-14 h-14 rounded-xl object-cover border border-border" />
+                              ) : (
+                                <div className="w-14 h-14 rounded-xl bg-secondary border border-border flex items-center justify-center text-muted-foreground">
+                                  <Camera size={18} />
+                                </div>
+                              )}
+                              <label className="h-10 px-3 rounded-xl border border-border bg-background text-sm font-medium inline-flex items-center gap-2 cursor-pointer active:scale-95">
+                                <Camera size={14} /> {t("chooseFromGallery")}
+                                <input
+                                  type="file"
+                                  accept={PRODUCT_IMAGE_ACCEPT_ATTR}
+                                  className="hidden"
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = "";
+                                    if (!file) return;
+                                    const reject = productImageRejectReason(file);
+                                    if (reject) {
+                                      toast({ title: reject, variant: "destructive" });
+                                      return;
+                                    }
+                                    try {
+                                      const uploaded = await uploadProductImage(file);
+                                      updateItem(it.key, {
+                                        imageUrls: [uploaded.url],
+                                        imagePreviewUrl: uploaded.previewUrl,
+                                      });
+                                      revokePreparedPreview(uploaded.prepared);
+                                    } catch (err) {
+                                      toast({
+                                        title: err instanceof ProductImageUploadError ? err.message : t("photoUploadFailedFormat"),
+                                        variant: "destructive",
+                                      });
+                                    }
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </div>
                         </>
                       )}
 
@@ -736,6 +867,39 @@ export default function NewPurchasePage() {
           {saving ? t("saving") : t("savePurchase")}
         </button>
       </div>
+      <LiveCameraCapture
+        open={cameraItemKey != null}
+        onClose={() => setCameraItemKey(null)}
+        onCaptured={(file) => {
+          const key = cameraItemKey;
+          setCameraItemKey(null);
+          if (!key) return;
+          const item = lineItems.find((li) => li.key === key);
+          if (!item?.product?.id) return;
+          void (async () => {
+            const reject = productImageRejectReason(file);
+            if (reject) {
+              toast({ title: reject, variant: "destructive" });
+              return;
+            }
+            try {
+              const uploaded = await uploadProductImage(file, undefined, {
+                productId: Number(item.product.id),
+              });
+              updateItem(key, {
+                imageUrls: [uploaded.url],
+                imagePreviewUrl: uploaded.previewUrl,
+              });
+              revokePreparedPreview(uploaded.prepared);
+            } catch (err) {
+              toast({
+                title: err instanceof ProductImageUploadError ? err.message : t("photoUploadFailedFormat"),
+                variant: "destructive",
+              });
+            }
+          })();
+        }}
+      />
     </div>
   );
 }

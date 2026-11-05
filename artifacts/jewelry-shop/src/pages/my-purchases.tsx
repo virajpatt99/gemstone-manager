@@ -1,7 +1,7 @@
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { ShoppingBag, LogOut, Gem } from "lucide-react";
-import logoUrl from "/logo.jpeg";
+import logoUrl from "/mlj-logo-transparent.png";
 import { useGetMe, useListSales, useLogout, getGetMeQueryKey, getListSalesQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
@@ -46,8 +46,8 @@ export default function MyPurchasesPage() {
       <div className="px-5 pt-12 pb-4">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl overflow-hidden border border-primary/30 shadow">
-              <img src={logoUrl} alt="Mavji Laxman Jewellers" className="w-full h-full object-cover" />
+            <div className="w-14 h-10 rounded-xl overflow-hidden border border-primary/30 shadow bg-card/30 flex items-center justify-center p-0.5">
+              <img src={logoUrl} alt="Mavji Laxman Jewellers" className="w-full h-full object-contain" />
             </div>
             <div>
               <p className="text-muted-foreground text-xs">{t("welcome")}</p>

@@ -17,6 +17,51 @@ export async function listProductImages(productId: number) {
     .orderBy(...productImagesOrder());
 }
 
+type ImagesTx = {
+  select: typeof db.select;
+  insert: typeof db.insert;
+};
+
+/**
+ * Append product gallery URLs, skipping blanks and URLs already on the product
+ * (avoids duplicate image rows on restock / re-upload of the same object).
+ */
+export async function appendProductImageUrls(
+  tx: ImagesTx,
+  productId: number,
+  urls: string[],
+  options?: { max?: number },
+): Promise<{ inserted: number; skippedDuplicates: number }> {
+  const max = options?.max ?? 8;
+  const clean = [...new Set(urls.map((u) => String(u ?? "").trim()).filter(Boolean))].slice(0, max);
+  if (clean.length === 0) return { inserted: 0, skippedDuplicates: 0 };
+
+  const existing = await tx
+    .select({ url: productImagesTable.url, sortOrder: productImagesTable.sortOrder })
+    .from(productImagesTable)
+    .where(eq(productImagesTable.productId, productId));
+  const have = new Set(existing.map((r) => String(r.url ?? "").trim()));
+  let nextSort =
+    existing.length === 0 ? 0 : Math.max(...existing.map((img) => Number(img.sortOrder) || 0)) + 1;
+  let inserted = 0;
+  let skippedDuplicates = 0;
+  for (const url of clean) {
+    if (have.has(url)) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    await tx.insert(productImagesTable).values({
+      productId,
+      url,
+      sortOrder: nextSort,
+    });
+    have.add(url);
+    nextSort += 1;
+    inserted += 1;
+  }
+  return { inserted, skippedDuplicates };
+}
+
 /**
  * Colour variants often share the design parent's gallery. Prefer the piece's
  * own photos; when empty, fall back to the parent's primary gallery so New Sale

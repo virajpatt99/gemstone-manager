@@ -139,10 +139,16 @@ export default function MaterialStockDetailPage({ id }: { id: number }) {
         {lotOrigin !== "opening" && lot.purchase_id && (
           <section className="mb-5 p-4 rounded-2xl bg-card border border-border space-y-2 text-sm">
             <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t("purchaseReference")}</h2>
-            <p className="font-mono font-medium">{purchaseLabels?.primary ?? lot.bill_number ?? `#${lot.purchase_id}`}</p>
-            {purchaseLabels?.legacyBill && (
-              <p className="text-xs text-muted-foreground font-mono">{purchaseLabels.legacyBill}</p>
-            )}
+            <p className="text-sm">
+              <span className="text-muted-foreground">{t("purchaseNumberInternal")}: </span>
+              <span className="font-mono font-medium">
+                {purchaseLabels?.purchaseNumber ?? purchaseLabels?.primary ?? `#${lot.purchase_id}`}
+              </span>
+            </p>
+            <p className="text-xs text-muted-foreground">
+              <span>{t("supplierBillNumber")}: </span>
+              <span className="font-mono">{purchaseLabels?.supplierBill ?? t("notProvided")}</span>
+            </p>
             <p className="text-muted-foreground">{formatDate(lot.purchase_date ?? "")}</p>
             {lot.line_total != null && (
               <p>{t("lineTotal")}: {fmt(lot.line_total)}</p>

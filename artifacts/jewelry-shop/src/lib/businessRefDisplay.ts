@@ -2,6 +2,7 @@ import {
   formatMaterialLotBusinessRef,
   formatProductBusinessRef,
   formatPurchaseBusinessRef,
+  formatSaleBusinessRef,
   getJewelleryItemType,
 } from "@workspace/jewellery-items";
 
@@ -29,6 +30,17 @@ export function productStaffReference(product: {
   });
 }
 
+export function saleStaffReference(sale: {
+  id: number;
+  invoice_number?: string | null;
+  invoiceNumber?: string | null;
+}) {
+  return formatSaleBusinessRef({
+    id: sale.id,
+    invoiceNumber: sale.invoice_number ?? sale.invoiceNumber,
+  });
+}
+
 export function purchaseStaffReference(purchase: {
   id: number;
   purchase_number?: string | null;
@@ -43,20 +55,35 @@ export function purchaseStaffReference(purchase: {
   });
 }
 
-/** Primary purchase label + optional legacy bill line when both differ. */
+/**
+ * Internal purchase number vs optional supplier bill — never mix the two.
+ * `primary` remains the staff-facing purchase ref (purchase_number preferred).
+ */
 export function purchaseListLabels(purchase: {
   id: number;
   purchase_number?: string | null;
   purchaseNumber?: string | null;
   bill_number?: string | null;
   billNumber?: string | null;
-}): { primary: string; legacyBill: string | null } {
-  const purchaseNumber = String(purchase.purchase_number ?? purchase.purchaseNumber ?? "").trim();
-  const bill = String(purchase.bill_number ?? purchase.billNumber ?? "").trim();
-  const primary = purchaseStaffReference(purchase);
+}): {
+  primary: string;
+  legacyBill: string | null;
+  purchaseNumber: string | null;
+  supplierBill: string | null;
+} {
+  const purchaseNumber =
+    String(purchase.purchase_number ?? purchase.purchaseNumber ?? "").trim() || null;
+  const supplierBill =
+    String(purchase.bill_number ?? purchase.billNumber ?? "").trim() || null;
+  const primaryRaw = purchaseStaffReference(purchase);
+  const primary = primaryRaw || "—";
   const legacyBill =
-    purchaseNumber && bill && purchaseNumber !== bill ? bill : purchaseNumber ? null : bill || null;
-  return { primary, legacyBill };
+    purchaseNumber && supplierBill && purchaseNumber !== supplierBill
+      ? supplierBill
+      : purchaseNumber
+        ? null
+        : supplierBill;
+  return { primary, legacyBill, purchaseNumber, supplierBill };
 }
 
 export function materialLotStaffReference(lot: {
@@ -70,12 +97,8 @@ export function materialLotStaffReference(lot: {
   purchase_number?: string | null;
   purchaseNumber?: string | null;
 }) {
-  const purchaseRef =
-    lot.purchase_number ??
-    lot.purchaseNumber ??
-    null;
-  const billFallback =
-    lot.bill_number ?? lot.billNumber ?? null;
+  const purchaseRef = lot.purchase_number ?? lot.purchaseNumber ?? null;
+  const billFallback = lot.bill_number ?? lot.billNumber ?? null;
   return formatMaterialLotBusinessRef({
     id: lot.id,
     lotCode: lot.lot_code ?? lot.lotCode,

@@ -58,17 +58,17 @@ check("excluded_not_in_mappings", productMaps.every((p) => p.id !== 1008 && p.id
 
 const purchaseMaps = proposePurchaseMappings(fixture.purchases);
 const pur = (id) => purchaseMaps.find((p) => p.id === id);
-check("pur_seq_501", pur(501)?.proposed_purchase_number === "PUR-0001");
-check("pur_seq_502", pur(502)?.proposed_purchase_number === "PUR-0002");
+check("pur_seq_501", pur(501)?.proposed_purchase_number === "PUR-001");
+check("pur_seq_502", pur(502)?.proposed_purchase_number === "PUR-002");
 check("pur_legacy_timestamp", pur(502)?.bill_number_is_timestamp === true);
 check("pur_legacy_preserved", pur(502)?.legacy_bill_preserved === "PUR-87282006");
-check("pur_seq_503", pur(503)?.proposed_purchase_number === "PUR-0003");
+check("pur_seq_503", pur(503)?.proposed_purchase_number === "PUR-003");
 
 const purchaseById = new Map(purchaseMaps.map((p) => [p.id, p]));
 const lotMaps = proposeMaterialLotMappings(fixture.materialLots, purchaseById);
 const lot = (id) => lotMaps.find((l) => l.id === id);
-check("lot_first_on_purchase", lot(601)?.proposed_lot_code === "LOT-PUR-0001-001");
-check("lot_second_on_purchase", lot(602)?.proposed_lot_code === "LOT-PUR-0001-002");
+check("lot_first_on_purchase", lot(601)?.proposed_lot_code === "LOT-PUR-001-001");
+check("lot_second_on_purchase", lot(602)?.proposed_lot_code === "LOT-PUR-001-002");
 check("lot_orphan", lot(603)?.proposed_lot_code === "LOT-001");
 check("lot_orphan_no_purchase_number", lot(603)?.purchase_number == null);
 
@@ -81,7 +81,7 @@ check(
 
 const counterSeq = (name) => analysis.counterNamespaces.find((c) => c.namespace === name)?.finalSequence;
 check("counter_namespace_pur", counterSeq("PUR") === 3);
-check("counter_namespace_lot_purchase", counterSeq("LOT:PUR-0001") === 2);
+check("counter_namespace_lot_purchase", counterSeq("LOT:PUR-001") === 2);
 check("counter_namespace_lot_orphan", counterSeq("LOT:ORPHAN") === 1);
 check("counter_namespace_gr_prefix", counterSeq("GR") === 2);
 

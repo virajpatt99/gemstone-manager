@@ -136,7 +136,7 @@ async function main() {
     expect("no_front_jpg", !html.includes("invoices/invoice-front.jpg"));
     expect("html_front_template", html.includes("inv-doc") && html.includes('data-invoice-field="invoice-number"'));
     expect("html_back_page", html.includes("inv-back-doc") && !html.includes("invoices/invoice-back.jpg"));
-    expect("mlj_logo", html.includes("logo.jpeg"));
+    expect("mlj_logo", html.includes("mlj-logo-transparent.png") || html.includes("logo.jpeg"));
     expect("back_gujarati", html.includes("વેચાણ બિલ માટેના નિયમો અને શરતો"));
     expect("two_pages", (html.match(/class="invoice-page/g) ?? []).length === 2);
     expect("tcs_field", html.includes('data-invoice-field="tcs"') && html.includes(">-<"));

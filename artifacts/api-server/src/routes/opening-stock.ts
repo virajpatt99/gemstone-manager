@@ -173,10 +173,14 @@ router.post("/opening-stock", requireManagement, async (req, res) => {
         },
       }).returning();
 
-      await tx.update(productsTable).set({
-        quantity: afterQty,
-        status: statusFromQuantity(afterQty),
-      }).where(eq(productsTable.id, pid));
+      await tx.execute(sql`
+        UPDATE products
+        SET quantity = ${afterQty},
+            status = ${statusFromQuantity(afterQty)},
+            original_stocked_quantity = GREATEST(original_stocked_quantity, 0) + ${qty},
+            updated_at = NOW()
+        WHERE id = ${pid}
+      `);
 
       await insertStockMovement(tx, {
         movementType: "opening_stock",

@@ -1,4 +1,4 @@
-/** Classify existing product rows. A HUID piece is one product with its own HUID, not a bulk quantity. */
+/** Classify existing product rows for HUID vs quantity-tracked catalogue views. */
 
 export type HuidInventoryProduct = {
   huid?: string | null;
@@ -15,13 +15,15 @@ export function productQuantity(product: HuidInventoryProduct): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** Sold individual piece: has a HUID and is no longer available. */
+/**
+ * Sold / out of stock: any catalogue piece with qty ≤ 0 or status sold
+ * (HUID pieces and quantity-tracked bulk).
+ */
 export function isSoldHuidPiece(product: HuidInventoryProduct): boolean {
-  if (!productHuid(product)) return false;
   return productQuantity(product) <= 0 || product.status === "sold";
 }
 
-/** Available individual piece still in inventory. */
+/** Available individual piece still in inventory (has HUID). */
 export function isAvailableHuidPiece(product: HuidInventoryProduct): boolean {
   return Boolean(productHuid(product)) && !isSoldHuidPiece(product);
 }

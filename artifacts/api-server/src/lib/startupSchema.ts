@@ -59,7 +59,7 @@ export async function initializeSchema(): Promise<void> {
   await runSchemaStep("step_26", sql`
   CREATE TABLE IF NOT EXISTS purchases (
     id serial PRIMARY KEY,
-    bill_number text NOT NULL,
+    bill_number text,
     purchase_date date NOT NULL,
     supplier_name text NOT NULL,
     supplier_mobile text,
@@ -777,6 +777,67 @@ export async function initializeSchema(): Promise<void> {
   await runSchemaStep("step_151", sql`ALTER TABLE exchange_replacement_items ADD COLUMN IF NOT EXISTS design_price TEXT`);
   await runSchemaStep("step_152", sql`ALTER TABLE product_images ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0`);
   await runSchemaStep("step_153", sql`ALTER TABLE custom_orders ADD COLUMN IF NOT EXISTS handover_image_url TEXT`);
+  await runSchemaStep("step_154", sql`ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS metal_rate TEXT`);
+  await runSchemaStep("step_155", sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS invoice_number TEXT`);
+  await runSchemaStep("step_156", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS sales_invoice_number_unique
+    ON sales (invoice_number)
+    WHERE invoice_number IS NOT NULL AND TRIM(invoice_number) <> ''
+  `);
+  await runSchemaStep("step_157", sql`
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS original_stocked_quantity INTEGER NOT NULL DEFAULT 0
+  `);
+  // step_158/159: do NOT auto-UPDATE original_stocked_quantity from current quantity.
+  // Inferring "original" from remaining qty understates partially sold lots and becomes sticky
+  // (WHERE original = 0 only runs once). New creates/restocks already set/bump the column.
+  // One-time controlled backfill (if needed) must be reviewed separately — not on every startup.
+  await runSchemaStep("step_158", sql`SELECT 1`);
+  await runSchemaStep("step_159", sql`SELECT 1`);
+  // Seed invoice counters for new allocations (never lowers an existing counter).
+  // Floor 27 → next allocate at least MLJ-028. Raise to max stored MLJ-### only.
+  // Do NOT reserve 27+sale_count here — that belongs exclusively to the separately
+  // controlled historical-remapping workflow (recommendedCounterAfterHistorical).
+  await runSchemaStep("step_160", sql`
+    INSERT INTO business_ref_counters (namespace, last_value)
+    SELECT 'MLJ', GREATEST(
+      27,
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(invoice_number FROM 5) AS INTEGER))
+        FROM sales
+        WHERE invoice_number ~ '^MLJ-[0-9]+$'
+      ), 0)
+    )
+    ON CONFLICT (namespace) DO UPDATE
+      SET last_value = GREATEST(
+        business_ref_counters.last_value,
+        EXCLUDED.last_value
+      )
+  `);
+  // PUR floor 8 only → first allocation on a fresh install is PUR-009 (physical book ended at PUR-008).
+  // Do not treat test fixtures / E2E purchases as historical count for the floor seed.
+  // Raise to the max already-stored PUR-### sequence so new allocations never reuse numbers.
+  await runSchemaStep("step_161", sql`
+    INSERT INTO business_ref_counters (namespace, last_value)
+    SELECT 'PUR', GREATEST(
+      8,
+      COALESCE((
+        SELECT MAX(CAST(SUBSTRING(purchase_number FROM 5) AS INTEGER))
+        FROM purchases
+        WHERE purchase_number ~ '^PUR-[0-9]+$'
+      ), 0)
+    )
+    ON CONFLICT (namespace) DO UPDATE
+      SET last_value = GREATEST(
+        business_ref_counters.last_value,
+        EXCLUDED.last_value
+      )
+  `);
 
-  logger.info({ steps: 153 }, "Schema initialization complete");
+  // Supplier bill number is optional; internal purchase_number remains the sequential PUR-### ref.
+  await runSchemaStep(
+    "step_162",
+    sql`ALTER TABLE purchases ALTER COLUMN bill_number DROP NOT NULL`,
+  );
+
+  logger.info({ steps: 162 }, "Schema initialization complete");
 }

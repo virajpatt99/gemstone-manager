@@ -1,6 +1,7 @@
 /**
  * Unit checks for custom GST invoice HTML template (no DB).
- * Run: node scripts/test-gst-invoice-template.mjs
+ * Run (Node 22+ strip-types + tiny local resolve hook — no app code changes):
+ *   node --experimental-strip-types --import ./scripts/lib/node-ts-resolve-hook.mjs scripts/test-gst-invoice-template.mjs
  */
 import { buildInvoiceHtml } from "../artifacts/jewelry-shop/src/lib/gst-invoice.ts";
 import {
@@ -67,7 +68,21 @@ const html2 = buildInvoiceHtml(snap2, "en");
 check("no_front_jpg", !html2.includes("invoices/invoice-front.jpg"));
 check("no_back_jpg", !html2.includes("invoices/invoice-back.jpg"));
 check("html_back_page", html2.includes("inv-back-doc") && html2.includes("invoice-page-back"));
-check("mlj_logo", html2.includes("logo.jpeg"));
+check("front_uses_transparent_logo", html2.includes("mlj-logo-transparent.png") && html2.includes("inv-mlj-logo"));
+check("back_uses_transparent_logo", html2.includes("mlj-logo-transparent.png") && html2.includes("inv-back-logo"));
+check("no_fabric_plate_logo_on_invoice", !html2.includes("logo.jpeg"));
+check("front_header_keeps_approved_shop_name", html2.includes("inv-shop-name") && html2.includes("MAVJIBHAI LAXMANBHAI"));
+check("front_header_three_column_grid", html2.includes("grid-template-columns: 24mm 1fr 22mm") || html2.includes("grid-template-columns: 32mm 1fr 28mm"));
+check(
+  "back_keeps_tagline_without_name_heading",
+  html2.includes("TRUSTED TRADITION | TIMELESS BEAUTY") &&
+    !html2.includes("inv-back-shop-name") &&
+    !/<div class="inv-back-shop-name">/.test(html2),
+);
+check(
+  "back_tagline_tighter_letter_spacing",
+  /\.inv-back-tagline\s*\{[^}]*letter-spacing:\s*0\.04em/s.test(html2),
+);
 check("invoice_no", html2.includes("MLJ-000042"));
 check("invoice_no_field", html2.includes('data-invoice-field="invoice-number"'));
 check("customer_name", html2.includes("Test Customer"));
@@ -98,6 +113,7 @@ check("taxable_value_label", html2.includes("Taxable Value") && !html2.includes(
 check("mlj_logo_css_controlled", !html2.includes('class="inv-mlj-logo"') || !html2.match(/inv-mlj-logo[^>]*width="/));
 check("bis_logo_css_controlled", !html2.includes('class="inv-bis"') || !html2.match(/inv-bis[^>]*width="/));
 check("print_safe_inset", html2.includes("padding: 5mm") && html2.includes("width: 100%") && html2.includes("height: 100%"));
+// Wide MLJ mark: print 44×24mm, screen 36×20mm (not square — matches new logo aspect).
 check("print_mlj_logo_css", html2.includes("width: 30mm") && html2.includes("height: 30mm"));
 check("print_bis_logo_css", html2.includes("width: 26mm") && html2.includes("height: 26mm"));
 check("screen_mlj_logo_css", html2.includes("width: 22mm") && html2.includes("height: 22mm"));

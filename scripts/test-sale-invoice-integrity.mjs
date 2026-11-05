@@ -6,16 +6,16 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  canonicalSaleInvoiceNo,
   legacySaleMovementRef,
   parseSaleIdFromInvoiceRef,
+  formatSaleBusinessRef,
 } from "../lib/jewellery-items/src/businessReferences.ts";
 import { saleLineProductDisplayName } from "../artifacts/api-server/src/lib/saleItemDisplay.ts";
 import {
   SALE_LINE_DEFAULT_HSN,
   SALE_LINE_GST_RATE_PERCENT,
 } from "../artifacts/api-server/src/lib/saleCalculation.ts";
-import { buildInvoiceHtml, invoiceFromSavedSale, invoiceNoFromSaleId } from "../artifacts/jewelry-shop/src/lib/gst-invoice.ts";
+import { buildInvoiceHtml, invoiceFromSavedSale, resolveSaleInvoiceNo } from "../artifacts/jewelry-shop/src/lib/gst-invoice.ts";
 import { lineItemDisplayName } from "../artifacts/jewelry-shop/src/lib/itemDisplay.ts";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,14 +27,17 @@ function check(name, ok, detail = "") {
 
 globalThis.window = { location: { origin: "http://localhost:5173" } };
 
-// --- Invoice reference compatibility ---
-check("canonical_mlj", canonicalSaleInvoiceNo(42) === "MLJ-000042");
+// --- Invoice reference compatibility (stored numbers; no id-derived MLJ) ---
 check("legacy_sale", legacySaleMovementRef(42) === "SALE-000042");
-check("parse_mlj", parseSaleIdFromInvoiceRef("MLJ-000042") === 42);
 check("parse_sale", parseSaleIdFromInvoiceRef("SALE-000042") === 42);
 check("parse_bare", parseSaleIdFromInvoiceRef("42") === 42);
-check("parse_same_sale", parseSaleIdFromInvoiceRef("MLJ-000099") === parseSaleIdFromInvoiceRef("SALE-000099"));
-check("invoiceNoFromSaleId_matches_canonical", invoiceNoFromSaleId(85) === canonicalSaleInvoiceNo(85));
+check("parse_mlj_not_sale_id", parseSaleIdFromInvoiceRef("MLJ-028") === null);
+check("resolve_null_empty", resolveSaleInvoiceNo({ id: 85 }) === "");
+check(
+  "format_sale_ref_stored_only",
+  formatSaleBusinessRef({ id: 85, invoiceNumber: "MLJ-085" }) === "MLJ-085",
+);
+check("format_sale_ref_missing_empty", formatSaleBusinessRef({ id: 85 }) === "");
 
 // --- Line display prefers snapshot description ---
 check(
@@ -62,6 +65,7 @@ check(
 // --- invoiceFromSavedSale: snapshots + HSN ---
 const syntheticSale = {
   id: 1001,
+  invoiceNumber: "MLJ-042",
   saleDate: "2026-01-15",
   customerId: 7,
   customerName: "Snapshotted Customer",
@@ -115,7 +119,7 @@ check("reprint_keeps_line_description", inv.items[0].name === "22K Pendant Snap"
 check("reprint_keeps_huid", inv.items[0].huid === "HJAKDNY");
 check("reprint_uses_stored_hsn", inv.items[0].hsnCode === "7113");
 check("reprint_uses_stored_barcode", inv.items[0].barcode === "MLJ00000085");
-check("canonical_invoice_no", inv.invoiceNo === "MLJ-001001");
+check("stored_invoice_no", inv.invoiceNo === "MLJ-042");
 
 const html = buildInvoiceHtml(inv, "en");
 check("html_contains_snapshotted_customer", html.includes("Snapshotted Customer"));
@@ -130,6 +134,8 @@ check("html_does_not_use_live_customer_city", !html.includes("Ahmedabad"));
 const legacySale = {
   ...syntheticSale,
   id: 55,
+  invoiceNumber: null,
+  invoice_number: null,
   items: [
     {
       ...syntheticSale.items[0],
@@ -148,13 +154,14 @@ check(
   "legacy_barcode_not_synthetic_mlj",
   !String(legacyInv.items[0].barcode ?? "").match(/^MLJ0+\d+$/),
 );
+check("legacy_null_invoice_not_id_derived", legacyInv.invoiceNo === "");
 const legacyHtml = buildInvoiceHtml(legacyInv, "en");
-// HSN column empty for that row — do not require 7113 present from line (shop footer may still mention)
+// HSN column empty for that row — do not invent id-derived MLJ-055
 check(
   "legacy_line_hsn_not_invented_as_7113_in_row",
-  // Stored-HSN sale includes 7113; legacy without hsnCode must not force that digit sequence into an HSN cell value alone.
-  // We assert the snapshot omitted hsnCode (above) and HTML still builds.
-  legacyHtml.includes("MLJ-000055") && legacyInv.items[0].hsnCode === undefined,
+  !legacyHtml.includes("MLJ-055") &&
+    !legacyHtml.includes("MLJ-000055") &&
+    legacyInv.items[0].hsnCode === undefined,
 );
 check(
   "legacy_html_does_not_invent_product_barcode",

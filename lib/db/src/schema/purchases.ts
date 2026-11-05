@@ -5,8 +5,9 @@ import { productsTable } from "./products";
 
 export const purchasesTable = pgTable("purchases", {
   id: serial("id").primaryKey(),
-  billNumber: text("bill_number").notNull(),
-  /** Sequential business id (PUR-0001). Nullable until allocated or backfilled; bill_number stays legacy/supplier ref. */
+  /** Optional supplier bill / invoice reference — never auto-generated as PUR-*. */
+  billNumber: text("bill_number"),
+  /** Sequential internal purchase number (PUR-009…). Allocated via business_ref_counters. */
   purchaseNumber: text("purchase_number"),
   purchaseDate: date("purchase_date").notNull(),
   supplierName: text("supplier_name").notNull(),

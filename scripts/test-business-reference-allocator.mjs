@@ -47,7 +47,7 @@ async function run() {
   const purAdapter = createInMemoryBusinessRefCounterAdapter();
   const pur1 = await allocatePurchaseNumber(purAdapter);
   const pur2 = await allocatePurchaseNumber(purAdapter);
-  check("purchase_monotonic", pur1 === "PUR-0001" && pur2 === "PUR-0002");
+  check("purchase_monotonic", pur1 === "PUR-001" && pur2 === "PUR-002");
   check("purchase_namespace", purAdapter.getLastValue(PURCHASE_COUNTER_NAMESPACE) === 2);
 
   const bigPur = createInMemoryBusinessRefCounterAdapter({ [PURCHASE_COUNTER_NAMESPACE]: 9999 });
@@ -55,16 +55,16 @@ async function run() {
   check("purchase_10000", pur10000 === "PUR-10000");
 
   const lotAdapter = createInMemoryBusinessRefCounterAdapter();
-  const lotA1 = await allocateMaterialLotCode(lotAdapter, { purchaseNumber: "PUR-0001" });
-  const lotA2 = await allocateMaterialLotCode(lotAdapter, { purchaseNumber: "PUR-0001" });
-  check("lot_per_purchase_seq", lotA1.lotCode === "LOT-PUR-0001-001" && lotA2.lotCode === "LOT-PUR-0001-002");
+  const lotA1 = await allocateMaterialLotCode(lotAdapter, { purchaseNumber: "PUR-001" });
+  const lotA2 = await allocateMaterialLotCode(lotAdapter, { purchaseNumber: "PUR-001" });
+  check("lot_per_purchase_seq", lotA1.lotCode === "LOT-PUR-001-001" && lotA2.lotCode === "LOT-PUR-001-002");
   check(
     "lot_namespace_purchase",
-    lotA1.namespace === materialLotCounterNamespace("PUR-0001"),
+    lotA1.namespace === materialLotCounterNamespace("PUR-001"),
   );
 
-  const lotB1 = await allocateMaterialLotCode(lotAdapter, { purchaseNumber: "PUR-0002" });
-  check("lot_other_purchase_restarts", lotB1.lotCode === "LOT-PUR-0002-001");
+  const lotB1 = await allocateMaterialLotCode(lotAdapter, { purchaseNumber: "PUR-002" });
+  check("lot_other_purchase_restarts", lotB1.lotCode === "LOT-PUR-002-001");
 
   const orphan1 = await allocateMaterialLotCode(lotAdapter, { purchaseNumber: null });
   const orphan2 = await allocateMaterialLotCode(lotAdapter, { purchaseNumber: "" });
@@ -112,22 +112,22 @@ async function run() {
 
   check(
     "format_purchase_prefers_purchase_number",
-    formatPurchaseBusinessRef({ id: 9, purchaseNumber: "PUR-0001", billNumber: "PUR-87282006" }) === "PUR-0001",
+    formatPurchaseBusinessRef({ id: 9, purchaseNumber: "PUR-001", billNumber: "PUR-87282006" }) === "PUR-001",
   );
   check(
     "format_purchase_bill_fallback",
     formatPurchaseBusinessRef({ id: 442, billNumber: "PUR-87282006" }) === "PUR-87282006",
   );
-  check("format_purchase_id_fallback", formatPurchaseBusinessRef({ id: 7 }) === "PUR-7");
+  check("format_purchase_id_fallback_empty", formatPurchaseBusinessRef({ id: 7 }) === "");
 
   check(
     "format_lot_prefers_lot_code",
     formatMaterialLotBusinessRef({
       id: 421,
-      lotCode: "LOT-PUR-0001-001",
+      lotCode: "LOT-PUR-001-001",
       materialName: "Dhechka",
       purchaseReference: "PUR-87282006",
-    }).primary === "LOT-PUR-0001-001",
+    }).primary === "LOT-PUR-001-001",
   );
   check(
     "format_lot_legacy_fallback",

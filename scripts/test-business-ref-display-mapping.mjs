@@ -16,7 +16,7 @@ function check(name, ok, detail = "") {
 
 check(
   "purchase_prefers_purchase_number",
-  formatPurchaseBusinessRef({ id: 99, purchaseNumber: "PUR-0006", billNumber: "PUR-87282006" }) === "PUR-0006",
+  formatPurchaseBusinessRef({ id: 99, purchaseNumber: "PUR-006", billNumber: "PUR-87282006" }) === "PUR-006",
 );
 check(
   "purchase_bill_fallback",
@@ -27,10 +27,10 @@ check(
   "lot_prefers_lot_code",
   formatMaterialLotBusinessRef({
     id: 3,
-    lotCode: "LOT-PUR-0006-001",
+    lotCode: "LOT-PUR-006-001",
     materialName: "Gold scrap",
     purchaseReference: "PUR-87282006",
-  }).primary === "LOT-PUR-0006-001",
+  }).primary === "LOT-PUR-006-001",
 );
 
 check(
@@ -39,7 +39,7 @@ check(
 );
 check(
   "movement_purchase_ref",
-  formatMovementBusinessRef({ id: 1, reference: "PUR-0007", movementType: "purchase_restock" }) === "PUR-0007",
+  formatMovementBusinessRef({ id: 1, reference: "PUR-007", movementType: "purchase_restock" }) === "PUR-007",
 );
 
 const prod = formatProductBusinessRef({

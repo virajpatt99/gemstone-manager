@@ -36,17 +36,16 @@ check(
 );
 
 const gst = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/gst-invoice.ts"), "utf8");
-check("invoice_no_from_sale_id_helper", gst.includes("export function invoiceNoFromSaleId"));
+check("resolve_sale_invoice_helper", gst.includes("export function resolveSaleInvoiceNo"));
 check(
-  "invoice_format_mlj_pad6",
-  gst.includes("MLJ-${String(id).padStart(6, \"0\")}")
-    || gst.includes("MLJ-${String(id).padStart(6, '0')}"),
+  "invoice_no_longer_invents_from_id",
+  !gst.includes("MLJ-${String(id).padStart(3, \"0\")}") &&
+    !gst.includes("MLJ-${String(id).padStart(3, '0')}"),
 );
 check("custom_order_sale_link_helper", gst.includes("export function formatCustomOrderSaleLinkLabel"));
 check(
-  "custom_order_sale_link_uses_db_id_and_invoice",
-  gst.includes("`#${id} · ${invoiceNoFromSaleId(id)}`")
-    || gst.includes("#${id} · ${invoiceNoFromSaleId(id)}"),
+  "custom_order_sale_link_uses_stored_or_id",
+  gst.includes("return inv ? `#${id} · ${inv}` : `#${id}`"),
 );
 
 const salesNew = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/sales/new.tsx"), "utf8");
@@ -77,8 +76,8 @@ check(
 );
 
 const prepare = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/prepareProductImageUpload.ts"), "utf8");
-check("prepare_max_edge", prepare.includes("MAX_EDGE_PX = 1920"));
-check("prepare_jpeg_quality", prepare.includes("JPEG_QUALITY = 0.88"));
+check("prepare_max_edge", prepare.includes("MAX_EDGE_PX = 1600"));
+check("prepare_jpeg_quality", prepare.includes("JPEG_QUALITY = 0.8"));
 
 const uploadLib = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/productImageUpload.ts"), "utf8");
 check("upload_posts_to_product_image_route", uploadLib.includes('"/api/upload/image"'));

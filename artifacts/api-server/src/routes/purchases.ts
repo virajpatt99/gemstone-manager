@@ -7,6 +7,7 @@ import {
   productsTable,
   materialStockLotsTable,
 } from "@workspace/db";
+import { appendProductImageUrls, listProductImages } from "../lib/productImages";
 import { eq, desc, and, or, ilike, gte, lte, sql, inArray, sum } from "drizzle-orm";
 import { requireRole, requireStaff } from "../middlewares/auth";
 import { logger } from "../lib/logger";
@@ -116,6 +117,16 @@ async function enrichPurchase(p: typeof purchasesTable.$inferSelect) {
     recordedByName = (userRes.rows[0] as { name?: string } | undefined)?.name ?? null;
   }
 
+  const productIds = [
+    ...new Set(items.map((it) => it.productId).filter((id): id is number => id != null && id > 0)),
+  ];
+  const imagesByProduct = new Map<number, Awaited<ReturnType<typeof listProductImages>>>();
+  await Promise.all(
+    productIds.map(async (pid) => {
+      imagesByProduct.set(pid, await listProductImages(pid));
+    }),
+  );
+
   return {
     ...p,
     supplier_name: p.supplierName,
@@ -144,6 +155,7 @@ async function enrichPurchase(p: typeof purchasesTable.$inferSelect) {
       material_lot_status: it.materialLotStatus,
       material_lot_name: it.materialLotName,
       material_lot_code: it.materialLotCode,
+      productImages: it.productId != null ? (imagesByProduct.get(it.productId) ?? []) : [],
     })),
   };
 }
@@ -243,7 +255,8 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
     }
 
     const recordedBy = req.session.user?.id ?? null;
-    const autoBill = billNumber?.trim() || `PUR-${Date.now().toString().slice(-8)}`;
+    // Supplier bill is optional — never invent a PUR-/timestamp fallback.
+    const supplierBillNumber = String(billNumber ?? "").trim() || null;
 
     // Pre-validate all lines before transaction.
     for (const it of lineItems) {
@@ -398,7 +411,7 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
       const purchaseNumber = await allocatePurchaseNumber(refCounter);
 
       const [created] = await tx.insert(purchasesTable).values({
-        billNumber: autoBill,
+        billNumber: supplierBillNumber,
         purchaseNumber,
         purchaseDate,
         supplierName: supplierName.trim(),
@@ -479,9 +492,23 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
           await tx.update(productsTable).set({ barcode: assignedBarcode }).where(eq(productsTable.id, product.id));
           productId = product.id;
           stockAdds.set(productId, (stockAdds.get(productId) ?? 0) + pcs);
+
+          const imageUrls: string[] = Array.isArray(it.imageUrls)
+            ? it.imageUrls
+            : Array.isArray(it.image_urls)
+              ? it.image_urls
+              : [];
+          await appendProductImageUrls(tx, product.id, imageUrls);
         } else if (intake === "restock") {
           productId = it.productId as number;
           stockAdds.set(productId, (stockAdds.get(productId) ?? 0) + pcs);
+          // Optional photos for an existing SKU — never create a new product; skip duplicate URLs.
+          const imageUrls: string[] = Array.isArray(it.imageUrls)
+            ? it.imageUrls
+            : Array.isArray(it.image_urls)
+              ? it.image_urls
+              : [];
+          await appendProductImageUrls(tx, productId, imageUrls);
         }
 
         const [purchaseItem] = await tx.insert(purchaseItemsTable).values({
@@ -562,10 +589,14 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
         if (!row) throw new DomainError("PRODUCT_NOT_FOUND", `Product ${productId} not found`);
         const beforeQty = row.quantity;
         const newQty = beforeQty + addQty;
-        await tx.update(productsTable).set({
-          quantity: newQty,
-          status: statusFromQuantity(newQty),
-        }).where(eq(productsTable.id, productId));
+        await tx.execute(sql`
+          UPDATE products
+          SET quantity = ${newQty},
+              status = ${statusFromQuantity(newQty)},
+              original_stocked_quantity = GREATEST(original_stocked_quantity, 0) + ${addQty},
+              updated_at = NOW()
+          WHERE id = ${productId}
+        `);
         await insertStockMovement(tx, {
           movementType: "purchase_restock",
           entityType: "purchase",
@@ -587,7 +618,12 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
         "purchase_created",
         "purchase",
         created.id,
-        { billNumber: autoBill, totalAmount: String(serverTotal), itemCount: lineItems.length },
+        {
+          purchaseNumber,
+          billNumber: supplierBillNumber,
+          totalAmount: String(serverTotal),
+          itemCount: lineItems.length,
+        },
       );
 
       if (paid > 0) {

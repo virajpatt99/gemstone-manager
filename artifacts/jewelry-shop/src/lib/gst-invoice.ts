@@ -52,8 +52,11 @@ const SHOP = {
 export const JEWELLERY_HSN_CODE = "7113";
 const DEFAULT_HSN_CODE = JEWELLERY_HSN_CODE;
 
-const fmtPlain = (v: number) =>
-  v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Display-only whole-rupee formatting (half-up). Storage remains 2dp. */
+const fmtPlain = (v: number) => {
+  const rounded = v >= 0 ? Math.round(v) : -Math.round(-v);
+  return rounded.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+};
 
 const fmtWt = (v: number) =>
   v.toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -384,6 +387,8 @@ export function buildInvoiceFieldValues(sale: InvoiceSnapshot, lang: Language): 
 }
 
 function renderHeader(mljLogo: string, bisLogo: string): string {
+  // First-page header: approved 3-column layout (logo | shop text + locality/address | BIS).
+  // Duplicate-name removal applies to the second-page header only.
   return `<div class="inv-header">
     <img class="inv-mlj-logo" src="${escapeHtml(mljLogo)}" alt="MLJ" />
     <div>
@@ -392,8 +397,7 @@ function renderHeader(mljLogo: string, bisLogo: string): string {
       <div class="inv-shop-contact">${escapeHtml(SHOP.address)}<br/>${escapeHtml(SHOP.phone)}</div>
     </div>
     <img class="inv-bis" src="${escapeHtml(bisLogo)}" alt="BIS Hallmark" />
-  </div>
-  <div class="inv-categories">${escapeHtml(SHOP.categories)}</div>`;
+  </div>`;
 }
 
 /** Short product label for the HUID list (sale-line name; not catalog remapping). */
@@ -628,9 +632,7 @@ function renderBackPage(mljLogo: string): string {
   return `<div class="invoice-page invoice-page-back">
     <div class="inv-back-doc">
       <div class="inv-back-header">
-        <img class="inv-back-logo" src="${escapeHtml(mljLogo)}" alt="MLJ" width="72" height="72" />
-        <div class="inv-back-shop-name">${escapeHtml(INVOICE_BACK_SHOP.nameLine1)}</div>
-        <div class="inv-back-shop-sub">${escapeHtml(INVOICE_BACK_SHOP.nameLine2)}</div>
+        <img class="inv-back-logo" src="${escapeHtml(mljLogo)}" alt="Mavji Laxman Jewellers" width="120" height="64" />
         <div class="inv-back-tagline">${escapeHtml(INVOICE_BACK_SHOP.tagline)}</div>
       </div>
       <div class="inv-back-body">
@@ -707,6 +709,7 @@ function renderFrontPage(
 
 export function buildInvoiceHtml(sale: InvoiceSnapshot, lang: Language = "en"): string {
   const L = getInvoiceLabels(lang);
+  // Transparent gold mark on both pages (no fabric plate background).
   const mljLogo = assetUrl(MLJ_LOGO_ASSET);
   const bisLogo = assetUrl(BIS_LOGO_ASSET);
   const frontPages = planFrontPages(sale.items).map((plan) =>
@@ -819,19 +822,34 @@ export function printGSTInvoice(sale: InvoiceSnapshot, lang: Language = "en"): b
   return true;
 }
 
-export function invoiceNoFromSaleId(id: number): string {
-  // Canonical customer-facing invoice no. Legacy SALE-{id} remains on movements/historical_bills.
-  return `MLJ-${String(id).padStart(6, "0")}`;
+/**
+ * @deprecated Do not invent invoice numbers from database IDs.
+ * Prefer {@link resolveSaleInvoiceNo} with the stored `invoice_number`.
+ */
+export function invoiceNoFromSaleId(_id: number): string {
+  return "";
+}
+
+/** Stored `invoice_number` only — never invents `MLJ-{database id}`. */
+export function resolveSaleInvoiceNo(sale: {
+  id?: number;
+  invoiceNumber?: string | null;
+  invoice_number?: string | null;
+}): string {
+  return String(sale.invoiceNumber ?? sale.invoice_number ?? "").trim();
 }
 
 /**
- * Custom Orders list/detail "View Sale Details #N" uses the sales table primary key (serial),
- * not a separate invoice counter. The printable invoice number is invoiceNoFromSaleId(N).
+ * Custom Orders list/detail sale link: database id for navigation, plus stored invoice when known.
  */
-export function formatCustomOrderSaleLinkLabel(saleId: number): string {
+export function formatCustomOrderSaleLinkLabel(
+  saleId: number,
+  invoiceNumber?: string | null,
+): string {
   const id = Number(saleId);
   if (!Number.isFinite(id) || id <= 0) return "";
-  return `#${id} · ${invoiceNoFromSaleId(id)}`;
+  const inv = String(invoiceNumber ?? "").trim();
+  return inv ? `#${id} · ${inv}` : `#${id}`;
 }
 
 export function invoiceNoFromExchangeNumber(exchangeNumber: string): string {
@@ -931,7 +949,11 @@ export function invoiceFromSavedSale(s: any, customer?: any, lang: Language = "e
       makingChargeAmount: parseFloat(String(it.makingChargeAmount)) || 0,
       taxableValue: parseFloat(String(it.taxableValue)) || 0,
       gstAmount: parseFloat(String(it.gstAmount)) || 0,
-      metalRate: parseFloat(String(s.metal_rate ?? s.metalRate)) || 0,
+      metalRate: (() => {
+        const lineRate = parseFloat(String(it.metalRate ?? it.metal_rate ?? ""));
+        if (Number.isFinite(lineRate) && lineRate > 0) return lineRate;
+        return parseFloat(String(s.metal_rate ?? s.metalRate)) || 0;
+      })(),
       // Only pass HSN / barcode when snapshotted on the sale line — never invent for legacy rows.
       hsnCode: storedHsn != null && String(storedHsn).trim() !== "" ? String(storedHsn).trim() : undefined,
       barcode: (() => {
@@ -955,7 +977,7 @@ export function invoiceFromSavedSale(s: any, customer?: any, lang: Language = "e
   const advancePaid = parseFloat(String(s.advancePaid)) || 0;
   // Prefer API-enriched fields (already snapshot-aware) then optional customer arg.
   const snapshot: InvoiceSnapshot = {
-    invoiceNo: invoiceNoFromSaleId(s.id),
+    invoiceNo: resolveSaleInvoiceNo(s),
     date: s.saleDate ?? new Date().toISOString().split("T")[0],
     customer: {
       name: s.customerName ?? customer?.name ?? L.customerFallback,
@@ -967,7 +989,8 @@ export function invoiceFromSavedSale(s: any, customer?: any, lang: Language = "e
       customerId: s.customerId ?? customer?.id ?? null,
     },
     items,
-    metalRate: parseFloat(String(s.metal_rate ?? s.metalRate)) || 0,
+    metalRate: items.find((it: InvoiceItem) => (it.metalRate ?? 0) > 0)?.metalRate
+      ?? (parseFloat(String(s.metal_rate ?? s.metalRate)) || 0),
     subtotal,
     gst,
     total,

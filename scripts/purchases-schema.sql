@@ -5,7 +5,7 @@
 
 CREATE TABLE IF NOT EXISTS purchases (
   id serial PRIMARY KEY,
-  bill_number text NOT NULL,
+  bill_number text,
   purchase_date date NOT NULL,
   supplier_name text NOT NULL,
   supplier_mobile text,

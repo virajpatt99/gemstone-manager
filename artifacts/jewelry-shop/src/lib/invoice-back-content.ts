@@ -1,6 +1,9 @@
 /** Static back-page content — preserved from approved invoice-back artwork. */
 
-export const MLJ_LOGO_ASSET = "logo.jpeg";
+/** Transparent gold mark — preferred on light invoice paper and dark UI. */
+export const MLJ_LOGO_ASSET = "mlj-logo-transparent.png";
+/** Full fabric plate (normal logo) — available for dark/branded panels. */
+export const MLJ_LOGO_PLATE_ASSET = "logo.jpeg";
 export const BIS_LOGO_ASSET = "bis-logo.png";
 
 export const INVOICE_BACK_SHOP = {

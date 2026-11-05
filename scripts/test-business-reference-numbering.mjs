@@ -62,7 +62,8 @@ check("product_gr10000", formatProductDisplayCode("GR", 10000) === "GR10000");
 check("product_gr12345", formatProductDisplayCode("GR", 12345) === "GR12345");
 check("product_gr100000", formatProductDisplayCode("GR", 100000) === "GR100000");
 
-check("pur_0001", formatPurchaseDisplayNumber(1) === "PUR-0001");
+check("pur_001", formatPurchaseDisplayNumber(1) === "PUR-001");
+check("pur_009", formatPurchaseDisplayNumber(9) === "PUR-009");
 check("pur_9999", formatPurchaseDisplayNumber(9999) === "PUR-9999");
 check("pur_10000", formatPurchaseDisplayNumber(10000) === "PUR-10000");
 check("pur_12345", formatPurchaseDisplayNumber(12345) === "PUR-12345");
@@ -73,11 +74,11 @@ check(
 );
 check(
   "lot_seq_1000",
-  formatMaterialLotDisplayCode({ sequence: 1000, purchaseDisplayNumber: "PUR-0001" }) === "LOT-PUR-0001-1000",
+  formatMaterialLotDisplayCode({ sequence: 1000, purchaseDisplayNumber: "PUR-001" }) === "LOT-PUR-001-1000",
 );
 
 check("timestamp_pur", isTimestampPurchaseBillNumber("PUR-87282006") === true);
-check("sequential_pur_not_timestamp", isTimestampPurchaseBillNumber("PUR-0001") === false);
+check("sequential_pur_not_timestamp", isTimestampPurchaseBillNumber("PUR-001") === false);
 check("pur_10000_not_timestamp", isTimestampPurchaseBillNumber("PUR-10000") === false);
 
 const mockTypes = [
@@ -157,7 +158,7 @@ dupAnalysis.duplicateDisplayCodes.push({ code: "GR0001", productIds: [1, 2] });
 check("dup_detection_fixture", dupAnalysis.duplicateDisplayCodes.length === 1);
 
 const purchases = proposePurchaseMappings([{ id: 442, bill_number: "PUR-87282006" }]);
-check("backfill_pur", purchases[0].proposed_purchase_number === "PUR-0001");
+check("backfill_pur", purchases[0].proposed_purchase_number === "PUR-001");
 check("legacy_bill_kept", purchases[0].legacy_bill_preserved === "PUR-87282006");
 
 const analysis = analyzeBackfillDryRun(products, purchases, [], []);

@@ -1,5 +1,5 @@
 /**
- * Build PWA / favicon PNGs from public/logo.jpeg (official MLJ shop logo).
+ * Build PWA / favicon PNGs from public/mlj-logo-transparent.png (official MLJ mark).
  * Run: node ./scripts/generate-mlj-pwa-icons.mjs
  */
 import path from "node:path";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const logoPath = path.join(root, "public", "logo.jpeg");
+const logoPath = path.join(root, "public", "mlj-logo-transparent.png");
 const publicDir = path.join(root, "public");
 
 /** Espresso background aligned with app dark theme */
@@ -17,7 +17,7 @@ async function iconWithPadding(size, paddingRatio, outName) {
   const padding = Math.round(size * paddingRatio);
   const inner = size - padding * 2;
   const logo = await sharp(logoPath)
-    .resize(inner, inner, { fit: "contain", background: BG })
+    .resize(inner, inner, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png()
     .toBuffer();
 
