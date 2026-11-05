@@ -319,6 +319,8 @@ export interface Sale {
   /** @nullable */
   notes?: string | null;
   status?: SaleStatus;
+  /** Stored customer-facing invoice number (MLJ-028…). @nullable */
+  invoiceNumber?: string | null;
   items?: SaleItem[];
   createdAt: string;
 }
@@ -500,6 +502,7 @@ search?: string;
 
 export type ListSalesParams = {
 status?: string;
+q?: string;
 };
 
 export type ListBillsParams = {

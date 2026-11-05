@@ -1,8 +1,8 @@
 /** Skip re-encode below this size (already small enough for upload). */
-const SKIP_PREPARE_MAX_BYTES = 450_000;
+const SKIP_PREPARE_MAX_BYTES = 350_000;
 /** Re-encode when longest edge exceeds this (phone originals are often 3000px+). */
-const MAX_EDGE_PX = 1920;
-const JPEG_QUALITY = 0.88;
+const MAX_EDGE_PX = 1600;
+const JPEG_QUALITY = 0.8;
 
 export type PreparedProductImage = {
   blob: Blob;
@@ -36,14 +36,19 @@ export async function prepareProductImageForUpload(file: File): Promise<Prepared
 
   let bitmap: ImageBitmap | null = null;
   try {
-    bitmap = await createImageBitmap(file);
+    // Prefer EXIF orientation when the browser supports it (faster correct upright photos).
+    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" } as ImageBitmapOptions);
   } catch {
-    return { blob: file, fileName: file.name, previewUrl, prepared: false };
+    try {
+      bitmap = await createImageBitmap(file);
+    } catch {
+      return { blob: file, fileName: file.name, previewUrl, prepared: false };
+    }
   }
 
   const { width, height } = bitmap;
   const longest = Math.max(width, height);
-  if (longest <= MAX_EDGE_PX && file.size <= 2 * 1024 * 1024) {
+  if (longest <= MAX_EDGE_PX && file.size <= 1.25 * 1024 * 1024) {
     bitmap.close();
     return { blob: file, fileName: file.name, previewUrl, prepared: false };
   }

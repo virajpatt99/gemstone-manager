@@ -2,13 +2,17 @@ import {
   formatMaterialLotDisplayCode,
   formatProductDisplayCode,
   formatPurchaseDisplayNumber,
+  formatSaleInvoiceNumber,
   resolveProductDisplayPrefix,
   type NumberingJewelleryCategory,
   type ProductDisplayPrefix,
 } from "./businessReferenceNumbering";
 
-/** Counter namespace for sequential purchase numbers (`PUR-0001`, …). Independent of product prefix namespaces. */
+/** Counter namespace for sequential purchase numbers (`PUR-009`, …). Independent of product prefix namespaces. */
 export const PURCHASE_COUNTER_NAMESPACE = "PUR";
+
+/** Counter namespace for sequential sale invoice numbers (`MLJ-028`, …). */
+export const SALE_INVOICE_COUNTER_NAMESPACE = "MLJ";
 
 /** Counter namespace for material lots without a linked purchase (`LOT-001`, …). */
 export const MATERIAL_LOT_ORPHAN_COUNTER_NAMESPACE = "LOT:ORPHAN";
@@ -62,6 +66,11 @@ export async function allocateProductDisplayCode(
 export async function allocatePurchaseNumber(adapter: BusinessRefCounterAdapter): Promise<string> {
   const sequence = await adapter.reserveNext(PURCHASE_COUNTER_NAMESPACE);
   return formatPurchaseDisplayNumber(sequence);
+}
+
+export async function allocateSaleInvoiceNumber(adapter: BusinessRefCounterAdapter): Promise<string> {
+  const sequence = await adapter.reserveNext(SALE_INVOICE_COUNTER_NAMESPACE);
+  return formatSaleInvoiceNumber(sequence);
 }
 
 export async function allocateMaterialLotCode(

@@ -332,10 +332,12 @@ export function emptyCatalogPieceCount(): CatalogPieceCount {
   return { products: 0, pieces: 0 };
 }
 
-/** Sold HUID piece. Matches the catalogue Available / Sold out split. */
+/**
+ * Sold / out-of-stock catalogue piece (HUID or quantity-tracked).
+ * Zero remaining quantity or status `sold` → Sold Products / Out of Stock.
+ */
 export function isSoldCatalogPiece(product: ProductLike | null | undefined): boolean {
-  const huid = String(product?.huid ?? "").trim();
-  if (!huid) return false;
+  if (!product) return false;
   return productQuantityOf(product) <= 0 || String(product?.status ?? "").trim() === "sold";
 }
 

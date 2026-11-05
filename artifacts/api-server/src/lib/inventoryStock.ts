@@ -1,4 +1,4 @@
-import { and, eq, isNull, lte, notInArray, or, type SQL } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { productsTable } from "@workspace/db";
 import {
   isInventoryCatalogProduct,
@@ -24,11 +24,22 @@ export function inventoryCatalogWhere(): SQL {
   )!;
 }
 
-/** Home dashboard low-stock alerts: restock candidates only (matches inventory catalog rules). */
+/**
+ * Home dashboard low-stock alerts — Option A:
+ * original_stocked_quantity > 2, remaining qty 1 or 2, still in_stock.
+ */
 export function lowStockAlertWhere(): SQL {
   return and(
+    gt(productsTable.quantity, 0),
     lte(productsTable.quantity, 2),
+    gt(productsTable.originalStockedQuantity, 2),
     eq(productsTable.status, "in_stock"),
     inventoryCatalogWhere(),
   )!;
+}
+
+/** SQL fragment for bumping original stocked qty on positive intake (never decreases). */
+export function bumpOriginalStockedQuantitySql(addedPcs: number): SQL {
+  const n = Math.max(0, Math.floor(addedPcs));
+  return sql`GREATEST(original_stocked_quantity, 0) + ${n}`;
 }

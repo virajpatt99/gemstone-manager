@@ -24,8 +24,8 @@ check("parse_product_gr", parseStoredProductDisplayCode("GR0042")?.sequence === 
 check("parse_purchase_pur", parseStoredPurchaseNumber("PUR-0012") === 12);
 check(
   "parse_lot_linked",
-  parseStoredMaterialLotCode("LOT-PUR-0003-007")?.namespace === "LOT:PUR-0003" &&
-    parseStoredMaterialLotCode("LOT-PUR-0003-007")?.sequence === 7,
+  parseStoredMaterialLotCode("LOT-PUR-003-007")?.namespace === "LOT:PUR-003" &&
+    parseStoredMaterialLotCode("LOT-PUR-003-007")?.sequence === 7,
 );
 check(
   "parse_lot_orphan",
@@ -34,7 +34,7 @@ check(
 
 check(
   "lot_skip_has_code",
-  isMaterialLotEligibleForLotCodeBackfill({ id: 1, purchase_id: 1, lot_code: "LOT-PUR-0001-001" }) === false,
+  isMaterialLotEligibleForLotCodeBackfill({ id: 1, purchase_id: 1, lot_code: "LOT-PUR-001-001" }) === false,
 );
 
 const purchases = proposePurchaseMappings([{ id: 1, bill_number: "LEG-1" }]);
@@ -62,7 +62,7 @@ const seeds = buildCounterNamespaceSeeds(products, purchases, lots, {
 const seq = (ns) => seeds.find((s) => s.namespace === ns)?.finalSequence;
 check("seed_pur_max", seq("PUR") === 50);
 check("seed_gr_max", seq("GR") === 9999);
-check("seed_lot_purchase_linked", seq("LOT:PUR-0001") === 1);
+check("seed_lot_purchase_linked", seq("LOT:PUR-001") === 1);
 check("seed_lot_existing_purchase", seq("LOT:PUR-0099") === 5);
 check("seed_lot_orphan", seq("LOT:ORPHAN") === 2);
 

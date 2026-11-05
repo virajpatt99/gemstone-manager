@@ -106,6 +106,13 @@ export type Translations = {
   paymentSection: string; savePurchase: string; recordPurchase: string; searchSupplierPh: string;
   searchProductRestock: string; newProductLine: string; newProduct: string; attachPurchaseBill: string;
   documentAttached: string; billNoAuto: string; purchaseDetails: string; viewDocument: string;
+  /** Optional supplier invoice / bill reference (not our internal PUR-###). */
+  supplierBillNumber: string;
+  supplierBillOptionalPh: string;
+  /** Our sequential purchase number (PUR-009…). */
+  purchaseNumberInternal: string;
+  purchaseNumberAssignedOnSave: string;
+  notProvided: string;
   amountPaidLabel: string; fixedCharge: string; percentCharge: string; lineTotal: string;
   purchaseRate: string; grossWt: string; netWt: string; grossWtPerPiece: string; netWtPerPiece: string;
   pcs: string; pcSingular: string; weightTotalLabel: string; gold: string; silver: string;
@@ -320,6 +327,7 @@ export type Translations = {
   // Sales form extended
   validNetWeightRequired: string; noCustomersFor: string; tapUploadPhoto: string;
   chooseFromGallery: string; takePhoto: string; useThisPhoto: string; retakePhoto: string; chooseAgain: string; cameraFallbackHint: string;
+  capturePhoto: string; cameraStarting: string; cameraPermissionDenied: string; cameraUnavailable: string; cameraUnsupported: string;
   customOrderScreenshot: string; customOrderDesignReference: string; customOrderNoPhoto: string;
   customOrderHandoverPhotoKept: string; customOrderPhotoNeedsProduct: string;
   grossWtField: string; netWtField: string; makingChargeField: string;
@@ -451,14 +459,19 @@ const en: Translations = {
   pageNotFound: "Page not found", goHome: "Go Home",
   newPurchase: "New Purchase", supplier: "Seller / Source", supplierNamePh: "Seller / source name *",
   itemsSection: "Items", paymentSection: "Payment", savePurchase: "Save Purchase",
-  recordPurchase: "Record Purchase", searchSupplierPh: "Search seller, bill no., purchase no…",
+  recordPurchase: "Record Purchase", searchSupplierPh: "Search seller, purchase no., supplier bill…",
   searchProductRestock: "Search existing product to restock…", newProductLine: "New product line",
   newProduct: "New Product", attachPurchaseBill: "Attach bill/photo (optional)",
   attachBillOptional: "Supporting document only — not required for individual sellers.",
   purchaseAdjustment: "Purchase adjustment", purchaseAdjustmentHint: "Optional adjustment amount for this line (not a sales making charge).",
   purchaseGstZero: "No GST", purchaseGstOptional: "Purchase GST (%)",
   barcodeAutoHint: "Barcode will be generated automatically when saved.",
-  documentAttached: "Document attached ✓", billNoAuto: "Bill no (auto)", purchaseDetails: "Purchase Details",
+  documentAttached: "Document attached ✓", billNoAuto: "Supplier bill number (optional)", purchaseDetails: "Purchase Details",
+  supplierBillNumber: "Supplier Bill Number",
+  supplierBillOptionalPh: "Supplier bill number (optional)",
+  purchaseNumberInternal: "Purchase No.",
+  purchaseNumberAssignedOnSave: "Assigned automatically when saved (PUR-009, PUR-010, …).",
+  notProvided: "Not provided",
   viewDocument: "View attached document", amountPaidLabel: "Amount paid", fixedCharge: "Fixed charge",
   percentCharge: "% charge", lineTotal: "Line total", purchaseRate: "Purchase rate/g *",
   grossWt: "Gross wt (g)", netWt: "Net wt (g)",
@@ -830,6 +843,11 @@ const en: Translations = {
   retakePhoto: "Retake",
   chooseAgain: "Choose again",
   cameraFallbackHint: "If the camera does not open, choose Gallery.",
+  capturePhoto: "Capture photo",
+  cameraStarting: "Starting camera…",
+  cameraPermissionDenied: "Camera permission denied. Allow camera access in browser settings, or use Gallery.",
+  cameraUnavailable: "No camera is available on this device. Use Gallery to pick a photo.",
+  cameraUnsupported: "This browser cannot open a live camera. Use Gallery to pick a photo.",
   customOrderScreenshot: "Design Reference",
   customOrderDesignReference: "Design Reference",
   customOrderNoPhoto: "No photo attached to this order",
@@ -980,14 +998,19 @@ const gu: Translations = {
   pageNotFound: "પાનું મળ્યું નથી", goHome: "હોમ પર જાઓ",
   newPurchase: "નવી ખરીદી", supplier: "વિક્રેતા / સ્ત્રોત", supplierNamePh: "વિક્રેતા / સ્ત્રોત નામ *",
   itemsSection: "વસ્તુઓ", paymentSection: "ચુકવણી", savePurchase: "ખરીદી સાચવો",
-  recordPurchase: "ખરીદી નોંધો", searchSupplierPh: "વિક્રેતા, બિલ નં. શોધો…",
+  recordPurchase: "ખરીદી નોંધો", searchSupplierPh: "વિક્રેતા, ખરીદી નં., સપ્લાયર બિલ…",
   searchProductRestock: "રિસ્ટોક માટે ઉત્પાદન શોધો…", newProductLine: "નવી ઉત્પાદન લાઇન",
   newProduct: "નવું ઉત્પાદન", attachPurchaseBill: "બિલ/ફોટો જોડો (વૈકલ્પિક)",
   attachBillOptional: "આધાર દસ્તાવેજ માત્ર — વ્યક્તિગત વિક્રેતા માટે જરૂરી નથી.",
   purchaseAdjustment: "ખરીદી સમાયોજન", purchaseAdjustmentHint: "આ લાઇન માટે વૈકલ્પિક સમાયોજન રકમ (વેચાણનો મેકિંગ ચાર્જ નહીં).",
   purchaseGstZero: "GST નથી", purchaseGstOptional: "ખરીદી GST (%)",
   barcodeAutoHint: "સાચવતી વખતે બારકોડ આપમેળે બને છે.",
-  documentAttached: "દસ્તાવેજ જોડાયો ✓", billNoAuto: "બિલ નં. (ઓટો)", purchaseDetails: "ખરીદી વિગત",
+  documentAttached: "દસ્તાવેજ જોડાયો ✓", billNoAuto: "સપ્લાયર બિલ નં. (વૈકલ્પિક)", purchaseDetails: "ખરીદી વિગત",
+  supplierBillNumber: "સપ્લાયર બિલ નંબર",
+  supplierBillOptionalPh: "સપ્લાયર બિલ નં. (વૈકલ્પિક)",
+  purchaseNumberInternal: "ખરીદી નં.",
+  purchaseNumberAssignedOnSave: "સાચવતી વખતે આપમેળે આપવામાં આવે (PUR-009, PUR-010, …).",
+  notProvided: "આપેલ નથી",
   viewDocument: "જોડાયેલ દસ્તાવેજ જુઓ", amountPaidLabel: "ચૂકવેલ રકમ", fixedCharge: "નિશ્ચિત ચાર્જ",
   percentCharge: "% ચાર્જ", lineTotal: "લાઇન કુલ", purchaseRate: "ખરીદી દર/ગ્રા *",
   grossWt: "કુલ વજન (ગ્રા)", netWt: "શુદ્ધ વજન (ગ્રા)",
@@ -1358,6 +1381,11 @@ const gu: Translations = {
   retakePhoto: "ફરી લો",
   chooseAgain: "ફરી પસંદ કરો",
   cameraFallbackHint: "કૅમેરા ન ખુલે તો ગેલેરી પસંદ કરો.",
+  capturePhoto: "ફોટો કેપ્ચર કરો",
+  cameraStarting: "કૅમેરા શરૂ થઈ રહ્યો છે…",
+  cameraPermissionDenied: "કૅમેરા પરવાનગી નથી. બ્રાઉઝર સેટિંગમાં કૅમેરા મંજૂર કરો, અથવા ગેલેરી વાપરો.",
+  cameraUnavailable: "આ ડિવાઇસ પર કૅમેરા ઉપલબ્ધ નથી. ગેલેરીમાંથી ફોટો પસંદ કરો.",
+  cameraUnsupported: "આ બ્રાઉઝર લાઇવ કૅમેરા ખોલી શકતું નથી. ગેલેરી વાપરો.",
   customOrderScreenshot: "ડિઝાઇન રેફરન્સ",
   customOrderDesignReference: "ડિઝાઇન રેફરન્સ",
   customOrderNoPhoto: "આ ઓર્ડર સાથે કોઈ ફોટો નથી",
@@ -1508,14 +1536,19 @@ const hi: Translations = {
   pageNotFound: "पृष्ठ नहीं मिला", goHome: "होम पर जाएं",
   newPurchase: "नई खरीदारी", supplier: "विक्रेता / स्रोत", supplierNamePh: "विक्रेता / स्रोत नाम *",
   itemsSection: "वस्तुएं", paymentSection: "भुगतान", savePurchase: "खरीदारी सहेजें",
-  recordPurchase: "खरीदारी दर्ज करें", searchSupplierPh: "विक्रेता, बिल नं. खोजें…",
+  recordPurchase: "खरीदारी दर्ज करें", searchSupplierPh: "विक्रेता, खरीद नं., सप्लायर बिल…",
   searchProductRestock: "रीस्टॉक के लिए उत्पाद खोजें…", newProductLine: "नई उत्पाद लाइन",
   newProduct: "नया उत्पाद", attachPurchaseBill: "बिल/फोटो जोड़ें (वैकल्पिक)",
   attachBillOptional: "केवल सहायक दस्तावेज़ — व्यक्तिगत विक्रेताओं के लिए आवश्यक नहीं।",
   purchaseAdjustment: "खरीद समायोजन", purchaseAdjustmentHint: "इस पंक्ति के लिए वैकल्पिक समायोजन राशि (बिक्री का मेकिंग चार्ज नहीं)।",
   purchaseGstZero: "कोई GST नहीं", purchaseGstOptional: "खरीद GST (%)",
   barcodeAutoHint: "सहेजने पर बारकोड स्वचालित बनेगा।",
-  documentAttached: "दस्तावेज़ जुड़ा ✓", billNoAuto: "बिल नं. (ऑटो)", purchaseDetails: "खरीदारी विवरण",
+  documentAttached: "दस्तावेज़ जुड़ा ✓", billNoAuto: "सप्लायर बिल नं. (वैकल्पिक)", purchaseDetails: "खरीदारी विवरण",
+  supplierBillNumber: "सप्लायर बिल नंबर",
+  supplierBillOptionalPh: "सप्लायर बिल नं. (वैकल्पिक)",
+  purchaseNumberInternal: "खरीद नं.",
+  purchaseNumberAssignedOnSave: "सहेजने पर स्वचालित मिलता है (PUR-009, PUR-010, …).",
+  notProvided: "उपलब्ध नहीं",
   viewDocument: "संलग्न दस्तावेज़ देखें", amountPaidLabel: "भुगतान राशि", fixedCharge: "निश्चित शुल्क",
   percentCharge: "% शुल्क", lineTotal: "पंक्ति कुल", purchaseRate: "खरीद दर/ग्रा *",
   grossWt: "कुल वजन (ग्रा)", netWt: "शुद्ध वजन (ग्रा)",
@@ -1886,6 +1919,11 @@ const hi: Translations = {
   retakePhoto: "फिर से लें",
   chooseAgain: "फिर चुनें",
   cameraFallbackHint: "कैमरा न खुले तो गैलरी चुनें.",
+  capturePhoto: "फ़ोटो कैप्चर करें",
+  cameraStarting: "कैमरा शुरू हो रहा है…",
+  cameraPermissionDenied: "कैमरा अनुमति नहीं मिली। ब्राउज़र सेटिंग में कैमरा अनुमति दें, या गैलरी चुनें।",
+  cameraUnavailable: "इस डिवाइस पर कैमरा उपलब्ध नहीं है। गैलरी से फ़ोटो चुनें।",
+  cameraUnsupported: "यह ब्राउज़र लाइव कैमरा नहीं खोल सकता। गैलरी चुनें।",
   customOrderScreenshot: "डिज़ाइन रेफ़रेंस",
   customOrderDesignReference: "डिज़ाइन रेफ़रेंस",
   customOrderNoPhoto: "इस ऑर्डर से कोई फ़ोटो जुड़ा नहीं है",

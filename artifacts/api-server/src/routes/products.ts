@@ -437,6 +437,7 @@ router.post("/products", requireStaff, async (req, res) => {
         weight: String(netWeight),
         purity: purityCheck.normalized,
         quantity: qty,
+        originalStockedQuantity: Math.max(0, qty),
         notes: notes?.trim() || null,
         metalType: metal,
         grossWeight: grossWeight != null ? String(grossWeight) : null,

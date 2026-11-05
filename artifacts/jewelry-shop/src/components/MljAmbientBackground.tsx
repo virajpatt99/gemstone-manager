@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import logoUrl from "/logo.jpeg";
+import logoUrl from "/mlj-logo-transparent.png";
 
 type MljAmbientBackgroundProps = {
   variant?: "app" | "login";
@@ -28,7 +28,7 @@ function MljLoginAmbient({ className }: { className?: string }) {
       <img
         src={logoUrl}
         alt=""
-        className="absolute left-1/2 top-[38%] h-[min(38vw,240px)] w-[min(38vw,240px)] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.14] select-none mlj-logo-watermark"
+        className="absolute left-1/2 top-[38%] h-[min(28vw,200px)] w-[min(56vw,420px)] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.16] select-none mlj-logo-watermark"
       />
       <div className="mlj-ambient-login-vignette absolute inset-0" />
     </div>

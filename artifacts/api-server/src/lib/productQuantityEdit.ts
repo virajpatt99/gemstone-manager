@@ -67,10 +67,21 @@ export async function applyProductQuantityChange(
     metadata: { source: "product_edit" },
   }).returning();
 
-  await tx.update(productsTable).set({
-    quantity: params.newQuantity,
-    status: statusFromQuantity(params.newQuantity),
-  }).where(eq(productsTable.id, params.productId));
+  if (delta > 0) {
+    await tx.execute(sql`
+      UPDATE products
+      SET quantity = ${params.newQuantity},
+          status = ${statusFromQuantity(params.newQuantity)},
+          original_stocked_quantity = GREATEST(original_stocked_quantity, 0) + ${delta},
+          updated_at = NOW()
+      WHERE id = ${params.productId}
+    `);
+  } else {
+    await tx.update(productsTable).set({
+      quantity: params.newQuantity,
+      status: statusFromQuantity(params.newQuantity),
+    }).where(eq(productsTable.id, params.productId));
+  }
 
   await insertStockMovement(tx, {
     movementType: "manual_adjustment",

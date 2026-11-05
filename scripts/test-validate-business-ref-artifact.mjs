@@ -12,7 +12,10 @@ import {
   comparePurchaseNumberDuplicates,
   recomputeBackfillFromRows,
 } from "./lib/validate-business-ref-artifact.mjs";
-import { formatProductBusinessRef } from "../lib/jewellery-items/src/businessReferences.ts";
+import {
+  formatProductBusinessRef,
+  productBarcodeOrNull,
+} from "../lib/jewellery-items/src/businessReferences.ts";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixture = JSON.parse(
@@ -84,8 +87,8 @@ check("detect_counter_seed_mismatch", counterMismatch.length === 1);
 
 const dupMismatch = [];
 comparePurchaseNumberDuplicates(
-  [{ purchase_number: "PUR-0002", purchaseIds: [1, 2] }],
-  [{ purchase_number: "PUR-0002", purchaseIds: [1] }],
+  [{ purchase_number: "PUR-002", purchaseIds: [1, 2] }],
+  [{ purchase_number: "PUR-002", purchaseIds: [1] }],
   dupMismatch,
 );
 check("detect_purchase_number_duplicate_mismatch", dupMismatch.length === 1);
@@ -101,16 +104,16 @@ check(
 const dupRows = recomputeBackfillFromRows({
   products: [],
   purchases: [
-    { id: 1, bill_number: "A", purchase_number: "PUR-0001" },
-    { id: 2, bill_number: "B", purchase_number: "PUR-0001" },
+    { id: 1, bill_number: "A", purchase_number: "PUR-001" },
+    { id: 2, bill_number: "B", purchase_number: "PUR-001" },
   ],
   materialLots: [],
 });
 const dupArtifact = buildDryRunArtifactFromRows({
   products: [],
   purchases: [
-    { id: 1, bill_number: "A", purchase_number: "PUR-0001" },
-    { id: 2, bill_number: "B", purchase_number: "PUR-0001" },
+    { id: 1, bill_number: "A", purchase_number: "PUR-001" },
+    { id: 2, bill_number: "B", purchase_number: "PUR-001" },
   ],
   materialLots: [],
 });
@@ -127,7 +130,28 @@ const bizRef = formatProductBusinessRef({
   displayCode: "GR9999",
   metalType: "gold",
 });
-check("barcode_still_primary_for_qr_path", bizRef.primary === "MLJ00001001" && bizRef.kind === "barcode");
+// Human UI ref prefers persisted display_code; MLJ barcode stays secondary for scan/print.
+check(
+  "display_code_is_human_primary",
+  bizRef.primary === "GR9999" && bizRef.kind === "display_code" && bizRef.secondary === "MLJ00001001",
+);
+// QR / WePrint / label payload must remain the MLJ barcode (never display_code).
+const stickerSrc = fs.readFileSync(
+  path.join(root, "artifacts/jewelry-shop/src/lib/stickerProduct.ts"),
+  "utf8",
+);
+const labelSrc = fs.readFileSync(
+  path.join(root, "artifacts/jewelry-shop/src/lib/labelDesignLayout.ts"),
+  "utf8",
+);
+check(
+  "barcode_still_primary_for_qr_path",
+  productBarcodeOrNull("MLJ00001001") === "MLJ00001001"
+    && bizRef.secondary === "MLJ00001001"
+    && bizRef.primary !== "MLJ00001001"
+    && stickerSrc.includes("return product.barcode ||")
+    && labelSrc.includes("qrValue: productBarcodeValue(product)"),
+);
 
 if (failed) {
   console.error(`\n${failed} check(s) failed`);

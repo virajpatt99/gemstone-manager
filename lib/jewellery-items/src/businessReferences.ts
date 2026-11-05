@@ -116,16 +116,17 @@ export function formatPurchaseBusinessRef(input: {
   const purchaseNumber = String(input.purchaseNumber ?? "").trim();
   if (purchaseNumber) return purchaseNumber;
   const bill = String(input.billNumber ?? "").trim();
-  return bill || `PUR-${input.id}`;
+  // Never invent PUR-{database id}. Prefer supplier bill number; else empty pending label.
+  return bill;
 }
 
 /**
- * Canonical customer-facing GST invoice number (UI / tax invoice).
- * Stock movements and historical_bills historically used {@link legacySaleMovementRef} (`SALE-######`);
- * both resolve to the same `sales.id` via {@link parseSaleIdFromInvoiceRef}.
+ * @deprecated Do not use for customer-facing invoices. Invoice numbers are stored in
+ * `sales.invoice_number` (MLJ-028…) and must never be invented from database IDs.
+ * Kept only for parsing/compatibility tests of pre-remap id-derived labels.
  */
 export function canonicalSaleInvoiceNo(saleId: number): string {
-  return `MLJ-${String(Math.max(0, saleId)).padStart(6, "0")}`;
+  return `MLJ-${String(Math.max(0, saleId)).padStart(3, "0")}`;
 }
 
 /** Legacy movement / historical_bills reference — keep generating for backward compatibility. */
@@ -133,24 +134,36 @@ export function legacySaleMovementRef(saleId: number): string {
   return `SALE-${String(Math.max(0, saleId)).padStart(6, "0")}`;
 }
 
-/** Resolve MLJ-######, SALE-######, or bare numeric id to sales.id. */
+/**
+ * Resolve SALE-###### / bare numeric id for stock/history links.
+ * Stored invoice numbers (MLJ-028…) are not sale IDs — look up `sales.invoice_number` instead.
+ */
 export function parseSaleIdFromInvoiceRef(ref: string | null | undefined): number | null {
   const s = String(ref ?? "").trim();
   if (!s) return null;
-  const prefixed = /^(?:MLJ|SALE)-0*([0-9]+)$/i.exec(s);
-  if (prefixed) {
-    const id = Number.parseInt(prefixed[1], 10);
+  // SALE-###### always encodes sales.id
+  const salePrefixed = /^SALE-0*([0-9]+)$/i.exec(s);
+  if (salePrefixed) {
+    const id = Number.parseInt(salePrefixed[1], 10);
     return Number.isFinite(id) ? id : null;
   }
+  // Bare numeric may be a sale id (navigation); not an invoice sequence.
   if (/^\d+$/.test(s)) {
     const id = Number.parseInt(s, 10);
     return Number.isFinite(id) ? id : null;
   }
+  // MLJ-### is a stored invoice number after remapping — do not treat as sale id.
   return null;
 }
 
-export function formatSaleBusinessRef(input: { id: number; invoiceNo?: string | null }): string {
-  const inv = String(input.invoiceNo ?? "").trim();
-  if (inv) return inv;
-  return canonicalSaleInvoiceNo(input.id);
+/**
+ * Customer-facing sale invoice label: stored `invoice_number` only.
+ * Never invents `MLJ-{database id}` when the stored value is missing.
+ */
+export function formatSaleBusinessRef(input: {
+  id: number;
+  invoiceNo?: string | null;
+  invoiceNumber?: string | null;
+}): string {
+  return String(input.invoiceNumber ?? input.invoiceNo ?? "").trim();
 }

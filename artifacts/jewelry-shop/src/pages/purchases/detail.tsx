@@ -7,6 +7,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { lineItemDisplayName } from "@/lib/itemDisplay";
 import { formatPurityValue } from "@/lib/purity";
 import { productStaffReference, purchaseListLabels } from "@/lib/businessRefDisplay";
+import { ProductPhotoCapture } from "@/components/ProductPhotoCapture";
+import { formatRupees } from "@/lib/moneyFormat";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
@@ -15,7 +17,7 @@ const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
 };
 
 function formatAmount(v: number | string) {
-  return "₹" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2 });
+  return formatRupees(v);
 }
 
 function formatDate(d: string) {
@@ -45,6 +47,8 @@ export default function PurchaseDetailPage({ id }: { id: number }) {
   const { t, lang } = useLang();
   const { user } = useAuth();
   const canEdit = user?.role === "owner" || user?.role === "manager";
+  const canUploadProductPhoto =
+    user?.role === "owner" || user?.role === "manager" || user?.role === "worker";
 
   const [purchase, setPurchase] = useState<any>(null);
   const [payments, setPayments] = useState<any[]>([]);
@@ -132,14 +136,22 @@ export default function PurchaseDetailPage({ id }: { id: number }) {
             <p className="text-sm text-muted-foreground">{purchase.supplier_city ?? purchase.supplierCity}</p>
           )}
           <div className="flex justify-between text-sm pt-2 border-t border-border gap-2">
-            <span className="font-mono text-muted-foreground">
-              {purchaseLabels?.primary ?? purchase.bill_number ?? purchase.billNumber}
-            </span>
-            <span>{formatDate(purchase.purchase_date ?? purchase.purchaseDate)}</span>
+            <div className="min-w-0 space-y-1">
+              <p className="text-xs text-muted-foreground">
+                <span>{t("purchaseNumberInternal")}: </span>
+                <span className="font-mono text-foreground">
+                  {purchaseLabels?.purchaseNumber ?? purchaseLabels?.primary ?? "—"}
+                </span>
+              </p>
+              <p className="text-xs text-muted-foreground">
+                <span>{t("supplierBillNumber")}: </span>
+                <span className="font-mono">
+                  {purchaseLabels?.supplierBill ?? t("notProvided")}
+                </span>
+              </p>
+            </div>
+            <span className="shrink-0">{formatDate(purchase.purchase_date ?? purchase.purchaseDate)}</span>
           </div>
-          {purchaseLabels?.legacyBill && (
-            <p className="text-xs text-muted-foreground font-mono">{purchaseLabels.legacyBill}</p>
-          )}
         </div>
 
         <div className="p-4 rounded-2xl bg-card border border-border mb-4">
@@ -174,16 +186,39 @@ export default function PurchaseDetailPage({ id }: { id: number }) {
                     </div>
                   )}
                   {(intake === "finished" || intake === "restock") && it.product_id && (
-                    <p className="text-xs text-muted-foreground font-mono mt-0.5">
-                      {productStaffReference({
-                        id: it.product_id,
-                        barcode: it.product_barcode,
-                        display_code: it.product_display_code,
-                        item_type_key: it.item_type_key,
-                        category: it.productCategory,
-                        metal_type: it.metalType,
-                      }).primary}
-                    </p>
+                    <>
+                      <p className="text-xs text-muted-foreground font-mono mt-0.5">
+                        {productStaffReference({
+                          id: it.product_id,
+                          barcode: it.product_barcode,
+                          display_code: it.product_display_code,
+                          item_type_key: it.item_type_key,
+                          category: it.productCategory,
+                          metal_type: it.metalType,
+                        }).primary}
+                      </p>
+                      {canUploadProductPhoto && (
+                        <div className="mt-2 rounded-xl border border-border bg-background/60 p-2.5">
+                          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                            {t("takePhoto")} · {t("chooseFromGallery")}
+                          </p>
+                          <ProductPhotoCapture
+                            productId={Number(it.product_id)}
+                            images={(it.productImages ?? []).map((img: any) => ({
+                              id: img.id,
+                              url: img.url,
+                            }))}
+                            onAttached={() => {
+                              toast({ title: t("photoUploaded") });
+                              load();
+                            }}
+                            onError={(message) => {
+                              toast({ title: message || t("photoUploadFailedFormat"), variant: "destructive" });
+                            }}
+                          />
+                        </div>
+                      )}
+                    </>
                   )}
                   {it.metalRate && (
                     <p className="text-xs text-muted-foreground">{t("rateLabel")}: ₹{Number(it.metalRate).toLocaleString("en-IN")}/g</p>

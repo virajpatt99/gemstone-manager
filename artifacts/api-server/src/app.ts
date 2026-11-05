@@ -4,6 +4,7 @@ import fs from "fs";
 import pinoHttp from "pino-http";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
+import { pool } from "@workspace/db";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { validateAppConfig, getSessionSecret } from "./lib/config";
@@ -42,8 +43,10 @@ configureCors(app);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Reuse the shared @workspace/db Pool so session store gets the same TLS/CA config.
+// connect-pg-simple@10 documents `pool` as the recommended option (verified in package README/index.js).
 const store = new PgStore({
-  conString: process.env.DATABASE_URL,
+  pool,
   tableName: "session",
   pruneSessionInterval: 60 * 60,
 });

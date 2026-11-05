@@ -16,6 +16,11 @@ export const productsTable = pgTable("products", {
   weight: numeric("weight", { precision: 10, scale: 3 }).notNull(),
   purity: text("purity").notNull(),
   quantity: integer("quantity").notNull().default(0),
+  /**
+   * Cumulative pieces ever stocked (create + restock/opening adds).
+   * Low-stock Option A: products with original ≤ 2 never alert; original > 2 alert when qty is 1 or 2.
+   */
+  originalStockedQuantity: integer("original_stocked_quantity").notNull().default(0),
   notes: text("notes"),
   metalType: text("metal_type").default("gold"),
   barcode: text("barcode"),

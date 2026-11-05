@@ -117,6 +117,10 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
       return { productId, images: toImages(product) };
     };
 
+    /** Sale-line fallback: only bill_only / custom_order products (or unknown origin). */
+    const loadCustomisedProductImages = async (productId: number) =>
+      loadProductBundle(productId, true);
+
     void (async () => {
       const snap = String(
         (order as any)?.handoverImageUrl
@@ -164,7 +168,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
           }
         }
         for (const pid of candidateIds) {
-          const bundle = await loadProductBundle(pid, true);
+          const bundle = await loadCustomisedProductImages(pid);
           if (bundle) {
             if (!cancelled) {
               setLinkedProductId(bundle.productId);
@@ -475,11 +479,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
                 <p className="text-xs text-muted-foreground">{t("customOrderHandoverPhotoKept")}</p>
               ) : null}
             </>
-          ) : (
-            <p className="text-xs text-muted-foreground" data-testid="custom-order-no-photo">
-              {t("customOrderNoPhoto")}
-            </p>
-          )}
+          ) : null}
 
           {canManageDesignPhoto ? (
             showPhotoPicker || !primaryPhotoUrl || photoLoadFailed ? (

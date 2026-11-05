@@ -63,6 +63,7 @@ export async function getSaleItems(sale: any, product?: any, extra?: any): Promi
     netWeight: product?.weight ?? null,
     purity: product?.purity ?? null,
     metalType: product?.metalType ?? "gold",
+    metalRate: e.metal_rate ?? sale.metalRate ?? null,
     metalValue,
     makingChargeType: e.making_charge_type ?? "fixed",
     makingChargeValue: e.making_charge_value ?? null,

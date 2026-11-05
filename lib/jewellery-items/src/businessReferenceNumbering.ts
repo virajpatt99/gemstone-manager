@@ -121,8 +121,14 @@ export function formatProductDisplayCode(prefix: ProductDisplayPrefix, sequence:
   return `${prefix}${formatSequenceNumber(sequence, 4)}`;
 }
 
+/** Purchase business number: PUR-009, PUR-010, … (3-digit minimum; never truncates above). */
 export function formatPurchaseDisplayNumber(sequence: number): string {
-  return `PUR-${formatSequenceNumber(sequence, 4)}`;
+  return `PUR-${formatSequenceNumber(sequence, 3)}`;
+}
+
+/** Customer-facing sale invoice number: MLJ-028, MLJ-029, … (3-digit minimum). */
+export function formatSaleInvoiceNumber(sequence: number): string {
+  return `MLJ-${formatSequenceNumber(sequence, 3)}`;
 }
 
 export function formatMaterialLotDisplayCode(input: {

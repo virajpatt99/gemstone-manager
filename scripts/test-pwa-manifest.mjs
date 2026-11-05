@@ -62,6 +62,7 @@ for (const name of requiredPngs) {
 }
 
 check("logo_source_exists", existsSync(path.join(shopPublic, "logo.jpeg")));
+check("logo_transparent_exists", existsSync(path.join(shopPublic, "mlj-logo-transparent.png")));
 check("html_manifest_link", indexHtml.includes('href="/manifest.webmanifest"'));
 check("html_favicon_png", indexHtml.includes("/favicon-32.png"));
 check("html_apple_touch", indexHtml.includes('rel="apple-touch-icon"'));

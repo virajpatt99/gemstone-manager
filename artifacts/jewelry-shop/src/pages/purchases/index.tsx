@@ -5,6 +5,7 @@ import { Plus, Truck, Search, Layers } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
 import { VoiceAwareInput } from "@/components/VoiceAwareField";
 import { purchaseListLabels } from "@/lib/businessRefDisplay";
+import { formatRupees } from "@/lib/moneyFormat";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
@@ -13,7 +14,7 @@ const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
 };
 
 function formatAmount(v: number | string) {
-  return "₹" + Number(v).toLocaleString("en-IN");
+  return formatRupees(v);
 }
 
 function formatDate(d: string) {
@@ -113,7 +114,7 @@ export default function PurchasesPage() {
           <div className="flex flex-col gap-3">
             {purchases.map((p, i) => {
               const st = STATUS_STYLES[p.status] ?? STATUS_STYLES.pending;
-              const { primary, legacyBill } = purchaseListLabels(p);
+              const labels = purchaseListLabels(p);
               return (
                 <motion.button
                   key={p.id}
@@ -126,10 +127,14 @@ export default function PurchasesPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-semibold text-foreground truncate">{p.supplier_name ?? p.supplierName}</p>
-                      <p className="text-xs text-muted-foreground font-mono mt-0.5">{primary}</p>
-                      {legacyBill && (
-                        <p className="text-[10px] text-muted-foreground/80 font-mono truncate">{legacyBill}</p>
-                      )}
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        <span className="text-muted-foreground/80">{t("purchaseNumberInternal")}: </span>
+                        <span className="font-mono">{labels.purchaseNumber ?? labels.primary}</span>
+                      </p>
+                      <p className="text-[10px] text-muted-foreground/80 mt-0.5 truncate">
+                        <span>{t("supplierBillNumber")}: </span>
+                        <span className="font-mono">{labels.supplierBill ?? t("notProvided")}</span>
+                      </p>
                       <p className="text-xs text-muted-foreground mt-1">{formatDate(p.purchase_date ?? p.purchaseDate)}</p>
                       {(p.intake_types ?? []).length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-1.5">

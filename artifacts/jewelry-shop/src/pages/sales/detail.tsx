@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import { getPaymentMethodLabel } from "@/lib/invoice-i18n";
 import { isSaleVoided, saleStatusLabelKey, saleStatusStyleKey } from "@/lib/saleStatusDisplay";
+import { formatRupees } from "@/lib/moneyFormat";
 
 const PAYMENT_METHOD_KEYS = ["cash", "upi", "bank_transfer", "card", "mixed"] as const;
 type PaymentMethodKey = (typeof PAYMENT_METHOD_KEYS)[number];
@@ -29,7 +30,7 @@ const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
 };
 
 function formatAmount(v: number | string) {
-  return "₹" + Number(v).toLocaleString("en-IN");
+  return formatRupees(v);
 }
 function formatDate(d: string) {
   return new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -100,7 +101,8 @@ export default function SaleDetailPage({ id }: { id: number }) {
   const isVoided = isSaleVoided(s);
   const statusStyle = STATUS_STYLES[saleStatusStyleKey(s)] ?? STATUS_STYLES.pending;
   const statusKey = saleStatusLabelKey(s);
-  const invoiceNo = `MLJ-${String(s.id).padStart(6, "0")}`;
+  const invoiceNo = String(s.invoiceNumber ?? s.invoice_number ?? "").trim();
+  const invoiceDisplay = invoiceNo || "—";
   const lineItems = s.items?.length
     ? s.items
     : [{ productId: s.productId, productName: s.productName, productCategory: s.productCategory, pcs: 1 }];
@@ -147,6 +149,10 @@ export default function SaleDetailPage({ id }: { id: number }) {
               {t(statusKey as any)}
             </span>
           </div>
+          <p className="text-sm font-mono text-primary" data-testid="sale-invoice-number">
+            <span className="text-muted-foreground font-sans">{t("invoiceNoLabel")}: </span>
+            {invoiceDisplay}
+          </p>
           <div className="flex flex-wrap items-center gap-2">
             {canExchange && !isVoided && (
               <button
@@ -349,7 +355,7 @@ export default function SaleDetailPage({ id }: { id: number }) {
             <h3 className="text-xl font-bold text-foreground">{t("voidSaleTitle")}</h3>
             <p className="text-sm text-muted-foreground">{t("voidSaleConfirm")}</p>
             <div className="bg-background border border-border rounded-xl p-3 text-sm">
-              <p><span className="text-muted-foreground">{t("invoiceNoLabel")}:</span> {invoiceNo}</p>
+              <p><span className="text-muted-foreground">{t("invoiceNoLabel")}:</span> {invoiceDisplay}</p>
               <ul className="mt-2 flex flex-col gap-1">
                 {lineItems.map((it: any, idx: number) => (
                   <li key={it.id ?? idx} className="text-foreground">

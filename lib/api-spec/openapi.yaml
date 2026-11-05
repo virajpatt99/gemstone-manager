@@ -398,6 +398,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: q
+          in: query
+          description: Search by invoice number, customer name/mobile snapshot, or sale id
+          schema:
+            type: string
       responses:
         "200":
           description: List of sales
@@ -1162,7 +1167,10 @@ components:
           type: ["string", "null"]
         status:
           type: string
-          enum: [pending, partial, completed]
+          enum: [pending, partial, completed, voided]
+        invoiceNumber:
+          type: ["string", "null"]
+          description: Stored customer-facing invoice number (MLJ-028…). Never derived from database id.
         items:
           type: array
           items:
@@ -1195,6 +1203,9 @@ components:
           type: ["string", "null"]
         metalType:
           type: ["string", "null"]
+        metalRate:
+          type: ["string", "null"]
+          description: Per-line metal rate (₹/g). Required for metal_plus_making lines; ignored for fixed_design_price.
         metalValue:
           type: ["string", "null"]
         makingChargeType:
@@ -1232,6 +1243,9 @@ components:
           type: number
         notes:
           type: string
+        metalRate:
+          type: number
+          description: Optional bill-level fallback metal rate when a line omits metalRate (legacy). Prefer per-item metalRate.
         items:
           type: array
           items:

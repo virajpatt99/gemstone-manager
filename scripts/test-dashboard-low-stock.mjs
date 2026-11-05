@@ -28,12 +28,31 @@ check(
   }),
 );
 check(
-  "in_stock_low_qty",
-  productMatchesLowStockAlert({ quantity: 1, status: "in_stock", origin_type: null }),
+  "in_stock_low_qty_eligible",
+  productMatchesLowStockAlert({
+    quantity: 1,
+    status: "in_stock",
+    origin_type: null,
+    original_stocked_quantity: 10,
+  }),
 );
 check(
-  "in_stock_zero",
-  productMatchesLowStockAlert({ quantity: 0, status: "in_stock", origin_type: null }),
+  "in_stock_low_qty_small_original_never",
+  !productMatchesLowStockAlert({
+    quantity: 1,
+    status: "in_stock",
+    origin_type: null,
+    original_stocked_quantity: 2,
+  }),
+);
+check(
+  "in_stock_zero_not_low_stock",
+  !productMatchesLowStockAlert({
+    quantity: 0,
+    status: "in_stock",
+    origin_type: null,
+    original_stocked_quantity: 10,
+  }),
 );
 check(
   "bill_only_excluded",

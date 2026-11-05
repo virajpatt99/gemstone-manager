@@ -26,7 +26,12 @@ import {
 import { isRebillFulfilment, validateCustomOrderSaleLink } from "../lib/customOrderRules";
 import { productTracksInventoryStock } from "../lib/inventoryStock";
 import { normalizeHuid, validateHuidInput } from "../lib/huid";
-import { legacySaleMovementRef, PRICING_FIXED_DESIGN_PRICE } from "@workspace/jewellery-items";
+import {
+  allocateSaleInvoiceNumber,
+  legacySaleMovementRef,
+  PRICING_FIXED_DESIGN_PRICE,
+} from "@workspace/jewellery-items";
+import { createPostgresBusinessRefCounterAdapter } from "../lib/businessRefCounter";
 import { normalizeSalePaymentMethod } from "../lib/salePaymentMethods";
 import { snapshotHandoverImageFromUrl } from "../lib/handoverImageSnapshot";
 
@@ -79,6 +84,8 @@ const FINANCIAL_PATCH_FIELDS = [
   "makingChargeType",
   "makingChargeValue",
   "gstAmount",
+  "invoiceNumber",
+  "invoice_number",
 ] as const;
 
 async function enrichSale(s: any) {
@@ -88,7 +95,7 @@ async function enrichSale(s: any) {
   const extras = await db.execute(sql`
     SELECT payment_method, metal_rate, metal_value, making_charge_amount,
            making_charge_type, making_charge_value, gst_amount,
-           sold_by, bill_photo_url
+           sold_by, bill_photo_url, invoice_number
     FROM sales WHERE id = ${s.id}
   `);
   const extra = (extras.rows[0] ?? {}) as any;
@@ -109,12 +116,18 @@ async function enrichSale(s: any) {
   const items = await getSaleItems(s, product, extra);
   const customerFields = customerFieldsForSale(s, customer);
 
+  const invoiceNumber =
+    (s.invoiceNumber ?? s.invoice_number ?? extra.invoice_number ?? null) != null
+      ? String(s.invoiceNumber ?? s.invoice_number ?? extra.invoice_number).trim() || null
+      : null;
+
   return {
     ...s,
     ...customerFields,
     productName: items[0]?.productName ?? product?.name ?? null,
     productCategory: product?.category ?? items[0]?.productCategory ?? null,
     ...extra,
+    invoiceNumber,
     soldByName,
     voidedByName,
     items,
@@ -156,7 +169,7 @@ router.get("/sales/stats/by-worker", requireManagement, async (req, res) => {
 
 router.get("/sales", requireAuth, async (req, res) => {
   try {
-    const { status, soldBy } = req.query as Record<string, string>;
+    const { status, soldBy, q } = req.query as Record<string, string>;
     const sessionUser = req.session.user!;
 
     const conditions: any[] = [];
@@ -167,6 +180,16 @@ router.get("/sales", requireAuth, async (req, res) => {
       conditions.push(eq(salesTable.customerId, customerId));
     }
     if (soldBy) conditions.push(sql`sold_by = ${parseInt(soldBy)}`);
+    const term = String(q ?? "").trim();
+    if (term) {
+      const like = `%${term}%`;
+      conditions.push(sql`(
+        ${salesTable.invoiceNumber} ILIKE ${like}
+        OR ${salesTable.customerNameSnapshot} ILIKE ${like}
+        OR ${salesTable.customerMobileSnapshot} ILIKE ${like}
+        OR CAST(${salesTable.id} AS TEXT) = ${term}
+      )`);
+    }
 
     let query = db.select().from(salesTable).$dynamic();
     if (conditions.length) query = query.where(and(...conditions));
@@ -226,17 +249,16 @@ router.post("/sales", requireStaff, async (req, res) => {
       return;
     }
 
-    const rate = parseFloat(String(metalRate));
-    if (!Number.isFinite(rate) || rate <= 0) {
-      res.status(400).json({ error: "Metal rate must be greater than zero" });
-      return;
-    }
+    const headerRate = metalRate != null && String(metalRate).trim() !== ""
+      ? parseFloat(String(metalRate))
+      : NaN;
 
     const productIds = [...new Set(lineItems.map((it) => it.productId as number))];
     const products = await db.select().from(productsTable).where(inArray(productsTable.id, productIds));
     const productMap = new Map(products.map((p) => [p.id, p]));
 
     const computedLines: ComputedSaleLine[] = [];
+    const lineMetalRates: number[] = [];
     const pricingErrors: string[] = [];
 
     for (const it of lineItems) {
@@ -247,6 +269,36 @@ router.post("/sales", requireStaff, async (req, res) => {
       }
 
       const fixedDesign = prod.pricingMode === PRICING_FIXED_DESIGN_PRICE;
+      const rawLineRate = it.metalRate ?? it.metal_rate;
+      const lineRateParsed = rawLineRate != null && String(rawLineRate).trim() !== ""
+        ? parseFloat(String(rawLineRate))
+        : NaN;
+      const rate = Number.isFinite(lineRateParsed) && lineRateParsed > 0
+        ? lineRateParsed
+        : (Number.isFinite(headerRate) && headerRate > 0 ? headerRate : NaN);
+
+      if (!fixedDesign && (!Number.isFinite(rate) || rate <= 0)) {
+        pricingErrors.push(`Metal rate must be greater than zero for product ${prod.name}`);
+        lineMetalRates.push(0);
+        computedLines.push(computeSaleLineItem(
+          {
+            pcs: it.pcs,
+            netWeight: it.netWeight,
+            grossWeight: it.grossWeight,
+            makingChargeType: it.makingChargeType,
+            makingChargeValue: it.makingChargeValue,
+            productWeight: prod.weight,
+            pricingMode: prod.pricingMode,
+            designPrice: null,
+          },
+          0,
+        ));
+        continue;
+      }
+
+      const resolvedRate = fixedDesign ? 0 : rate;
+      lineMetalRates.push(resolvedRate);
+
       const computed = computeSaleLineItem(
         {
           pcs: it.pcs,
@@ -258,7 +310,7 @@ router.post("/sales", requireStaff, async (req, res) => {
           pricingMode: fixedDesign ? PRICING_FIXED_DESIGN_PRICE : prod.pricingMode,
           designPrice: fixedDesign ? prod.designPrice : null,
         },
-        rate,
+        resolvedRate,
       );
 
       if (!computed.valid) {
@@ -324,6 +376,12 @@ router.post("/sales", requireStaff, async (req, res) => {
     const resolvedSoldBy = soldBy ? parseInt(soldBy) : (req.session.user?.id ?? null);
     const aggMetalValue = roundMoney(computedLines.reduce((a, c) => a + c.metalValue, 0));
     const aggMaking = roundMoney(computedLines.reduce((a, c) => a + c.makingChargeAmount, 0));
+    const headerMetalRateForStore = (() => {
+      const firstPositive = lineMetalRates.find((r) => r > 0);
+      if (firstPositive != null) return firstPositive;
+      if (Number.isFinite(headerRate) && headerRate > 0) return headerRate;
+      return null;
+    })();
 
     const parsedCustomOrderId =
       customOrderId != null && customOrderId !== ""
@@ -373,6 +431,9 @@ router.post("/sales", requireStaff, async (req, res) => {
         throw new DomainError("NOT_FOUND", "Customer not found");
       }
 
+      const refCounter = createPostgresBusinessRefCounterAdapter(tx);
+      const invoiceNumber = await allocateSaleInvoiceNumber(refCounter);
+
       const [created] = await tx.insert(salesTable).values({
         customerId,
         productId: lineItems[0].productId,
@@ -383,7 +444,7 @@ router.post("/sales", requireStaff, async (req, res) => {
         notes,
         status: paymentState.status,
         paymentMethod: resolvedPaymentMethod,
-        metalRate: String(rate),
+        metalRate: headerMetalRateForStore != null ? String(headerMetalRateForStore) : null,
         metalValue: String(aggMetalValue),
         makingChargeAmount: String(aggMaking),
         makingChargeType: makingChargeType || lineItems[0].makingChargeType || "fixed",
@@ -395,6 +456,7 @@ router.post("/sales", requireStaff, async (req, res) => {
         gstAmount: String(serverGst),
         soldBy: resolvedSoldBy,
         billPhotoUrl: billPhotoUrl || null,
+        invoiceNumber,
         idempotencyKey: idemKey,
         customerGstin: customerGstinSnapshot,
         customerNameSnapshot: custForSnapshot.name ?? null,
@@ -513,6 +575,7 @@ router.post("/sales", requireStaff, async (req, res) => {
           huid: (prodRow.huid as string | null) ?? null,
         };
         const computed = computedLines[idx];
+        const lineRate = lineMetalRates[idx] ?? 0;
         const metalType = it.metalType || (prod.metalType === "silver" ? "silver" : "gold");
         if (idx === 0) headerMetalType = metalType === "silver" ? "silver" : "gold";
         if (prodRow.tracking_mode === "design") {
@@ -547,6 +610,9 @@ router.post("/sales", requireStaff, async (req, res) => {
           netWeight: it.netWeight != null ? String(it.netWeight) : String(computed.netWeight),
           purity: it.purity ?? prod.purity ?? null,
           metalType,
+          metalRate: computed.pricingMode === PRICING_FIXED_DESIGN_PRICE
+            ? null
+            : (lineRate > 0 ? String(lineRate) : null),
           metalValue: String(computed.metalValue),
           makingChargeType: computed.pricingMode === PRICING_FIXED_DESIGN_PRICE ? "fixed" : (it.makingChargeType || "fixed"),
           makingChargeValue: computed.pricingMode === PRICING_FIXED_DESIGN_PRICE

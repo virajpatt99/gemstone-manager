@@ -1,5 +1,5 @@
 import { useLocation } from "wouter";
-import logoUrl from "/logo.jpeg";
+import logoUrl from "/mlj-logo-transparent.png";
 import { LogOut } from "lucide-react";
 import {
   Sidebar,
@@ -46,8 +46,8 @@ export function AppSidebar() {
     <Sidebar collapsible="icon" className="mlj-sidebar-surface z-[2] border-r border-sidebar-border">
       <SidebarHeader className="border-b border-sidebar-border p-3">
         <div className="flex items-center gap-2.5 px-1 py-1 group-data-[collapsible=icon]:justify-center">
-          <div className="w-9 h-9 rounded-lg overflow-hidden border border-primary/30 shrink-0">
-            <img src={logoUrl} alt="" className="w-full h-full object-cover" />
+          <div className="w-12 h-9 rounded-lg overflow-hidden border border-primary/30 shrink-0 bg-sidebar flex items-center justify-center p-0.5">
+            <img src={logoUrl} alt="" className="w-full h-full object-contain" />
           </div>
           <div className="min-w-0 group-data-[collapsible=icon]:hidden">
             <p className="text-xs font-semibold text-sidebar-foreground truncate leading-tight mlj-display">

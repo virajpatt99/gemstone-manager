@@ -17,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LangContext";
 import {
   buildInvoiceHtml,
-  invoiceNoFromSaleId,
+  resolveSaleInvoiceNo,
   printGSTInvoice,
   type InvoiceSnapshot,
 } from "@/lib/gst-invoice";
@@ -42,8 +42,9 @@ import {
 } from "@/lib/saleProductSelection";
 import { normalizeScannedProductCode } from "@/lib/scannedProductCode";
 import { VoiceAwareInput, VoiceAwareTextarea } from "@/components/VoiceAwareField";
+import { formatRupees } from "@/lib/moneyFormat";
 
-const fmt = (v: number) => "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (v: number) => formatRupees(v);
 
 /** Round to 2 decimal places for currency fields. */
 function roundMoney(v: number): number {
@@ -63,6 +64,8 @@ type LineItem = {
   pcs: string;
   netWeight: string;
   grossWeight: string;
+  /** Per-line metal rate (₹/g). Independent per karat/item. */
+  metalRate: string;
   makingChargeType: "fixed" | "percentage";
   makingChargeValue: string;
   /** Bill-only name override; does not change master product. */
@@ -129,8 +132,6 @@ export default function NewSalePage() {
   const [scanning, setScanning] = useState(false);
   const [showCameraScanner, setShowCameraScanner] = useState(false);
   const [scannerReady, setScannerReady] = useState(false);
-
-  const [metalRate, setMetalRate] = useState("");
 
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
@@ -234,8 +235,6 @@ export default function NewSalePage() {
     { query: { queryKey: getListProductsQueryKey() } },
   );
 
-  // One shared metal rate applies to every line item on the bill.
-  const rate = parseFloat(metalRate) || 0;
   const computeItem = (it: LineItem) => {
     const pcs = Math.max(1, parseInt(it.pcs) || 1);
     const productNet = parseNonNegWeight(it.product?.weight ? String(it.product.weight) : undefined);
@@ -246,25 +245,30 @@ export default function NewSalePage() {
     if (gross <= 0) gross = net;
     if (net > gross && gross > 0) gross = net;
 
+    const rate = parseFloat(it.metalRate) || 0;
     const mcVal = Math.max(0, parseFloat(it.makingChargeValue) || 0);
     const fixedDesign = isFixedDesignPrice(it.product);
     const designPrice = productDesignPrice(it.product) ?? 0;
     if (net <= 0 || (fixedDesign && designPrice <= 0)) {
-      return { net, gross, stone: Math.max(0, gross - net), pcs, metalValue: 0, making: 0, taxable: 0, gst: 0, lineTotal: 0, valid: false, fixedDesign, designPrice };
+      return { net, gross, stone: Math.max(0, gross - net), pcs, rate, metalValue: 0, making: 0, taxable: 0, gst: 0, lineTotal: 0, valid: false, fixedDesign, designPrice };
     }
     if (fixedDesign) {
       const rawTaxable = designPrice * pcs;
       const rawGst = rawTaxable * 0.03;
       const rawLineTotal = rawTaxable + rawGst;
       return {
-        net, gross, stone: Math.max(0, gross - net), pcs,
+        net, gross, stone: Math.max(0, gross - net), pcs, rate: 0,
         metalValue: 0, making: 0,
         taxable: roundMoney(rawTaxable), gst: roundMoney(rawGst), lineTotal: roundMoney(rawLineTotal),
         valid: true, fixedDesign: true, designPrice,
       };
     }
 
-    const rawMetalValue = rate > 0 ? rate * net * pcs : 0;
+    if (rate <= 0) {
+      return { net, gross, stone: Math.max(0, gross - net), pcs, rate, metalValue: 0, making: 0, taxable: 0, gst: 0, lineTotal: 0, valid: false, fixedDesign: false, designPrice: 0 };
+    }
+
+    const rawMetalValue = rate * net * pcs;
     const rawMaking = it.makingChargeType === "fixed"
       ? mcVal * pcs
       : rawMetalValue > 0
@@ -278,8 +282,8 @@ export default function NewSalePage() {
     const taxable = roundMoney(rawTaxable);
     const itemGst = roundMoney(rawGst);
     const lineTotal = roundMoney(rawLineTotal);
-    const valid = net > 0;
-    return { net, gross, stone: Math.max(0, gross - net), pcs, metalValue, making, taxable, gst: itemGst, lineTotal, valid, fixedDesign: false, designPrice: 0 };
+    const valid = net > 0 && rate > 0;
+    return { net, gross, stone: Math.max(0, gross - net), pcs, rate, metalValue, making, taxable, gst: itemGst, lineTotal, valid, fixedDesign: false, designPrice: 0 };
   };
   const hasCustomOrderLine = lineItems.some((it) => it.customOrderId != null);
   const computedItems = lineItems.map(computeItem);
@@ -449,20 +453,24 @@ export default function NewSalePage() {
       isCustomBillLine
         ? String(resolved.name ?? "").trim() || productDisplayName(resolved, lang)
         : "";
-    setLineItems((prev) => [...prev, {
-      key: String(++itemKeyRef.current),
-      product: resolved,
-      pcs: "1",
-      netWeight: resolved.weight ? String(resolved.weight) : "",
-      grossWeight: (resolved.gross_weight ?? resolved.grossWeight) ? String(resolved.gross_weight ?? resolved.grossWeight) : "",
-      makingChargeType: makingType,
-      makingChargeValue: makingValue !== "" && makingValue != null ? String(makingValue) : "",
-      // Preserve free-text customised description on the bill line.
-      displayNameOverride: customName,
-      huid: String(resolved.huid ?? "").trim(),
-      photoUrl,
-      ...(customOrderId != null ? { customOrderId } : {}),
-    }]);
+    setLineItems((prev) => {
+      const priorRate = prev.find((it) => parseFloat(it.metalRate) > 0)?.metalRate ?? "";
+      return [...prev, {
+        key: String(++itemKeyRef.current),
+        product: resolved,
+        pcs: "1",
+        netWeight: resolved.weight ? String(resolved.weight) : "",
+        grossWeight: (resolved.gross_weight ?? resolved.grossWeight) ? String(resolved.gross_weight ?? resolved.grossWeight) : "",
+        metalRate: priorRate,
+        makingChargeType: makingType,
+        makingChargeValue: makingValue !== "" && makingValue != null ? String(makingValue) : "",
+        // Preserve free-text customised description on the bill line.
+        displayNameOverride: customName,
+        huid: String(resolved.huid ?? "").trim(),
+        photoUrl,
+        ...(customOrderId != null ? { customOrderId } : {}),
+      }];
+    });
     setScanPreview({
       name: productDisplayName(resolved, lang),
       photoUrl,
@@ -715,6 +723,7 @@ export default function NewSalePage() {
       pcs: c.pcs,
       netWeight: String(c.net),
       grossWeight: String(c.gross),
+      metalRate: c.fixedDesign ? undefined : c.rate,
       metalValue: c.metalValue,
       makingChargeType: it.makingChargeType,
       makingChargeValue: it.makingChargeValue,
@@ -731,7 +740,7 @@ export default function NewSalePage() {
     const advancePaid = resolveAdvancePaid();
     const balanceDue = Math.max(0, remaining);
     const snapshot: InvoiceSnapshot = {
-      invoiceNo: invoiceNoFromSaleId(completedSale?.id ?? 0),
+      invoiceNo: resolveSaleInvoiceNo(completedSale ?? {}),
       date: saleDate,
       customer: {
         name: selectedCustomer?.name ?? "",
@@ -748,6 +757,7 @@ export default function NewSalePage() {
         pcs: it.pcs,
         grossWeight: it.grossWeight,
         netWeight: it.netWeight,
+        metalRate: typeof it.metalRate === "number" ? it.metalRate : parseFloat(String(it.metalRate ?? 0)) || 0,
         metalValue: it.metalValue,
         makingChargeAmount: it.makingChargeAmount,
         taxableValue: it.taxableValue,
@@ -761,7 +771,7 @@ export default function NewSalePage() {
         // Preview matches what create will snapshot (7113); persisted on sale_items at save.
         hsnCode: "7113",
       })),
-      metalRate: rate,
+      metalRate: computedItems.find((c) => !c.fixedDesign && c.rate > 0)?.rate ?? 0,
       subtotal,
       gst,
       total,
@@ -778,11 +788,16 @@ export default function NewSalePage() {
     const errors: string[] = [];
     if (!hasItems) errors.push(t("selectProduct"));
     if (!selectedCustomer) errors.push(t("customer"));
-    if (!metalRate || parseFloat(metalRate) <= 0) errors.push(t("metalRateLabel"));
     if (!soldBy) errors.push(t("billedByRequired"));
     lineItems.forEach((it, i) => {
       const c = computedItems[i];
-      if (!c.valid) errors.push(`${t("validNetWeightRequired")} (${it.product.name})`);
+      if (!c.valid) {
+        if (!c.fixedDesign && !(parseFloat(it.metalRate) > 0)) {
+          errors.push(`${t("metalRateLabel")} (${it.product.name})`);
+        } else {
+          errors.push(`${t("validNetWeightRequired")} (${it.product.name})`);
+        }
+      }
       const huidErr = validateHuidInput(it.huid);
       if (huidErr) errors.push(`${t("huidField")}: ${huidErr}`);
     });
@@ -811,7 +826,6 @@ export default function NewSalePage() {
           advancePaid: advance,
           notes: notes || undefined,
           paymentMethod,
-          metalRate: rate,
           gstAmount: gst,
           soldBy: soldBy || undefined,
           billPhotoUrl: canUploadBillPhoto ? (billPhotoUrl || undefined) : undefined,
@@ -833,7 +847,7 @@ export default function NewSalePage() {
       const savedRemaining = parseFloat(sale.remainingAmount);
       const snapshot: InvoiceSnapshot = {
         ...buildInvoiceSnapshot(),
-        invoiceNo: invoiceNoFromSaleId(sale.id),
+        invoiceNo: resolveSaleInvoiceNo(sale),
         advancePaid: savedAdvance,
         remaining: Number.isFinite(savedRemaining) ? savedRemaining : Math.max(0, total - savedAdvance),
       };
@@ -871,7 +885,9 @@ export default function NewSalePage() {
           </div>
           <div className="text-center">
             <h2 className="text-2xl font-bold text-foreground mb-1">{t("saleRecorded")}</h2>
-            <p className="text-muted-foreground text-sm">{snap?.invoiceNo ?? invoiceNoFromSaleId(completedSale.id)}</p>
+            <p className="text-muted-foreground text-sm font-mono" data-testid="sale-recorded-invoice">
+              {snap?.invoiceNo || resolveSaleInvoiceNo(completedSale) || "—"}
+            </p>
           </div>
 
           <div className="w-full bg-card border border-border rounded-2xl p-5">
@@ -1202,9 +1218,23 @@ export default function NewSalePage() {
                 {c.fixedDesign ? (
                   <div className="mb-3">
                     <p className="text-[10px] text-muted-foreground font-medium">{t("designPriceLabel")}</p>
-                    <p className="text-sm font-semibold text-foreground">₹{Number(c.designPrice).toLocaleString("en-IN")} · {t("designPriceHint")}</p>
+                    <p className="text-sm font-semibold text-foreground">{formatRupees(c.designPrice)} · {t("designPriceHint")}</p>
                   </div>
                 ) : (
+                <>
+                <div className="mb-3">
+                  <label className="block text-[10px] text-muted-foreground mb-1 font-medium flex items-center gap-1.5">
+                    <Calculator size={12} className="text-primary" /> {t("metalRateLabel")}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={it.metalRate}
+                    onChange={(e) => updateItem(it.key, { metalRate: e.target.value })}
+                    placeholder={t("metalRateExample")}
+                    className="w-full h-10 bg-background border border-primary/40 rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm font-semibold"
+                  />
+                </div>
                 <div className="mb-3">
                   <label className="block text-[10px] text-muted-foreground mb-1 font-medium">{t("makingChargeField")}</label>
                   <div className="grid grid-cols-[auto_1fr] gap-2 items-center">
@@ -1221,20 +1251,23 @@ export default function NewSalePage() {
                       className="w-full min-w-0 h-10 bg-background border border-border rounded-xl px-2.5 text-foreground focus:outline-none focus:border-primary text-sm" />
                   </div>
                 </div>
+                </>
                 )}
 
                 {!c.valid && (
-                  <p className="text-xs text-destructive mb-2">{t("validNetWeightRequired")}</p>
+                  <p className="text-xs text-destructive mb-2">
+                    {!c.fixedDesign && !(parseFloat(it.metalRate) > 0) ? t("metalRateLabel") : t("validNetWeightRequired")}
+                  </p>
                 )}
                 <div className="bg-background rounded-xl p-3 flex flex-col gap-1 text-xs">
                   {c.fixedDesign ? (
                     <div className="flex justify-between text-muted-foreground">
-                      <span>{t("designPriceLine")} (₹{Number(c.designPrice).toLocaleString("en-IN")} × {c.pcs})</span><span>{fmt(c.taxable)}</span>
+                      <span>{t("designPriceLine")} ({formatRupees(c.designPrice)} × {c.pcs})</span><span>{fmt(c.taxable)}</span>
                     </div>
                   ) : (
                     <>
                   <div className="flex justify-between text-muted-foreground">
-                    <span>{t("metalCalc")} ({c.net}g × {c.pcs} pc × ₹{metalRate || "0"})</span><span>{fmt(c.metalValue)}</span>
+                    <span>{t("metalCalc")} ({c.net}g × {c.pcs} pc × ₹{it.metalRate || "0"})</span><span>{fmt(c.metalValue)}</span>
                   </div>
                   {c.stone > 0 && (
                     <div className="flex justify-between text-muted-foreground opacity-70">
@@ -1260,23 +1293,6 @@ export default function NewSalePage() {
             className="w-full h-12 bg-primary/10 border border-primary/30 text-primary rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-all">
             <Plus size={18} /> {t("addAnotherProduct")}
           </button>
-        )}
-
-        {/* Metal rate — below product selection / line items; shared across the bill */}
-        {hasItems && (
-          <div className="bg-card border border-border rounded-2xl p-4">
-            <label className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2 flex-wrap">
-              <Calculator size={16} className="text-primary shrink-0" /> {t("metalRateLabel")}
-              <span className="text-xs text-muted-foreground font-normal">{t("applyToAllItems")}</span>
-            </label>
-            <input
-              type="number"
-              value={metalRate}
-              onChange={(e) => setMetalRate(e.target.value)}
-              placeholder={t("metalRateExample")}
-              className="w-full h-11 bg-background border border-primary/40 rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm font-semibold"
-            />
-          </div>
         )}
 
         {/* Bill totals */}
@@ -1552,7 +1568,7 @@ export default function NewSalePage() {
         {hasItems && (
           <div className={`sticky ${STICKY_ABOVE_BOTTOM_NAV_CLASS} z-[60] pt-2 pb-1 bg-gradient-to-t from-background via-background to-transparent`}>
             <motion.button initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-              onClick={handleSubmit} disabled={saving || !selectedCustomer || !hasItems || !metalRate || parseFloat(metalRate) <= 0 || total <= 0 || !soldBy || computedItems.some((c) => !c.valid)}
+              onClick={handleSubmit} disabled={saving || !selectedCustomer || !hasItems || total <= 0 || !soldBy || computedItems.some((c) => !c.valid)}
               className="w-full h-14 bg-primary text-primary-foreground rounded-2xl text-base font-bold disabled:opacity-40 active:scale-95 transition-all shadow-lg">
               {saving ? t("recordingSale") : `${t("recordSale")} · ${fmt(total)}`}
             </motion.button>

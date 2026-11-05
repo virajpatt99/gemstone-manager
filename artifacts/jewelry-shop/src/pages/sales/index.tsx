@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { Plus, ShoppingBag } from "lucide-react";
+import { Plus, Search, ShoppingBag } from "lucide-react";
 import { useListSales, getListSalesQueryKey } from "@workspace/api-client-react";
 import { useLang } from "@/contexts/LangContext";
+import { VoiceAwareInput } from "@/components/VoiceAwareField";
 import { MljPageShell, MljPrimaryIconButton, MljLoadingState, MljEmptyState, MljListCard } from "@/components/MljPageLayout";
 import { saleStatusLabelKey, saleStatusStyleKey, shouldShowSaleDueAmount } from "@/lib/saleStatusDisplay";
+import { formatRupees } from "@/lib/moneyFormat";
+import { resolveSaleInvoiceNo } from "@/lib/gst-invoice";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
@@ -15,7 +18,7 @@ const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
 };
 
 function formatAmount(v: number | string) {
-  return "₹" + Number(v).toLocaleString("en-IN");
+  return formatRupees(v);
 }
 
 function formatDate(d: string) {
@@ -26,10 +29,15 @@ export default function SalesPage() {
   const [, navigate] = useLocation();
   const { t } = useLang();
   const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
 
+  const listParams = {
+    status: status || undefined,
+    q: search.trim() || undefined,
+  };
   const { data: sales, isLoading } = useListSales(
-    { status: status || undefined },
-    { query: { queryKey: getListSalesQueryKey({ status: status || undefined }) } }
+    listParams,
+    { query: { queryKey: getListSalesQueryKey(listParams) } }
   );
 
   const filters = [
@@ -48,6 +56,17 @@ export default function SalesPage() {
         </MljPrimaryIconButton>
       }
     >
+
+        <div className="relative mb-4">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground z-[1] pointer-events-none" />
+          <VoiceAwareInput
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={`${t("invoiceNoLabel")} / ${t("customer")}`}
+            data-testid="sales-search"
+            className="w-full pl-9 py-3 rounded-xl bg-card border border-border text-sm"
+          />
+        </div>
 
         <div className="flex gap-2 mb-5">
           {filters.map(({ id, label }) => (
@@ -95,6 +114,12 @@ export default function SalesPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-foreground truncate">{sale.customerName}</p>
+                    <p
+                      className="text-xs font-mono text-primary mt-0.5"
+                      data-testid={`sale-invoice-${sale.id}`}
+                    >
+                      {resolveSaleInvoiceNo(sale) || "—"}
+                    </p>
                     <p className="text-xs text-muted-foreground truncate">
                       {sale.items?.length ? sale.items.map((it: any) => it.productName).join(", ") : sale.productName}
                     </p>

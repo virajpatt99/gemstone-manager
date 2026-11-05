@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { Delete } from "lucide-react";
-import logoUrl from "/logo.jpeg";
+import logoUrl from "/mlj-logo-transparent.png";
 import { useLogin, getGetDashboardSummaryQueryKey, getListProductsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
@@ -29,9 +29,9 @@ function WelcomeSplash({ onDone }: { onDone: () => void }) {
         initial={{ scale: 0.7, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ duration: 0.5, ease: "easeOut" }}
-        className="w-32 h-32 rounded-2xl shadow-xl border border-primary/30 bg-card flex items-center justify-center p-1"
+        className="w-48 h-32 rounded-2xl shadow-xl border border-primary/30 bg-card/40 flex items-center justify-center p-2"
       >
-        <img src={logoUrl} alt="Mavji Laxman Jewellers" className="w-full h-full object-contain rounded-xl" />
+        <img src={logoUrl} alt="Mavji Laxman Jewellers" className="w-full h-full object-contain" />
       </motion.div>
       <motion.div
         initial={{ opacity: 0, y: 12 }}
@@ -119,8 +119,8 @@ export default function LoginPage() {
           animate={{ opacity: 1, y: 0 }}
           className="flex flex-col items-center gap-2 mb-10"
         >
-          <div className="w-28 h-28 rounded-2xl shadow-lg border border-primary/30 bg-card flex items-center justify-center p-1">
-            <img src={logoUrl} alt="Mavji Laxman Jewellers" className="w-full h-full object-contain rounded-xl" />
+          <div className="w-44 h-28 rounded-2xl shadow-lg border border-primary/30 bg-card/40 flex items-center justify-center p-2">
+            <img src={logoUrl} alt="Mavji Laxman Jewellers" className="w-full h-full object-contain" />
           </div>
           <h1 className="text-xl font-bold text-foreground mt-2 text-center">MAVJIBHAI LAXMANBHAI JEWELLERS</h1>
         </motion.div>

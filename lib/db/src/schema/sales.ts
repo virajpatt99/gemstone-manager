@@ -25,6 +25,8 @@ export const salesTable = pgTable("sales", {
   gstAmount: text("gst_amount"),
   soldBy: integer("sold_by"),
   billPhotoUrl: text("bill_photo_url"),
+  /** Stored customer-facing invoice no (MLJ-028…). Null on legacy rows until remapped. */
+  invoiceNumber: text("invoice_number"),
   voidedAt: timestamp("voided_at", { withTimezone: true }),
   voidedBy: integer("voided_by"),
   voidReason: text("void_reason"),
@@ -41,7 +43,7 @@ export const salesTable = pgTable("sales", {
 });
 
 // Line items for a sale. A sale (bill header) has one or more products.
-// The bill-level shared metal rate + aggregate totals stay on salesTable.
+// Per-line metal_rate is authoritative for pricing; header metal_rate is a legacy/summary field.
 export const saleItemsTable = pgTable("sale_items", {
   id: serial("id").primaryKey(),
   saleId: integer("sale_id").notNull().references(() => salesTable.id, { onDelete: "cascade" }),
@@ -51,6 +53,8 @@ export const saleItemsTable = pgTable("sale_items", {
   netWeight: text("net_weight"),
   purity: text("purity"),
   metalType: text("metal_type").default("gold"),
+  /** Per-line metal rate (₹/g). Null on legacy lines — fall back to sales.metal_rate. */
+  metalRate: text("metal_rate"),
   metalValue: text("metal_value"),
   makingChargeType: text("making_charge_type").default("fixed"),
   makingChargeValue: text("making_charge_value"),

@@ -1,11 +1,26 @@
 import type { Server } from "node:http";
 import app, { sessionStore } from "./app";
-import { pool } from "@workspace/db";
+import {
+  getSafePoolIdentity,
+  matchSafePoolIdentity,
+  pool,
+  toRedactedIdentityLogFields,
+} from "@workspace/db";
 import { logger } from "./lib/logger";
 import { initializeSchema } from "./lib/startupSchema";
 
 /** Render allows ~30s after SIGTERM before SIGKILL. */
 const SHUTDOWN_TIMEOUT_MS = 30_000;
+
+/** Expected Session Pooler identity for optional RUNTIME_DB_IDENTITY_DIAG (non-secret). */
+const EXPECTED_POOL_IDENTITY = {
+  host: "aws-1-ap-northeast-1.pooler.supabase.com",
+  user: "postgres.zeocbumwgwhlagbeqgsq",
+  port: 5432,
+  database: "postgres",
+  // When DATABASE_SSL_CA is set, shared pool enables verified TLS.
+  sslEnabled: Boolean(process.env.DATABASE_SSL_CA?.trim()),
+} as const;
 
 const rawPort = process.env["PORT"];
 
@@ -19,6 +34,18 @@ const port = Number(rawPort);
 
 if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
+}
+
+if (process.env.RUNTIME_DB_IDENTITY_DIAG === "1") {
+  const identity = getSafePoolIdentity();
+  const match = matchSafePoolIdentity(identity, EXPECTED_POOL_IDENTITY);
+  logger.info(
+    toRedactedIdentityLogFields(identity, match, {
+      pid: process.pid,
+      startedAt: new Date().toISOString(),
+    }),
+    "Runtime DB identity (redacted)",
+  );
 }
 
 try {
@@ -36,9 +63,9 @@ async function closeDatabasePool(): Promise<void> {
 }
 
 async function closeSessionStore(): Promise<void> {
-  // connect-pg-simple (conString mode) owns a separate pg.Pool; close() stops prune
-  // timers and ends that pool. When constructed with an external pool, close() is a no-op
-  // for the pool — here the store uses its own connections via DATABASE_URL.
+  // Session store is constructed with the shared @workspace/db `pool` option
+  // (connect-pg-simple@10). close() stops prune timers; it does not end the
+  // shared pool (ownsPg=false). pool.end() in closeDatabasePool owns lifecycle.
   await sessionStore.close();
   logger.info("Session store closed");
 }

@@ -19,8 +19,9 @@ assert.equal(isAvailableHuidPiece(pieceB), true);
 assert.equal(isSoldHuidPiece(sold), true);
 assert.equal(isAvailableHuidPiece(sold), false);
 assert.equal(isNonHuidProduct(bulk), true);
-assert.equal(isSoldHuidPiece(bulkEmpty), false);
+assert.equal(isSoldHuidPiece(bulkEmpty), true);
 assert.equal(isNonHuidProduct(bulkEmpty), true);
+assert.equal(isSoldHuidPiece({ id: 6, huid: "", quantity: 0, status: "in_stock" }), true);
 
 assert.equal(huidPieceQuantityError("HUID-1", 1), null);
 assert.ok(huidPieceQuantityError("HUID-1", 2));

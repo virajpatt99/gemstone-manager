@@ -152,7 +152,7 @@ export const INVOICE_PRINT_SAFE_INSET = "5mm";
 export const INVOICE_PAGE_WIDTH = "210mm";
 export const INVOICE_PAGE_HEIGHT = "297mm";
 
-/** Header logo sizes — screen preview (mm) vs print (mm). */
+/** First-page header logo sizes — screen preview (mm) vs print (mm). Square plate mark. */
 export const INVOICE_MLJ_LOGO_SCREEN_SIZE = "22mm";
 export const INVOICE_BIS_LOGO_SCREEN_SIZE = "20mm";
 export const INVOICE_MLJ_LOGO_PRINT_SIZE = "30mm";
@@ -221,7 +221,7 @@ function buildFrontInvoiceStyles(): string {
     overflow: hidden;
   }
 
-  /* Header */
+  /* First-page header — independently styled from .inv-back-header */
   .inv-header {
     background: linear-gradient(180deg, #1a1a1a 0%, #2d2d2d 40%, #1a1a1a 100%);
     color: #d4af37;
@@ -641,29 +641,15 @@ function buildBackPageStyles(): string {
     background: linear-gradient(180deg, #faf6ee 0%, #f0e8d8 100%);
   }
   .inv-back-logo {
-    width: 72px;
-    height: 72px;
+    width: 120px;
+    height: 64px;
     object-fit: contain;
     margin: 0 auto 6px;
     display: block;
   }
-  .inv-back-shop-name {
-    font-size: 16px;
-    font-weight: 700;
-    color: #8a6a2f;
-    letter-spacing: 0.5px;
-    line-height: 1.15;
-    text-transform: uppercase;
-  }
-  .inv-back-shop-sub {
-    font-size: 10px;
-    letter-spacing: 3px;
-    color: #8a6a2f;
-    margin-top: 2px;
-  }
   .inv-back-tagline {
     font-size: 8px;
-    letter-spacing: 1px;
+    letter-spacing: 0.04em;
     color: #5c4a1f;
     margin-top: 5px;
     padding-top: 4px;
@@ -715,10 +701,10 @@ function buildBackPageStyles(): string {
     display: grid;
     grid-template-columns: 20px 1fr;
     gap: 6px;
-    margin-bottom: 4px;
+    margin-bottom: 5px;
     align-items: start;
-    font-size: 10px;
-    line-height: 1.42;
+    font-size: 13px;
+    line-height: 1.45;
   }
   .inv-back-terms-list li:last-child { margin-bottom: 0; }
   .inv-back-num {
@@ -814,7 +800,7 @@ function buildBackPageStyles(): string {
   }
   @media print {
     .inv-back-doc { border-width: 2px; page-break-inside: avoid; break-inside: avoid; }
-    .inv-back-terms-list li { font-size: 9.5px; line-height: 1.38; margin-bottom: 3px; }
+    .inv-back-terms-list li { font-size: 13px; line-height: 1.45; margin-bottom: 5px; }
     .inv-back-care-item { font-size: 9.5px; line-height: 1.38; }
     .inv-back-bank-details { font-size: 9.5px; line-height: 1.38; }
   }`;
