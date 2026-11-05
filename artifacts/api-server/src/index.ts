@@ -18,7 +18,8 @@ const EXPECTED_POOL_IDENTITY = {
   user: "postgres.zeocbumwgwhlagbeqgsq",
   port: 5432,
   database: "postgres",
-  sslEnabled: false,
+  // When DATABASE_SSL_CA is set, shared pool enables verified TLS.
+  sslEnabled: Boolean(process.env.DATABASE_SSL_CA?.trim()),
 } as const;
 
 const rawPort = process.env["PORT"];
@@ -62,9 +63,9 @@ async function closeDatabasePool(): Promise<void> {
 }
 
 async function closeSessionStore(): Promise<void> {
-  // connect-pg-simple (conString mode) owns a separate pg.Pool; close() stops prune
-  // timers and ends that pool. When constructed with an external pool, close() is a no-op
-  // for the pool — here the store uses its own connections via DATABASE_URL.
+  // Session store is constructed with the shared @workspace/db `pool` option
+  // (connect-pg-simple@10). close() stops prune timers; it does not end the
+  // shared pool (ownsPg=false). pool.end() in closeDatabasePool owns lifecycle.
   await sessionStore.close();
   logger.info("Session store closed");
 }

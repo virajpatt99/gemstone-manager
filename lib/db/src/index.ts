@@ -2,7 +2,14 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema";
 import { resolveDatabaseConnectionString } from "./resolveDatabaseUrl";
-import { buildSafePoolIdentityFromConnectionString } from "./safePoolIdentity";
+import {
+  buildDatabasePoolConfig,
+  type DatabasePoolConfig,
+} from "./databaseSsl";
+import {
+  buildSafePoolIdentityFromConnectionString,
+  summarizeSsl,
+} from "./safePoolIdentity";
 import type { SafePoolIdentity } from "./safePoolIdentity";
 
 const { Pool } = pg;
@@ -18,16 +25,39 @@ if (connectionString !== process.env.DATABASE_URL.trim()) {
   process.env.DATABASE_URL = connectionString;
 }
 
-export const pool = new Pool({ connectionString });
+/** Shared pool config (connection string + optional CA TLS). Used by Drizzle and session store. */
+export const databasePoolConfig: DatabasePoolConfig =
+  buildDatabasePoolConfig(connectionString);
+
+export const pool = new Pool(databasePoolConfig);
 export const db = drizzle(pool, { schema });
 
 /**
- * Redacted identity for the first @workspace/db pool only (not the session store).
- * Uses the exact connectionString captured at pool construction. Does not connect.
+ * Redacted identity for the shared @workspace/db pool (also used by session store).
+ * Reflects effective SSL after DATABASE_SSL_CA / URI stripping. Does not connect.
  */
 export function getSafePoolIdentity(): SafePoolIdentity {
-  return buildSafePoolIdentityFromConnectionString(connectionString);
+  const base = buildSafePoolIdentityFromConnectionString(
+    databasePoolConfig.connectionString,
+  );
+  if (databasePoolConfig.ssl) {
+    return {
+      ...base,
+      ssl: summarizeSsl(databasePoolConfig.ssl),
+    };
+  }
+  return base;
 }
+
+export {
+  buildDatabasePoolConfig,
+  parseDatabaseSslCa,
+  stripSslQueryParamsFromConnectionString,
+  listSslQueryParamNames,
+  summarizeDatabaseSslForLog,
+  DatabaseSslConfigError,
+} from "./databaseSsl";
+export type { DatabasePoolConfig, DatabaseSslConfig } from "./databaseSsl";
 
 export {
   buildSafePoolIdentityFromConnectionString,
