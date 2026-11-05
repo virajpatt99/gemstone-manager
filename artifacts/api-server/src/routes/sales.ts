@@ -161,7 +161,9 @@ async function enrichSale(s: any) {
     productName: items[0]?.productName ?? product?.name ?? null,
     productCategory: product?.category ?? items[0]?.productCategory ?? null,
     ...extra,
+    // Keep camelCase + snake_case aliases in sync for list/detail/print clients.
     invoiceNumber,
+    invoice_number: invoiceNumber,
     invoiceBook,
     invoice_book: invoiceBook,
     soldByName,

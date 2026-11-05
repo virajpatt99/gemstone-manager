@@ -744,7 +744,7 @@ export default function NewSalePage() {
     const advancePaid = resolveAdvancePaid();
     const balanceDue = Math.max(0, remaining);
     const snapshot: InvoiceSnapshot = {
-      invoiceNo: formatSaleInvoiceWithBook(completedSale ?? {}) || resolveSaleInvoiceNo(completedSale ?? {}),
+      invoiceNo: formatSaleInvoiceWithBook(completedSale ?? {}) || resolveSaleInvoiceNo(completedSale ?? {}) || "—",
       date: saleDate,
       customer: {
         name: selectedCustomer?.name ?? "",
@@ -868,7 +868,7 @@ export default function NewSalePage() {
       const savedRemaining = parseFloat(sale.remainingAmount);
       const snapshot: InvoiceSnapshot = {
         ...buildInvoiceSnapshot(),
-        invoiceNo: formatSaleInvoiceWithBook(sale) || resolveSaleInvoiceNo(sale),
+        invoiceNo: formatSaleInvoiceWithBook(sale) || resolveSaleInvoiceNo(sale) || "—",
         advancePaid: savedAdvance,
         remaining: Number.isFinite(savedRemaining) ? savedRemaining : Math.max(0, total - savedAdvance),
       };

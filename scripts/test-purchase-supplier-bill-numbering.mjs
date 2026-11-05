@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { purchaseListLabels } from "../artifacts/jewelry-shop/src/lib/businessRefDisplay.ts";
+import { purchaseListLabels, purchaseNumberListLabel } from "../artifacts/jewelry-shop/src/lib/businessRefDisplay.ts";
 import {
   allocatePurchaseNumber,
   createInMemoryBusinessRefCounterAdapter,
@@ -86,6 +86,19 @@ check("labels_missing_supplier_null", noBill.supplierBill === null && noBill.pur
 const onlyBillLegacy = purchaseListLabels({ id: 11, purchaseNumber: null, billNumber: "SUP-77" });
 check("labels_legacy_bill_only_as_supplier", onlyBillLegacy.supplierBill === "SUP-77");
 check("labels_legacy_no_internal", onlyBillLegacy.purchaseNumber === null);
+
+check(
+  "purchase_number_list_with_book",
+  purchaseNumberListLabel({ purchaseNumber: "PUR-010", purchaseBook: "gold" }) === "Gold · PUR-010",
+);
+check(
+  "purchase_number_list_missing_is_dash",
+  purchaseNumberListLabel({ purchaseNumber: null, billNumber: "SUP-77" }) === "—",
+);
+check(
+  "purchase_number_list_ignores_supplier_bill",
+  purchaseNumberListLabel({ purchaseNumber: "PUR-0001", billNumber: "PUR-03128105" }) === "PUR-0001",
+);
 
 // Sequential allocator (in-memory) — same architecture as production adapter
 const adapter = createInMemoryBusinessRefCounterAdapter({ "PUR:GOLD": 8 });

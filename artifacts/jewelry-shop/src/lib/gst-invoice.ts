@@ -1006,7 +1006,8 @@ export function invoiceFromSavedSale(s: any, customer?: any, lang: Language = "e
   const invoiceNumberRaw = resolveSaleInvoiceNo(s);
   const invoiceBook = resolveSaleInvoiceBook(s);
   const snapshot: InvoiceSnapshot = {
-    invoiceNo: formatSaleInvoiceWithBook(s) || invoiceNumberRaw,
+    // Show stored number (with book when known). Never invent MLJ-{id}; use em dash when unset.
+    invoiceNo: formatSaleInvoiceWithBook(s) || invoiceNumberRaw || "—",
     invoiceNumberRaw: invoiceNumberRaw || null,
     invoiceBook,
     date: s.saleDate ?? new Date().toISOString().split("T")[0],

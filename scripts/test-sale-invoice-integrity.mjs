@@ -154,7 +154,12 @@ check(
   "legacy_barcode_not_synthetic_mlj",
   !String(legacyInv.items[0].barcode ?? "").match(/^MLJ0+\d+$/),
 );
-check("legacy_null_invoice_not_id_derived", legacyInv.invoiceNo === "");
+check(
+  "legacy_null_invoice_not_id_derived",
+  (legacyInv.invoiceNo === "—" || legacyInv.invoiceNo === "") &&
+    !/^MLJ-\d+$/.test(String(legacyInv.invoiceNo)) &&
+    !String(legacyInv.invoiceNo).includes("55"),
+);
 const legacyHtml = buildInvoiceHtml(legacyInv, "en");
 // HSN column empty for that row — do not invent id-derived MLJ-055
 check(

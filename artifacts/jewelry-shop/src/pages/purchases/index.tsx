@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { Plus, Truck, Search, Layers } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
 import { VoiceAwareInput } from "@/components/VoiceAwareField";
-import { purchaseListLabels } from "@/lib/businessRefDisplay";
+import { purchaseListLabels, purchaseNumberListLabel } from "@/lib/businessRefDisplay";
 import { formatRupees } from "@/lib/moneyFormat";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
@@ -129,7 +129,7 @@ export default function PurchasesPage() {
                       <p className="font-semibold text-foreground truncate">{p.supplier_name ?? p.supplierName}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">
                         <span className="text-muted-foreground/80">{t("purchaseNumberInternal")}: </span>
-                        <span className="font-mono">{labels.purchaseNumber ?? labels.primary}</span>
+                        <span className="font-mono">{purchaseNumberListLabel(p)}</span>
                       </p>
                       <p className="text-[10px] text-muted-foreground/80 mt-0.5 truncate">
                         <span>{t("supplierBillNumber")}: </span>

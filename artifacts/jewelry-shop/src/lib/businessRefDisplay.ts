@@ -61,6 +61,19 @@ export function saleInvoiceListLabel(sale: {
   return book ? formatBookAwareReference(book, number) : number;
 }
 
+/** Internal purchase number with Gold/Silver book when present — never uses supplier bill. */
+export function purchaseNumberListLabel(purchase: {
+  purchaseNumber?: string | null;
+  purchase_number?: string | null;
+  purchaseBook?: string | null;
+  purchase_book?: string | null;
+}): string {
+  const number = String(purchase.purchaseNumber ?? purchase.purchase_number ?? "").trim();
+  const book = normalizeInvoiceBook(purchase.purchaseBook ?? purchase.purchase_book);
+  if (!number) return "—";
+  return book ? formatBookAwareReference(book, number) : number;
+}
+
 export function purchaseStaffReference(purchase: {
   id: number;
   purchase_number?: string | null;
