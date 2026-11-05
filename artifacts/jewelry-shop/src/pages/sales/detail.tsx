@@ -102,7 +102,12 @@ export default function SaleDetailPage({ id }: { id: number }) {
   const statusStyle = STATUS_STYLES[saleStatusStyleKey(s)] ?? STATUS_STYLES.pending;
   const statusKey = saleStatusLabelKey(s);
   const invoiceNo = String(s.invoiceNumber ?? s.invoice_number ?? "").trim();
-  const invoiceDisplay = invoiceNo || "—";
+  const invoiceBook = String(s.invoiceBook ?? s.invoice_book ?? "").trim().toLowerCase();
+  const invoiceDisplay = invoiceNo
+    ? (invoiceBook === "gold" || invoiceBook === "silver"
+      ? `${invoiceBook === "silver" ? "Silver" : "Gold"} · ${invoiceNo}`
+      : invoiceNo)
+    : "—";
   const lineItems = s.items?.length
     ? s.items
     : [{ productId: s.productId, productName: s.productName, productCategory: s.productCategory, pcs: 1 }];

@@ -1171,6 +1171,10 @@ components:
         invoiceNumber:
           type: ["string", "null"]
           description: Stored customer-facing invoice number (MLJ-028…). Never derived from database id.
+        invoiceBook:
+          type: ["string", "null"]
+          enum: [gold, silver]
+          description: Invoice book (Gold or Silver). Null on legacy rows until classified. Independent counters per book.
         items:
           type: array
           items:
@@ -1243,6 +1247,14 @@ components:
           type: number
         notes:
           type: string
+        invoiceBook:
+          type: string
+          enum: [gold, silver]
+          description: >
+            Required invoice book when line metals are mixed or ambiguous. When omitted, the server
+            derives the book only if every line shares one metal. Mixed gold/silver lines are rejected
+            with MIXED_METAL_INVOICE_BOOK. Mismatch between invoiceBook and line metals returns
+            INVOICE_BOOK_METAL_MISMATCH.
         metalRate:
           type: number
           description: Optional bill-level fallback metal rate when a line omits metalRate (legacy). Prefer per-item metalRate.
@@ -1266,6 +1278,55 @@ components:
       type: string
       enum: [cash, upi, bank_transfer, card, mixed]
       description: Allowed tender methods for sale payments
+
+    InvoiceBook:
+      type: string
+      enum: [gold, silver]
+      description: Gold or Silver invoice/purchase book (independent counters; printed numbers remain MLJ-### / PUR-###)
+
+    Purchase:
+      type: object
+      properties:
+        id:
+          type: integer
+        billNumber:
+          type: ["string", "null"]
+          description: Optional supplier bill reference (never auto-generated as PUR-*)
+        purchaseNumber:
+          type: ["string", "null"]
+          description: Internal sequential purchase number (PUR-010…)
+        purchaseBook:
+          type: ["string", "null"]
+          enum: [gold, silver]
+          description: Purchase book. Null on legacy rows until classified.
+        supplierName:
+          type: string
+        purchaseDate:
+          type: string
+          format: date
+
+    PurchaseInput:
+      type: object
+      required: [supplierName, purchaseDate, items]
+      properties:
+        billNumber:
+          type: string
+          description: Optional supplier bill number
+        purchaseBook:
+          $ref: "#/components/schemas/InvoiceBook"
+          description: >
+            Required when line metals are mixed or ambiguous. When omitted, derived only if every
+            line shares one metal. Mixed metals → MIXED_METAL_INVOICE_BOOK; mismatch →
+            INVOICE_BOOK_METAL_MISMATCH.
+        supplierName:
+          type: string
+        purchaseDate:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            type: object
 
     Payment:
       type: object
@@ -1379,6 +1440,24 @@ components:
           type: ["string", "null"]
         uploadedBy:
           type: ["integer", "null"]
+        linkedSaleId:
+          type: ["integer", "null"]
+          description: Linked application sale id when import_source is sale:{id}
+        linkedSaleStatus:
+          type: ["string", "null"]
+        linkedSaleVoided:
+          type: boolean
+        linkedSaleInvoiceNumber:
+          type: ["string", "null"]
+          description: Stored MLJ-### from the linked sale when present
+        linkedSaleInvoiceBook:
+          type: ["string", "null"]
+          enum: [gold, silver]
+          description: Gold/Silver book of the linked sale invoice
+        metalType:
+          type: ["string", "null"]
+        billType:
+          type: ["string", "null"]
         createdAt:
           type: string
           format: date-time

@@ -461,6 +461,18 @@ export default function BillsPage() {
                           <Hash size={10} />{bill.billNumber}
                         </span>
                       )}
+                      {bill.linkedSaleInvoiceNumber && (
+                        <span className="flex items-center gap-1 text-xs text-primary font-mono">
+                          <Hash size={10} />
+                          {bill.linkedSaleInvoiceBook === "silver"
+                            ? "Silver"
+                            : bill.linkedSaleInvoiceBook === "gold"
+                              ? "Gold"
+                              : ""}
+                          {bill.linkedSaleInvoiceBook ? " · " : ""}
+                          {bill.linkedSaleInvoiceNumber}
+                        </span>
+                      )}
                       {bill.customerMobile && (
                         <span className="flex items-center gap-1 text-xs text-muted-foreground">
                           <Phone size={10} />{bill.customerMobile}

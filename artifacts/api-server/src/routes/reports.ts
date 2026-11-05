@@ -83,6 +83,10 @@ router.get("/reports/export", requireRole("owner", "manager"), async (req, res) 
 
     const toRow = (s: any) => ({
       "Invoice #": s.id,
+      "Invoice Number": s.invoice_number ?? "",
+      "Invoice Book": s.invoice_book
+        ? String(s.invoice_book).charAt(0).toUpperCase() + String(s.invoice_book).slice(1)
+        : "",
       "Date": s.sale_date,
       "Customer Name": s.customer_name ?? "",
       "Mobile": s.customer_mobile ?? "",

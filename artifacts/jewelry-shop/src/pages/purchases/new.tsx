@@ -92,30 +92,44 @@ export default function NewPurchasePage() {
   const [showExceptionalIntake, setShowExceptionalIntake] = useState(false);
   const [cameraItemKey, setCameraItemKey] = useState<string | null>(null);
 
-  const newLine = (intakeType: IntakeType, product?: any): LineItem => ({
-    key: String(++itemKeyRef.current),
-    intakeType,
-    product,
-    customName: product ? product.name ?? "" : "",
-    newCategory: product?.category ?? "rings",
-    metalType: product?.metal_type === "silver" ? "silver" : "gold",
-    gstPercent: "0",
-    pcs: "1",
-    netWeight: product?.weight ? String(product.weight) : "",
-    grossWeight: product?.gross_weight ? String(product.gross_weight) : "",
-    purity: product?.purity ?? defaultPurityForMetal(product?.metal_type === "silver" ? "silver" : "gold"),
-    metalRate: "",
-    makingChargeType: "fixed",
-    makingChargeValue: "0",
-    itemTypeKey: product?.item_type_key ?? product?.itemTypeKey ?? null,
-    imageUrls: [],
-    imagePreviewUrl: null,
-  });
+  const productMetalBook = (product?: any): "gold" | "silver" | null => {
+    const m = String(product?.metal_type ?? product?.metalType ?? "").trim().toLowerCase();
+    return m === "gold" || m === "silver" ? m : null;
+  };
+
+  const newLine = (intakeType: IntakeType, product?: any): LineItem => {
+    // Form select needs a value for blank material/finished lines; restock must use product metal.
+    const fromProduct = productMetalBook(product);
+    const metalType: "gold" | "silver" = fromProduct ?? "gold";
+    return {
+      key: String(++itemKeyRef.current),
+      intakeType,
+      product,
+      customName: product ? product.name ?? "" : "",
+      newCategory: product?.category ?? "rings",
+      metalType,
+      gstPercent: "0",
+      pcs: "1",
+      netWeight: product?.weight ? String(product.weight) : "",
+      grossWeight: product?.gross_weight ? String(product.gross_weight) : "",
+      purity: product?.purity ?? defaultPurityForMetal(metalType),
+      metalRate: "",
+      makingChargeType: "fixed",
+      makingChargeValue: "0",
+      itemTypeKey: product?.item_type_key ?? product?.itemTypeKey ?? null,
+      imageUrls: [],
+      imagePreviewUrl: null,
+    };
+  };
 
   const addMaterialLine = () => setLineItems((prev) => [...prev, newLine("material")]);
   const addFinishedLine = () => setLineItems((prev) => [...prev, newLine("finished")]);
 
   const addRestock = (product: any) => {
+    if (!productMetalBook(product)) {
+      toast({ title: "Product must be Gold or Silver before restock", variant: "destructive" });
+      return;
+    }
     setLineItems((prev) => [...prev, newLine("restock", product)]);
     setSearchQuery("");
     setSearchResults([]);
@@ -124,15 +138,20 @@ export default function NewPurchasePage() {
   };
 
   const attachRestockProduct = (lineKey: string, product: any) => {
+    const metal = productMetalBook(product);
+    if (!metal) {
+      toast({ title: "Product must be Gold or Silver before restock", variant: "destructive" });
+      return;
+    }
     updateItem(lineKey, {
       product,
       customName: product.name ?? "",
       itemTypeKey: product.item_type_key ?? product.itemTypeKey ?? null,
-      metalType: product.metal_type === "silver" ? "silver" : "gold",
+      metalType: metal,
       newCategory: product.category ?? "rings",
       netWeight: product.weight ? String(product.weight) : "",
       grossWeight: product.gross_weight ? String(product.gross_weight) : "",
-      purity: product.purity ?? defaultPurityForMetal(product.metal_type === "silver" ? "silver" : "gold"),
+      purity: product.purity ?? defaultPurityForMetal(metal),
     });
     setInlineRestockKey(null);
     setSearchQuery("");
@@ -294,6 +313,20 @@ export default function NewPurchasePage() {
       }
     }
 
+    const purchaseBooks = new Set(lineItems.map((it) => it.metalType));
+    if (purchaseBooks.size > 1) {
+      toast({
+        title: "Gold and Silver items cannot share one purchase invoice",
+        variant: "destructive",
+      });
+      return;
+    }
+    const purchaseBook = purchaseBooks.size === 1 ? [...purchaseBooks][0]! : null;
+    if (!purchaseBook) {
+      toast({ title: "Purchase book (Gold or Silver) is required", variant: "destructive" });
+      return;
+    }
+
     setSaving(true);
     try {
       const items = lineItems.map((it, i) => {
@@ -368,6 +401,7 @@ export default function NewPurchasePage() {
           paymentMethod,
           notes,
           documentUrl,
+          purchaseBook,
           items,
         }),
       });

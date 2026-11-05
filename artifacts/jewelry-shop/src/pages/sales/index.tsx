@@ -8,7 +8,7 @@ import { VoiceAwareInput } from "@/components/VoiceAwareField";
 import { MljPageShell, MljPrimaryIconButton, MljLoadingState, MljEmptyState, MljListCard } from "@/components/MljPageLayout";
 import { saleStatusLabelKey, saleStatusStyleKey, shouldShowSaleDueAmount } from "@/lib/saleStatusDisplay";
 import { formatRupees } from "@/lib/moneyFormat";
-import { resolveSaleInvoiceNo } from "@/lib/gst-invoice";
+import { saleInvoiceListLabel } from "@/lib/businessRefDisplay";
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/20", text: "text-amber-400" },
@@ -118,7 +118,7 @@ export default function SalesPage() {
                       className="text-xs font-mono text-primary mt-0.5"
                       data-testid={`sale-invoice-${sale.id}`}
                     >
-                      {resolveSaleInvoiceNo(sale) || "—"}
+                      {saleInvoiceListLabel(sale)}
                     </p>
                     <p className="text-xs text-muted-foreground truncate">
                       {sale.items?.length ? sale.items.map((it: any) => it.productName).join(", ") : sale.productName}

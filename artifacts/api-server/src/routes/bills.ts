@@ -31,6 +31,8 @@ type LinkedSaleFields = {
   linkedSaleId: number | null;
   linkedSaleStatus: string | null;
   linkedSaleVoided: boolean;
+  linkedSaleInvoiceNumber: string | null;
+  linkedSaleInvoiceBook: string | null;
 };
 
 /** Attach live sale status for sale-linked historical bills (import_source = sale:{id}). */
@@ -44,34 +46,63 @@ async function linkedSaleFieldsForBills(
         .filter((id): id is number => id != null && id > 0),
     ),
   ];
-  const statusById = new Map<number, { status: string; voidedAt: Date | null }>();
+  const statusById = new Map<
+    number,
+    {
+      status: string;
+      voidedAt: Date | null;
+      invoiceNumber: string | null;
+      invoiceBook: string | null;
+    }
+  >();
   if (saleIds.length > 0) {
     const rows = await db
       .select({
         id: salesTable.id,
         status: salesTable.status,
         voidedAt: salesTable.voidedAt,
+        invoiceNumber: salesTable.invoiceNumber,
+        invoiceBook: salesTable.invoiceBook,
       })
       .from(salesTable)
       .where(inArray(salesTable.id, saleIds));
     for (const row of rows) {
-      statusById.set(row.id, { status: String(row.status), voidedAt: row.voidedAt ?? null });
+      statusById.set(row.id, {
+        status: String(row.status),
+        voidedAt: row.voidedAt ?? null,
+        invoiceNumber: row.invoiceNumber != null ? String(row.invoiceNumber).trim() || null : null,
+        invoiceBook: row.invoiceBook != null ? String(row.invoiceBook).trim().toLowerCase() || null : null,
+      });
     }
   }
   return bills.map((b) => {
     const linkedSaleId = saleIdFromHistoricalBillImportSource(b);
     if (linkedSaleId == null) {
-      return { linkedSaleId: null, linkedSaleStatus: null, linkedSaleVoided: false };
+      return {
+        linkedSaleId: null,
+        linkedSaleStatus: null,
+        linkedSaleVoided: false,
+        linkedSaleInvoiceNumber: null,
+        linkedSaleInvoiceBook: null,
+      };
     }
     const sale = statusById.get(linkedSaleId);
     if (!sale) {
-      return { linkedSaleId, linkedSaleStatus: null, linkedSaleVoided: false };
+      return {
+        linkedSaleId,
+        linkedSaleStatus: null,
+        linkedSaleVoided: false,
+        linkedSaleInvoiceNumber: null,
+        linkedSaleInvoiceBook: null,
+      };
     }
     const linkedSaleVoided = sale.status === "voided" || sale.voidedAt != null;
     return {
       linkedSaleId,
       linkedSaleStatus: sale.status,
       linkedSaleVoided,
+      linkedSaleInvoiceNumber: sale.invoiceNumber,
+      linkedSaleInvoiceBook: sale.invoiceBook,
     };
   });
 }
@@ -174,13 +205,30 @@ router.get("/bills", requireRole("owner", "manager"), async (req, res) => {
     }
 
     if (q) {
+      const like = `%${q}%`;
+      const qTrim = String(q).trim();
+      const bookFromQuery =
+        /^(gold|silver)\b/i.test(qTrim) ? qTrim.split(/[\s·]+/)[0]!.toLowerCase() : null;
+      const numberFromQuery = qTrim.replace(/^(gold|silver)\s*[·\-]?\s*/i, "").trim();
       conditions.push(
         or(
-          ilike(historicalBillsTable.customerName, `%${q}%`),
-          ilike(historicalBillsTable.customerMobile, `%${q}%`),
-          ilike(historicalBillsTable.billNumber, `%${q}%`),
-          ilike(historicalBillsTable.recordId, `%${q}%`),
-          ilike(historicalBillsTable.orderId, `%${q}%`),
+          ilike(historicalBillsTable.customerName, like),
+          ilike(historicalBillsTable.customerMobile, like),
+          ilike(historicalBillsTable.billNumber, like),
+          ilike(historicalBillsTable.recordId, like),
+          ilike(historicalBillsTable.orderId, like),
+          sql`EXISTS (
+            SELECT 1 FROM sales s
+            WHERE historical_bills.import_source = ('sale:' || s.id::text)
+              AND (
+                s.invoice_number ILIKE ${like}
+                OR (
+                  ${bookFromQuery}::text IS NOT NULL
+                  AND s.invoice_book = ${bookFromQuery}
+                  AND s.invoice_number ILIKE ${`%${numberFromQuery}%`}
+                )
+              )
+          )`,
         )!
       );
     } else {

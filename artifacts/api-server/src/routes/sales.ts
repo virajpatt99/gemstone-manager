@@ -28,10 +28,39 @@ import { productTracksInventoryStock } from "../lib/inventoryStock";
 import { normalizeHuid, validateHuidInput } from "../lib/huid";
 import {
   allocateSaleInvoiceNumber,
+  allocatedNumberBlockedByExistingBooks,
   legacySaleMovementRef,
+  lineMetalForClassification,
+  normalizeInvoiceBook,
   PRICING_FIXED_DESIGN_PRICE,
+  resolveInvoiceBook,
+  type InvoiceBook,
 } from "@workspace/jewellery-items";
 import { createPostgresBusinessRefCounterAdapter } from "../lib/businessRefCounter";
+
+/** Allocate an MLJ invoice that does not collide with same-book or legacy NULL-book rows. */
+async function allocateSaleInvoiceNumberSafe(
+  refCounter: ReturnType<typeof createPostgresBusinessRefCounterAdapter>,
+  tx: { execute: (q: any) => Promise<{ rows: unknown[] }> },
+  invoiceBook: InvoiceBook,
+): Promise<string> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const invoiceNumber = await allocateSaleInvoiceNumber(refCounter, invoiceBook);
+    const existing = await tx.execute(sql`
+      SELECT invoice_book FROM sales
+      WHERE invoice_number = ${invoiceNumber}
+        AND TRIM(invoice_number) <> ''
+    `);
+    const books = existing.rows.map((r) => (r as { invoice_book?: string | null }).invoice_book);
+    if (!allocatedNumberBlockedByExistingBooks(invoiceBook, books)) {
+      return invoiceNumber;
+    }
+  }
+  throw new DomainError(
+    "INVOICE_NUMBER_EXHAUSTED",
+    "Could not allocate a unique invoice number for this book",
+  );
+}
 import { normalizeSalePaymentMethod } from "../lib/salePaymentMethods";
 import { snapshotHandoverImageFromUrl } from "../lib/handoverImageSnapshot";
 
@@ -95,7 +124,7 @@ async function enrichSale(s: any) {
   const extras = await db.execute(sql`
     SELECT payment_method, metal_rate, metal_value, making_charge_amount,
            making_charge_type, making_charge_value, gst_amount,
-           sold_by, bill_photo_url, invoice_number
+           sold_by, bill_photo_url, invoice_number, invoice_book
     FROM sales WHERE id = ${s.id}
   `);
   const extra = (extras.rows[0] ?? {}) as any;
@@ -120,6 +149,11 @@ async function enrichSale(s: any) {
     (s.invoiceNumber ?? s.invoice_number ?? extra.invoice_number ?? null) != null
       ? String(s.invoiceNumber ?? s.invoice_number ?? extra.invoice_number).trim() || null
       : null;
+  const invoiceBookRaw = s.invoiceBook ?? s.invoice_book ?? extra.invoice_book ?? null;
+  const invoiceBook =
+    invoiceBookRaw != null && String(invoiceBookRaw).trim() !== ""
+      ? String(invoiceBookRaw).trim().toLowerCase()
+      : null;
 
   return {
     ...s,
@@ -128,6 +162,8 @@ async function enrichSale(s: any) {
     productCategory: product?.category ?? items[0]?.productCategory ?? null,
     ...extra,
     invoiceNumber,
+    invoiceBook,
+    invoice_book: invoiceBook,
     soldByName,
     voidedByName,
     items,
@@ -185,6 +221,7 @@ router.get("/sales", requireAuth, async (req, res) => {
       const like = `%${term}%`;
       conditions.push(sql`(
         ${salesTable.invoiceNumber} ILIKE ${like}
+        OR ${salesTable.invoiceBook} ILIKE ${like}
         OR ${salesTable.customerNameSnapshot} ILIKE ${like}
         OR ${salesTable.customerMobileSnapshot} ILIKE ${like}
         OR CAST(${salesTable.id} AS TEXT) = ${term}
@@ -256,6 +293,24 @@ router.post("/sales", requireStaff, async (req, res) => {
     const productIds = [...new Set(lineItems.map((it) => it.productId as number))];
     const products = await db.select().from(productsTable).where(inArray(productsTable.id, productIds));
     const productMap = new Map(products.map((p) => [p.id, p]));
+
+    // Never invent Gold — missing/invalid metal must fail before numbering.
+    const lineMetals = lineItems.map((it) => {
+      const prod = productMap.get(it.productId as number);
+      return lineMetalForClassification(
+        it.metalType ?? it.metal_type,
+        prod?.metalType,
+      );
+    });
+    const bookResult = resolveInvoiceBook({
+      explicitBook: req.body.invoiceBook ?? req.body.invoice_book,
+      lineMetals,
+    });
+    if (!bookResult.ok) {
+      res.status(400).json({ error: bookResult.message, code: bookResult.code });
+      return;
+    }
+    const invoiceBook: InvoiceBook = bookResult.book;
 
     const computedLines: ComputedSaleLine[] = [];
     const lineMetalRates: number[] = [];
@@ -432,7 +487,7 @@ router.post("/sales", requireStaff, async (req, res) => {
       }
 
       const refCounter = createPostgresBusinessRefCounterAdapter(tx);
-      const invoiceNumber = await allocateSaleInvoiceNumber(refCounter);
+      const invoiceNumber = await allocateSaleInvoiceNumberSafe(refCounter, tx, invoiceBook);
 
       const [created] = await tx.insert(salesTable).values({
         customerId,
@@ -457,6 +512,7 @@ router.post("/sales", requireStaff, async (req, res) => {
         soldBy: resolvedSoldBy,
         billPhotoUrl: billPhotoUrl || null,
         invoiceNumber,
+        invoiceBook,
         idempotencyKey: idemKey,
         customerGstin: customerGstinSnapshot,
         customerNameSnapshot: custForSnapshot.name ?? null,
@@ -507,7 +563,7 @@ router.post("/sales", requireStaff, async (req, res) => {
       }
 
       const itemDescParts: string[] = [];
-      let headerMetalType = "gold";
+      const headerMetalType = invoiceBook;
       const stockLedgerByProduct = new Map<number, { before: number; after: number; delta: number }>();
 
       const pcsNeeded = new Map<number, number>();
@@ -576,8 +632,21 @@ router.post("/sales", requireStaff, async (req, res) => {
         };
         const computed = computedLines[idx];
         const lineRate = lineMetalRates[idx] ?? 0;
-        const metalType = it.metalType || (prod.metalType === "silver" ? "silver" : "gold");
-        if (idx === 0) headerMetalType = metalType === "silver" ? "silver" : "gold";
+        const metalType = normalizeInvoiceBook(
+          lineMetalForClassification(it.metalType ?? it.metal_type, prod.metalType),
+        );
+        if (!metalType) {
+          throw new DomainError(
+            "INVOICE_BOOK_UNKNOWN_METAL",
+            "Each line item must have an explicit Gold or Silver metal (missing or invalid metal is not allowed)",
+          );
+        }
+        if (metalType !== invoiceBook) {
+          throw new DomainError(
+            "INVOICE_BOOK_METAL_MISMATCH",
+            `Line metal (${metalType}) does not match ${invoiceBook} invoice book`,
+          );
+        }
         if (prodRow.tracking_mode === "design") {
           throw new DomainError("DESIGN_NOT_SELLABLE", `Choose a colour of ${prod.name}`);
         }

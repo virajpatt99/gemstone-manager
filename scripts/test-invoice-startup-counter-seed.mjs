@@ -1,23 +1,28 @@
 /**
- * Startup MLJ counter seed (step_160) — no DB.
- * Run: node scripts/test-invoice-startup-counter-seed.mjs
+ * Startup per-book invoice counter seeds — no DB.
+ * Run:
+ *   node --experimental-strip-types --import ./scripts/lib/node-ts-resolve-hook.mjs scripts/test-invoice-startup-counter-seed.mjs
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  SALE_INVOICE_PHYSICAL_FLOOR,
+  SALE_GOLD_COUNTER_FLOOR,
+  SALE_SILVER_COUNTER_FLOOR,
+  PURCHASE_GOLD_COUNTER_FLOOR,
+  PURCHASE_SILVER_COUNTER_FLOOR,
+  SALE_INVOICE_NAMESPACE_GOLD,
   formatSaleInvoice,
+  formatPurchaseNumber,
   recommendedCounterAfterHistorical,
-  startupSaleInvoiceCounterSeed,
+  startupBookCounterSeed,
+  startupBookCounterSeedWithLegacy,
   nextSaleInvoiceSequenceAfterSeed,
 } from "./lib/invoice-numbering-policy.mjs";
 import {
   allocateSaleInvoiceNumber,
   createInMemoryBusinessRefCounterAdapter,
-  SALE_INVOICE_COUNTER_NAMESPACE,
-} from "../lib/jewellery-items/src/businessReferenceAllocator.ts";
-import { BUSINESS_REF_COUNTER_UPSERT_MARKERS } from "../artifacts/api-server/src/lib/businessRefCounter.ts";
+} from "./lib/invoice-book.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 let failed = 0;
@@ -30,112 +35,70 @@ const schema = readFileSync(
   path.join(root, "artifacts/api-server/src/lib/startupSchema.ts"),
   "utf8",
 );
-const step160 = schema.match(/runSchemaStep\("step_160",[\s\S]*?\n  `\);/)?.[0] ?? "";
 
-check("step160_found", step160.includes("step_160") && step160.includes("'MLJ'"));
-check("step160_floor_27", /GREATEST\(\s*27\s*,/.test(step160));
+check("step160_neutral", /runSchemaStep\("step_160",\s*sql`SELECT 1`\)/.test(schema));
+check("step161_neutral", /runSchemaStep\("step_161",\s*sql`SELECT 1`\)/.test(schema));
+check("step175_gold", schema.includes("step_175") && schema.includes("'MLJ:GOLD'"));
+check("step176_silver", schema.includes("step_176") && schema.includes("'MLJ:SILVER'"));
+check("step177_pur_gold", schema.includes("step_177") && schema.includes("'PUR:GOLD'"));
+check("step178_pur_silver", schema.includes("step_178") && schema.includes("'PUR:SILVER'"));
+check("legacy_unique_indexes", schema.includes("legacy_null_book_unique"));
+check("book_check_constraints", schema.includes("sales_invoice_book_check") && schema.includes("purchases_purchase_book_check"));
 check(
-  "step160_uses_max_mlj",
-  step160.includes("MAX(CAST(SUBSTRING(invoice_number FROM 5) AS INTEGER))")
-    && step160.includes("invoice_number ~ '^MLJ-[0-9]+$'"),
-);
-check(
-  "step160_no_sale_count_reservation",
-  !step160.includes("COUNT(*)")
-    && !/27\s*\+\s*\(/.test(step160)
-    && !step160.includes("sale_count"),
-);
-check(
-  "step160_never_decreases",
-  step160.includes("ON CONFLICT (namespace) DO UPDATE")
-    && step160.includes("GREATEST(")
-    && step160.includes("business_ref_counters.last_value"),
-);
-check("step158_untouched_select1", /runSchemaStep\("step_158",\s*sql`SELECT 1`\)/.test(schema));
-check("step159_untouched_select1", /runSchemaStep\("step_159",\s*sql`SELECT 1`\)/.test(schema));
-check(
-  "step161_pur_unchanged",
-  /runSchemaStep\("step_161",[\s\S]*?'PUR'[\s\S]*?GREATEST\(\s*8\s*,/.test(schema)
-    && !/runSchemaStep\("step_161",[\s\S]*?COUNT\(\*\)/.test(schema),
+  "seeds_include_legacy_null",
+  (schema.match(/invoice_book IS NULL OR TRIM\(invoice_book\) = ''/g) ?? []).length >= 2,
 );
 
-// Fresh DB → counter 27 → next MLJ-028
-const fresh = startupSaleInvoiceCounterSeed({});
-check("fresh_seed_27", fresh === SALE_INVOICE_PHYSICAL_FLOOR && fresh === 27);
 check(
-  "fresh_next_mlj_028",
-  formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(fresh)) === "MLJ-028",
+  "gold_next_031",
+  formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(SALE_GOLD_COUNTER_FLOOR)) === "MLJ-031",
+);
+check(
+  "silver_next_043",
+  formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(SALE_SILVER_COUNTER_FLOOR)) === "MLJ-043",
+);
+check(
+  "pur_gold_next_010",
+  formatPurchaseNumber(nextSaleInvoiceSequenceAfterSeed(PURCHASE_GOLD_COUNTER_FLOOR)) === "PUR-010",
+);
+check(
+  "pur_silver_next_002",
+  formatPurchaseNumber(nextSaleInvoiceSequenceAfterSeed(PURCHASE_SILVER_COUNTER_FLOOR)) === "PUR-002",
+);
+check(
+  "legacy_raises_without_remap",
+  startupBookCounterSeedWithLegacy({ floor: 30, maxLegacyNullBookSequence: 40 }) === 40,
+);
+check("remap_helper_still_separate", recommendedCounterAfterHistorical(27, 300) === 327);
+check(
+  "never_decrease",
+  startupBookCounterSeed({ floor: 30, maxExistingSequence: 10, existingLastValue: 99 }) === 99,
 );
 
-// Existing MLJ-027 → seed ≥ 27 → next MLJ-028
-const after027 = startupSaleInvoiceCounterSeed({ maxExistingMljSequence: 27 });
-check("existing_mlj_027_seed", after027 === 27);
-check(
-  "existing_mlj_027_next",
-  formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(after027)) === "MLJ-028",
-);
-
-// Highest MLJ-100 → next MLJ-101
-const after100 = startupSaleInvoiceCounterSeed({ maxExistingMljSequence: 100 });
-check("existing_mlj_100_seed", after100 === 100);
-check(
-  "existing_mlj_100_next",
-  formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(after100)) === "MLJ-101",
-);
-
-// 300 historical sales with NULL invoices must NOT advance past floor/max
-const nullHeavy = startupSaleInvoiceCounterSeed({
-  maxExistingMljSequence: 0,
-  // saleCount intentionally ignored by startup seed API
-});
-check("null_invoices_stay_at_floor", nullHeavy === 27);
-check(
-  "null_invoices_next_still_028",
-  formatSaleInvoice(nextSaleInvoiceSequenceAfterSeed(nullHeavy)) === "MLJ-028",
-);
-check(
-  "remap_helper_still_reserves_separately",
-  recommendedCounterAfterHistorical(27, 300) === 327
-    && recommendedCounterAfterHistorical(27, 300) !== nullHeavy,
-);
-
-// Existing counter never decreases
-check(
-  "never_decrease_below_live_counter",
-  startupSaleInvoiceCounterSeed({ maxExistingMljSequence: 50, existingLastValue: 200 }) === 200,
-);
-check(
-  "never_decrease_when_max_lower",
-  startupSaleInvoiceCounterSeed({ maxExistingMljSequence: 10, existingLastValue: 40 }) === 40,
-);
-check(
-  "raises_when_max_above_counter",
-  startupSaleInvoiceCounterSeed({ maxExistingMljSequence: 150, existingLastValue: 40 }) === 150,
-);
-
-// Concurrent-style unique allocations from seeded counter (in-memory + PG upsert markers)
 const adapter = createInMemoryBusinessRefCounterAdapter({
-  [SALE_INVOICE_COUNTER_NAMESPACE]: 27,
+  [SALE_INVOICE_NAMESPACE_GOLD]: 30,
 });
 const allocated = await Promise.all([
-  allocateSaleInvoiceNumber(adapter),
-  allocateSaleInvoiceNumber(adapter),
-  allocateSaleInvoiceNumber(adapter),
+  allocateSaleInvoiceNumber(adapter, "gold"),
+  allocateSaleInvoiceNumber(adapter, "gold"),
+  allocateSaleInvoiceNumber(adapter, "gold"),
 ]);
 check(
-  "concurrent_unique_invoices",
-  allocated.length === 3
-    && new Set(allocated).size === 3
-    && allocated.includes("MLJ-028")
-    && allocated.includes("MLJ-029")
-    && allocated.includes("MLJ-030"),
+  "concurrent_unique_gold",
+  new Set(allocated).size === 3 && allocated.includes("MLJ-031"),
 );
+
 const adapterSource = readFileSync(
   path.join(root, "artifacts/api-server/src/lib/businessRefCounter.ts"),
   "utf8",
 );
-for (const marker of BUSINESS_REF_COUNTER_UPSERT_MARKERS) {
-  check(`pg_upsert_${marker.slice(0, 16).replace(/\W/g, "_")}`, adapterSource.includes(marker));
+for (const marker of [
+  "INSERT INTO business_ref_counters",
+  "ON CONFLICT (namespace) DO UPDATE",
+  "business_ref_counters.last_value + 1",
+  "RETURNING last_value",
+]) {
+  check(`pg_${marker.slice(0, 12).replace(/\W/g, "_")}`, adapterSource.includes(marker));
 }
 
 if (failed) {

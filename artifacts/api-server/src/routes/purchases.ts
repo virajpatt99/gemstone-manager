@@ -22,11 +22,39 @@ import {
   allocateMaterialLotCode,
   allocateProductDisplayCode,
   allocatePurchaseNumber,
+  allocatedNumberBlockedByExistingBooks,
   getJewelleryItemType,
+  lineMetalForClassification,
+  normalizeInvoiceBook,
+  resolveInvoiceBook,
   validateMetalPurity,
+  type InvoiceBook,
   type ProductMetal,
 } from "@workspace/jewellery-items";
 import { createPostgresBusinessRefCounterAdapter } from "../lib/businessRefCounter";
+
+async function allocatePurchaseNumberSafe(
+  refCounter: ReturnType<typeof createPostgresBusinessRefCounterAdapter>,
+  tx: { execute: (q: any) => Promise<{ rows: unknown[] }> },
+  purchaseBook: InvoiceBook,
+): Promise<string> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const purchaseNumber = await allocatePurchaseNumber(refCounter, purchaseBook);
+    const existing = await tx.execute(sql`
+      SELECT purchase_book FROM purchases
+      WHERE purchase_number = ${purchaseNumber}
+        AND TRIM(purchase_number) <> ''
+    `);
+    const books = existing.rows.map((r) => (r as { purchase_book?: string | null }).purchase_book);
+    if (!allocatedNumberBlockedByExistingBooks(purchaseBook, books)) {
+      return purchaseNumber;
+    }
+  }
+  throw new DomainError(
+    "PURCHASE_NUMBER_EXHAUSTED",
+    "Could not allocate a unique purchase number for this book",
+  );
+}
 import { computeTotalMaterialConsumption, weightToDbString } from "../lib/weightMath";
 import { insertAuditLog } from "../lib/auditLog";
 import { insertStockMovement } from "../lib/stockLedger";
@@ -59,8 +87,9 @@ function normalizeIntakeType(value: unknown): IntakeType {
   return INTAKE_TYPES.includes(s as IntakeType) ? (s as IntakeType) : "material";
 }
 
-function resolveMetal(value: unknown): ProductMetal {
-  return value === "silver" ? "silver" : "gold";
+/** Explicit gold/silver only — never invents Gold for missing/invalid values. */
+function resolveMetal(value: unknown): ProductMetal | null {
+  return normalizeInvoiceBook(value);
 }
 
 function materialNameFromLine(
@@ -135,6 +164,8 @@ async function enrichPurchase(p: typeof purchasesTable.$inferSelect) {
     supplier_city: p.supplierCity,
     bill_number: p.billNumber,
     purchase_number: p.purchaseNumber,
+    purchase_book: p.purchaseBook ?? null,
+    purchaseBook: p.purchaseBook ?? null,
     purchase_date: p.purchaseDate,
     total_amount: p.totalAmount,
     gst_amount: p.gstAmount,
@@ -173,6 +204,7 @@ router.get("/purchases", requireStaff, async (req, res) => {
         ilike(purchasesTable.supplierMobile, term),
         ilike(purchasesTable.billNumber, term),
         ilike(purchasesTable.purchaseNumber, term),
+        ilike(purchasesTable.purchaseBook, term),
       ));
     }
     if (status && ["pending", "partial", "completed"].includes(status)) {
@@ -258,10 +290,39 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
     // Supplier bill is optional — never invent a PUR-/timestamp fallback.
     const supplierBillNumber = String(billNumber ?? "").trim() || null;
 
+    // Never invent Gold — missing/invalid metal must fail before numbering.
+    const lineMetals = lineItems.map((it) =>
+      lineMetalForClassification(it.metalType ?? it.metal_type),
+    );
+    const bookResult = resolveInvoiceBook({
+      explicitBook: req.body.purchaseBook ?? req.body.purchase_book ?? req.body.invoiceBook ?? req.body.invoice_book,
+      lineMetals,
+    });
+    if (!bookResult.ok) {
+      res.status(400).json({ error: bookResult.message, code: bookResult.code });
+      return;
+    }
+    const purchaseBook: InvoiceBook = bookResult.book;
+
     // Pre-validate all lines before transaction.
     for (const it of lineItems) {
       const intake = normalizeIntakeType(it.intakeType ?? it.intake_type);
       const metal = resolveMetal(it.metalType ?? it.metal_type);
+      if (!metal) {
+        res.status(400).json({
+          error:
+            "Each line item must have an explicit Gold or Silver metal (missing or invalid metal is not allowed)",
+          code: "INVOICE_BOOK_UNKNOWN_METAL",
+        });
+        return;
+      }
+      if (metal !== purchaseBook) {
+        res.status(400).json({
+          error: `Line metal (${metal}) does not match ${purchaseBook} purchase book`,
+          code: "INVOICE_BOOK_METAL_MISMATCH",
+        });
+        return;
+      }
       const purityRaw = String(it.purity ?? it.newProduct?.purity ?? "").trim();
       if (!purityRaw) {
         res.status(400).json({ error: "Purity is required for each purchase item" });
@@ -408,11 +469,12 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
       }
 
       const refCounter = createPostgresBusinessRefCounterAdapter(tx);
-      const purchaseNumber = await allocatePurchaseNumber(refCounter);
+      const purchaseNumber = await allocatePurchaseNumberSafe(refCounter, tx, purchaseBook);
 
       const [created] = await tx.insert(purchasesTable).values({
         billNumber: supplierBillNumber,
         purchaseNumber,
+        purchaseBook,
         purchaseDate,
         supplierName: supplierName.trim(),
         supplierMobile: supplierMobile?.trim() || null,
@@ -436,6 +498,18 @@ router.post("/purchases", requireRole("owner", "manager", "worker"), async (req,
         const computed = it._computed as ComputedPurchaseLine;
         const pcs = computed.pcs;
         const metal = resolveMetal(it.metalType ?? it.metal_type);
+        if (!metal) {
+          throw new DomainError(
+            "INVOICE_BOOK_UNKNOWN_METAL",
+            "Each line item must have an explicit Gold or Silver metal (missing or invalid metal is not allowed)",
+          );
+        }
+        if (metal !== purchaseBook) {
+          throw new DomainError(
+            "INVOICE_BOOK_METAL_MISMATCH",
+            `Line metal (${metal}) does not match ${purchaseBook} purchase book`,
+          );
+        }
         const purity = it._normalizedPurity as string;
         const itemTypeKey = (it.itemTypeKey ?? it.item_type_key ?? it.newProduct?.item_type_key)?.trim() || null;
         if (itemTypeKey && !getJewelleryItemType(itemTypeKey)) {

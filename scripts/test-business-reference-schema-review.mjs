@@ -39,7 +39,14 @@ check("ddl_lots_lot_code", /material_stock_lots ADD COLUMN IF NOT EXISTS lot_cod
 check("ddl_counter_table", /CREATE TABLE IF NOT EXISTS business_ref_counters/i.test(ddl));
 check("ddl_counter_non_negative", /last_value >= 0/i.test(ddl));
 check("ddl_unique_display_code", /products_display_code_unique/i.test(ddl));
-check("ddl_unique_purchase_number", /purchases_purchase_number_unique/i.test(ddl));
+check(
+  "ddl_unique_purchase_number_historical",
+  /purchases_purchase_number_unique/i.test(ddl),
+);
+check(
+  "startup_no_recreate_global_purchase_unique",
+  /runSchemaStep\("step_110",\s*sql`SELECT 1`\)/.test(startup),
+);
 check("ddl_unique_lot_code", /material_stock_lots_lot_code_unique/i.test(ddl));
 check(
   "ddl_partial_unique_trim_pattern",
@@ -65,7 +72,26 @@ check(
     startup.includes("business_ref_counters") &&
     startup.includes("material_stock_lots_lot_code_unique"),
 );
-check("startup_completion_steps_111", /steps:\s*111/.test(startup));
+check("startup_completion_steps_178", /steps:\s*178/.test(startup));
+check(
+  "startup_invoice_book_columns",
+  startup.includes("invoice_book") && startup.includes("purchase_book"),
+);
+check(
+  "startup_composite_invoice_uniques",
+  startup.includes("sales_invoice_book_number_unique")
+    && startup.includes("purchases_purchase_book_number_unique"),
+);
+check(
+  "startup_legacy_null_book_uniques",
+  startup.includes("sales_invoice_number_legacy_null_book_unique")
+    && startup.includes("purchases_purchase_number_legacy_null_book_unique"),
+);
+check(
+  "startup_book_check_constraints",
+  startup.includes("sales_invoice_book_check")
+    && startup.includes("purchases_purchase_book_check"),
+);
 check(
   "startup_idempotent_alter",
   startup.includes("ADD COLUMN IF NOT EXISTS display_code") &&
@@ -98,7 +124,12 @@ check(
     supabase.includes("products_display_code_unique"),
 );
 
-check("purchases_bill_number_preserved", purchases.includes('billNumber: text("bill_number").notNull()'));
+check(
+  "purchases_bill_number_optional",
+  purchases.includes('billNumber: text("bill_number")')
+    && !purchases.includes('billNumber: text("bill_number").notNull()'),
+);
+check("purchases_purchase_book_column", purchases.includes('purchaseBook: text("purchase_book")'));
 check("products_barcode_preserved", products.includes('barcode: text("barcode")'));
 check("no_movement_schema_in_pack", !ddl.includes("stock_movements") && !ddl.includes("material_lot_movements"));
 

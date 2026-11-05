@@ -110,6 +110,17 @@ export function matchPurchaseCreateBusinessError(err: unknown): string | null {
 }
 
 export function resolvePurchaseCreateError(err: unknown): { status: number; error: string } | null {
+  const domain = getDomainError(err);
+  if (
+    domain?.code === "MIXED_METAL_INVOICE_BOOK" ||
+    domain?.code === "INVOICE_BOOK_METAL_MISMATCH" ||
+    domain?.code === "INVOICE_BOOK_REQUIRED" ||
+    domain?.code === "INVOICE_BOOK_INVALID" ||
+    domain?.code === "INVOICE_BOOK_UNKNOWN_METAL" ||
+    domain?.code === "PURCHASE_NUMBER_EXHAUSTED"
+  ) {
+    return { status: 400, error: domain.message };
+  }
   const businessError = matchPurchaseCreateBusinessError(err);
   if (businessError) return { status: 400, error: businessError };
   return null;
@@ -144,6 +155,16 @@ export function resolveSaleCreateError(err: unknown): { status: number; error: s
   }
   if (domain?.code === "PRICING_CHANGED") {
     return { status: 409, error: domain.message || "This product's price changed. Add it to the bill again." };
+  }
+  if (
+    domain?.code === "MIXED_METAL_INVOICE_BOOK" ||
+    domain?.code === "INVOICE_BOOK_METAL_MISMATCH" ||
+    domain?.code === "INVOICE_BOOK_REQUIRED" ||
+    domain?.code === "INVOICE_BOOK_INVALID" ||
+    domain?.code === "INVOICE_BOOK_UNKNOWN_METAL" ||
+    domain?.code === "INVOICE_NUMBER_EXHAUSTED"
+  ) {
+    return { status: 400, error: domain.message };
   }
   const businessError = matchSaleCreateBusinessError(err);
   if (businessError) return { status: 400, error: businessError };

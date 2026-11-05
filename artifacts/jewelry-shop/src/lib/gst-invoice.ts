@@ -98,7 +98,11 @@ export type InvoiceCustomer = {
 };
 
 export type InvoiceSnapshot = {
+  /** Display invoice heading — includes Gold/Silver book when known (e.g. Gold · MLJ-031). */
   invoiceNo: string;
+  /** Stored MLJ-### without book prefix (when available). */
+  invoiceNumberRaw?: string | null;
+  invoiceBook?: "gold" | "silver" | null;
   date: string;
   customer: InvoiceCustomer;
   items: InvoiceItem[];
@@ -839,6 +843,29 @@ export function resolveSaleInvoiceNo(sale: {
   return String(sale.invoiceNumber ?? sale.invoice_number ?? "").trim();
 }
 
+/** Printed invoice number stays MLJ-###; book is shown separately when present. */
+export function resolveSaleInvoiceBook(sale: {
+  invoiceBook?: string | null;
+  invoice_book?: string | null;
+}): "gold" | "silver" | null {
+  const b = String(sale.invoiceBook ?? sale.invoice_book ?? "").trim().toLowerCase();
+  if (b === "gold" || b === "silver") return b;
+  return null;
+}
+
+export function formatSaleInvoiceWithBook(sale: {
+  invoiceNumber?: string | null;
+  invoice_number?: string | null;
+  invoiceBook?: string | null;
+  invoice_book?: string | null;
+}): string {
+  const num = resolveSaleInvoiceNo(sale);
+  if (!num) return "";
+  const book = resolveSaleInvoiceBook(sale);
+  if (!book) return num;
+  return `${book === "silver" ? "Silver" : "Gold"} · ${num}`;
+}
+
 /**
  * Custom Orders list/detail sale link: database id for navigation, plus stored invoice when known.
  */
@@ -976,8 +1003,12 @@ export function invoiceFromSavedSale(s: any, customer?: any, lang: Language = "e
   const total = parseFloat(String(s.totalAmount)) || subtotal + gst;
   const advancePaid = parseFloat(String(s.advancePaid)) || 0;
   // Prefer API-enriched fields (already snapshot-aware) then optional customer arg.
+  const invoiceNumberRaw = resolveSaleInvoiceNo(s);
+  const invoiceBook = resolveSaleInvoiceBook(s);
   const snapshot: InvoiceSnapshot = {
-    invoiceNo: resolveSaleInvoiceNo(s),
+    invoiceNo: formatSaleInvoiceWithBook(s) || invoiceNumberRaw,
+    invoiceNumberRaw: invoiceNumberRaw || null,
+    invoiceBook,
     date: s.saleDate ?? new Date().toISOString().split("T")[0],
     customer: {
       name: s.customerName ?? customer?.name ?? L.customerFallback,

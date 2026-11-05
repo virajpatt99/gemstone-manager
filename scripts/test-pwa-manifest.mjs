@@ -42,9 +42,10 @@ if (manifest) {
   check("manifest_icons_count", Array.isArray(manifest.icons) && manifest.icons.length >= 3);
 
   for (const icon of manifest.icons ?? []) {
-    const rel = icon.src.replace(/^\//, "");
+    const rel = icon.src.replace(/^\//, "").split("?")[0];
     const filePath = path.join(shopPublic, rel);
     check(`icon_reachable_${rel}`, existsSync(filePath) && isPng(filePath));
+    check(`icon_cache_bust_${rel}`, String(icon.src).includes("?v="));
     if (icon.purpose === "maskable") {
       check(`maskable_icon_${rel}`, icon.sizes === "512x512");
     }
@@ -63,10 +64,12 @@ for (const name of requiredPngs) {
 
 check("logo_source_exists", existsSync(path.join(shopPublic, "logo.jpeg")));
 check("logo_transparent_exists", existsSync(path.join(shopPublic, "mlj-logo-transparent.png")));
-check("html_manifest_link", indexHtml.includes('href="/manifest.webmanifest"'));
+check("html_manifest_link", /href="\/manifest\.webmanifest(\?v=[^"]+)?"/.test(indexHtml));
 check("html_favicon_png", indexHtml.includes("/favicon-32.png"));
+check("html_favicon_cache_bust", indexHtml.includes("favicon-32.png?v="));
 check("html_apple_touch", indexHtml.includes('rel="apple-touch-icon"'));
-check("html_no_orange_favicon_only", !indexHtml.includes('href="/favicon.svg"') || indexHtml.includes("favicon-32.png"));
+check("html_favicon_svg_linked", indexHtml.includes("favicon.svg"));
+check("html_no_orange_favicon_only", indexHtml.includes("favicon-32.png"));
 
 if (failed) {
   console.error(`\n${failed} check(s) failed`);
