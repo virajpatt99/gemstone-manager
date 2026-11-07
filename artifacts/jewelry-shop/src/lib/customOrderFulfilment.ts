@@ -15,11 +15,10 @@ export type CustomisedLineOrderDeps = {
 };
 
 /**
- * A sale links to at most one custom order. While fulfilling an existing order the Customised
- * line belongs to that order; a new order is registered only on an ordinary bill.
- *
- * New bill-created orders stay in `bill_draft` (with productId) until POST /sales succeeds and
- * marks them fulfilled. They are never advanced to `ready` before the sale commits.
+ * Attach a customised bill line to a custom order.
+ * - When `fulfilmentOrderId` is set (and still available), the line belongs to that order.
+ * - Otherwise a new `bill_draft` order is created for this line only.
+ * Multiple customised lines on one bill each keep their own order id.
  */
 export async function attachCustomisedLineOrder(
   fulfilmentOrderId: number | null | undefined,
@@ -37,7 +36,10 @@ export async function attachCustomisedLineOrder(
   return orderId;
 }
 
-/** Order ID sent with the sale; an order being fulfilled is never replaced by one returned from the sheet. */
+/**
+ * @deprecated Prefer collectLineCustomOrderIds — kept for single-order deep-link resolve.
+ * An order being fulfilled is never replaced by one returned from the sheet.
+ */
 export function resolveSaleCustomOrderId(
   fulfilmentOrderId: number | null,
   currentOrderId: number | null,
@@ -45,6 +47,35 @@ export function resolveSaleCustomOrderId(
 ): number | null {
   if (fulfilmentOrderId != null) return fulfilmentOrderId;
   return sheetOrderId ?? currentOrderId;
+}
+
+/** Unique custom-order IDs claimed by cart lines (order preserved by first appearance). */
+export function collectLineCustomOrderIds(
+  lineItems: Array<{ customOrderId?: number | null }>,
+): number[] {
+  const ids: number[] = [];
+  const seen = new Set<number>();
+  for (const it of lineItems) {
+    const id = it.customOrderId;
+    if (id == null || id <= 0 || seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * Whether the fulfilment order is still free to claim by the next Customised add.
+ * Once a cart line already holds that id, further customised items create new drafts
+ * (or attach to a newly selected billable order).
+ */
+export function fulfilmentOrderAvailableForNextLine(
+  fulfilmentOrderId: number | null | undefined,
+  lineItems: Array<{ customOrderId?: number | null }>,
+): number | null {
+  if (fulfilmentOrderId == null || fulfilmentOrderId <= 0) return null;
+  if (lineItems.some((it) => it.customOrderId === fulfilmentOrderId)) return null;
+  return fulfilmentOrderId;
 }
 
 /**
@@ -65,7 +96,7 @@ export function isSheetCreatedBillDraft(
 }
 
 /**
- * Cancel a sheet-created bill draft when the cart line is removed or replaced.
+ * Cancel a sheet-created bill draft when the cart line is removed.
  * No-op for fulfilment orders. Does not delete products.
  */
 export async function abandonSheetCreatedBillDraft(

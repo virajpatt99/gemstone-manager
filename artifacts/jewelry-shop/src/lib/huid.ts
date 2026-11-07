@@ -22,3 +22,15 @@ export function validateHuidInput(raw: unknown): string | null {
   }
   return null;
 }
+
+/** Duplicate non-empty HUID within one bill (normalized). */
+export function findDuplicateHuidInBill(rawHuids: unknown[]): string | null {
+  const seen = new Set<string>();
+  for (const raw of rawHuids) {
+    const h = normalizeHuid(raw);
+    if (!h) continue;
+    if (seen.has(h)) return h;
+    seen.add(h);
+  }
+  return null;
+}

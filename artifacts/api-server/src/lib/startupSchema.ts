@@ -961,5 +961,79 @@ export async function initializeSchema(): Promise<void> {
       )
   `);
 
-  logger.info({ steps: 178 }, "Schema initialization complete");
+  // One in-stock catalogue piece per HUID (voided/sold rows may retain historical huid text).
+  // Preflight only — never auto-clears, merges, or rewrites product/sale HUID rows.
+  const duplicateActiveHuids = await db.execute(sql`
+    SELECT upper(btrim(huid)) AS huid_key,
+           COUNT(*)::int AS cnt,
+           array_agg(id ORDER BY id) AS product_ids,
+           array_agg(quantity ORDER BY id) AS quantities,
+           array_agg(COALESCE(status, '') ORDER BY id) AS statuses
+    FROM products
+    WHERE huid IS NOT NULL
+      AND btrim(huid) <> ''
+      AND quantity > 0
+      AND COALESCE(status, '') <> 'sold'
+      AND deactivated_at IS NULL
+    GROUP BY upper(btrim(huid))
+    HAVING COUNT(*) > 1
+  `);
+  if (duplicateActiveHuids.rows.length > 0) {
+    const summary = duplicateActiveHuids.rows
+      .map((row) => {
+        const r = row as {
+          huid_key: string;
+          cnt: number;
+          product_ids: number[];
+          quantities: number[];
+          statuses: string[];
+        };
+        const ids = Array.isArray(r.product_ids) ? r.product_ids.join(", ") : String(r.product_ids);
+        const qtys = Array.isArray(r.quantities) ? r.quantities.join(", ") : String(r.quantities);
+        const statuses = Array.isArray(r.statuses) ? r.statuses.join(", ") : String(r.statuses);
+        return `${r.huid_key} (${r.cnt} products id=[${ids}] qty=[${qtys}] status=[${statuses}])`;
+      })
+      .join("; ");
+    throw new Error(
+      `Cannot add products_active_huid_unique: duplicate active in-stock HUIDs exist. `
+      + `Resolve manually before restart (no automatic cleanup): ${summary}`,
+    );
+  }
+  await runSchemaStep("step_179", sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS products_active_huid_unique
+    ON products ((upper(btrim(huid))))
+    WHERE huid IS NOT NULL
+      AND btrim(huid) <> ''
+      AND quantity > 0
+      AND COALESCE(status, '') <> 'sold'
+      AND deactivated_at IS NULL
+  `);
+
+  // Multi-customised billing: one sale may fulfil several custom orders (one per line).
+  await runSchemaStep("step_180", sql`
+    ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS custom_order_id integer
+  `);
+  await runSchemaStep("step_181", sql`
+    DROP INDEX IF EXISTS custom_orders_sale_id_unique
+  `);
+  await runSchemaStep("step_182", sql`
+    DROP INDEX IF EXISTS custom_orders_replacement_sale_id_unique
+  `);
+  await runSchemaStep("step_183", sql`
+    CREATE INDEX IF NOT EXISTS custom_orders_sale_id_idx
+    ON custom_orders (sale_id)
+    WHERE sale_id IS NOT NULL
+  `);
+  await runSchemaStep("step_184", sql`
+    CREATE INDEX IF NOT EXISTS custom_orders_replacement_sale_id_idx
+    ON custom_orders (replacement_sale_id)
+    WHERE replacement_sale_id IS NOT NULL
+  `);
+  await runSchemaStep("step_185", sql`
+    CREATE INDEX IF NOT EXISTS sale_items_custom_order_id_idx
+    ON sale_items (custom_order_id)
+    WHERE custom_order_id IS NOT NULL
+  `);
+
+  logger.info({ steps: 185 }, "Schema initialization complete");
 }

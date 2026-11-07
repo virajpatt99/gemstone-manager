@@ -13,6 +13,7 @@ import { useLang } from "@/contexts/LangContext";
 import { useToast } from "@/hooks/use-toast";
 import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
 import { formatRupees } from "@/lib/moneyFormat";
+import { saleStatusLabelKey, saleStatusStyleKey } from "@/lib/saleStatusDisplay";
 
 const fadeIn = {
   hidden: { opacity: 0, y: 16 },
@@ -23,6 +24,7 @@ const STATUS_COLOR: Record<string, string> = {
   pending: "text-amber-400",
   partial: "text-blue-400",
   completed: "text-emerald-400",
+  voided: "text-red-400",
 };
 
 function formatAmount(v: number | string) {
@@ -149,9 +151,6 @@ export default function DashboardPage() {
       setClockSaving(false);
     }
   };
-
-  const saleStatusKey = (status: string) =>
-    status === "completed" ? "paid" : status === "partial" ? "partial" : "pending";
 
   const formatTime12 = (t: string | null) => {
     if (!t) return null;
@@ -519,7 +518,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="text-right flex-shrink-0">
                       <p className="font-bold text-foreground text-sm">{formatAmount(sale.totalAmount)}</p>
-                      <p className={`text-[10px] font-medium ${STATUS_COLOR[sale.status]}`}>{t(saleStatusKey(sale.status) as any)}</p>
+                      <p className={`text-[10px] font-medium ${STATUS_COLOR[saleStatusStyleKey(sale)]}`}>{t(saleStatusLabelKey(sale) as any)}</p>
                     </div>
                   </button>
                 ))}
@@ -777,7 +776,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="text-right">
                   <p className="font-bold text-foreground">{formatAmount(sale.totalAmount)}</p>
-                  <p className={`text-xs font-medium ${STATUS_COLOR[sale.status]}`}>{t(saleStatusKey(sale.status) as any)}</p>
+                  <p className={`text-xs font-medium ${STATUS_COLOR[saleStatusStyleKey(sale)]}`}>{t(saleStatusLabelKey(sale) as any)}</p>
                 </div>
               </motion.button>
             ))

@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { db, productsTable, customersTable, salesTable } from "@workspace/db";
-import { eq, sum, count, desc, gte, and, lt, inArray } from "drizzle-orm";
+import { eq, sum, count, desc, gte, and, lt } from "drizzle-orm";
 import { inventoryCatalogWhere, lowStockAlertWhere } from "../lib/inventoryStock";
 import { requireRole, requireStaff } from "../middlewares/auth";
 import { sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { getSaleItems } from "../lib/saleItems";
-import { ACTIVE_SALE_STATUSES } from "../lib/reportStats";
+import { activeValidSaleWhere, collectibleReceivableWhere } from "../lib/saleAccounting";
 
 const router = Router();
 
@@ -19,13 +19,15 @@ router.get("/dashboard/today-stats", requireRole("owner", "manager"), async (_re
     const activeToday = and(
       gte(salesTable.createdAt, today),
       lt(salesTable.createdAt, tomorrow),
-      inArray(salesTable.status, [...ACTIVE_SALE_STATUSES]),
+      activeValidSaleWhere(),
     );
     const [billsRow] = await db.select({ count: count() }).from(salesTable).where(activeToday);
     const [amountRow] = await db.select({ total: sum(salesTable.totalAmount) }).from(salesTable).where(activeToday);
-    const pendingSales = await db.select({ remaining: sum(salesTable.remainingAmount) }).from(salesTable).where(eq(salesTable.status, "pending"));
-    const partialSales = await db.select({ remaining: sum(salesTable.remainingAmount) }).from(salesTable).where(eq(salesTable.status, "partial"));
-    const pendingAmount = parseFloat(String(pendingSales[0]?.remaining ?? 0)) + parseFloat(String(partialSales[0]?.remaining ?? 0));
+    const [receivableRow] = await db
+      .select({ remaining: sum(salesTable.remainingAmount) })
+      .from(salesTable)
+      .where(collectibleReceivableWhere());
+    const pendingAmount = parseFloat(String(receivableRow?.remaining ?? 0));
     const teamToday = await db.execute(sql`
       SELECT u.name, u.role, a.clock_in, a.clock_out
       FROM users u
@@ -50,11 +52,13 @@ router.get("/dashboard/summary", requireRole("owner", "worker", "manager"), asyn
     const catalogWhere = inventoryCatalogWhere();
     const [totalProductsRow] = await db.select({ count: count() }).from(productsTable).where(catalogWhere);
     const [totalCustomersRow] = await db.select({ count: count() }).from(customersTable);
-    const activeSalesFilter = inArray(salesTable.status, [...ACTIVE_SALE_STATUSES]);
+    const activeSalesFilter = activeValidSaleWhere();
     const [totalSalesRow] = await db.select({ count: count() }).from(salesTable).where(activeSalesFilter);
     const [revenueRow] = await db.select({ total: sum(salesTable.totalAmount) }).from(salesTable).where(activeSalesFilter);
-    const pendingSales = await db.select({ remaining: sum(salesTable.remainingAmount) }).from(salesTable).where(eq(salesTable.status, "pending"));
-    const partialSales = await db.select({ remaining: sum(salesTable.remainingAmount) }).from(salesTable).where(eq(salesTable.status, "partial"));
+    const [receivableRow] = await db
+      .select({ remaining: sum(salesTable.remainingAmount) })
+      .from(salesTable)
+      .where(collectibleReceivableWhere());
     const lowStockRow = await db.select({ count: count() }).from(productsTable).where(lowStockAlertWhere());
 
     const categoryCountsRaw = await db
@@ -63,7 +67,7 @@ router.get("/dashboard/summary", requireRole("owner", "worker", "manager"), asyn
       .where(catalogWhere)
       .groupBy(productsTable.category);
 
-    const pendingAmount = parseFloat(String(pendingSales[0]?.remaining ?? 0)) + parseFloat(String(partialSales[0]?.remaining ?? 0));
+    const pendingAmount = parseFloat(String(receivableRow?.remaining ?? 0));
 
     res.json({
       totalProducts: Number(totalProductsRow.count),
@@ -99,13 +103,10 @@ router.get("/dashboard/recent-sales", requireStaff, async (_req, res) => {
 
 router.get("/dashboard/pending-payments", requireStaff, async (_req, res) => {
   try {
-    const sales = await db.select().from(salesTable)
-      .where(eq(salesTable.status, "pending"))
-      .orderBy(desc(salesTable.createdAt)).limit(20);
-    const partials = await db.select().from(salesTable)
-      .where(eq(salesTable.status, "partial"))
-      .orderBy(desc(salesTable.createdAt)).limit(20);
-    const all = [...sales, ...partials];
+    const all = await db.select().from(salesTable)
+      .where(collectibleReceivableWhere())
+      .orderBy(desc(salesTable.createdAt))
+      .limit(40);
     const enriched = await Promise.all(
       all.map(async (s) => {
         const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, s.customerId));

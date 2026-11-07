@@ -80,6 +80,11 @@ export const saleItemsTable = pgTable("sale_items", {
   pricingMode: text("pricing_mode"),
   /** Per-piece pre-GST design price snapshotted at sale time. Null unless pricingMode is fixed_design_price. */
   designPrice: text("design_price"),
+  /**
+   * Custom order fulfilled by this line (multi-customised bills).
+   * Null for ordinary inventory lines and legacy rows.
+   */
+  customOrderId: integer("custom_order_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

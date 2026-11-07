@@ -5,6 +5,9 @@ import {
   canTransitionCustomOrderStatus,
   canFulfilCustomOrder,
   canApproveRebill,
+  canOwnerDeleteDraftCustomOrder,
+  canOwnerEditDraftCustomOrder,
+  isBillableOpenCustomOrder,
   validateCustomOrderSaleLink,
   validateRetrospectiveSaleLink,
   canRetrospectivelyLinkSale,
@@ -35,8 +38,25 @@ check("ready_to_in_progress", canTransitionCustomOrderStatus("ready", "in_progre
 check("fulfil_ready", canFulfilCustomOrder({ status: "ready", saleId: null }));
 check("fulfil_in_progress", canFulfilCustomOrder({ status: "in_progress", saleId: null }));
 check("fulfil_bill_draft", canFulfilCustomOrder({ status: "bill_draft", saleId: null }));
-check("fulfil_requested_denied", !canFulfilCustomOrder({ status: "requested", saleId: null }));
+check("fulfil_requested", canFulfilCustomOrder({ status: "requested", saleId: null }));
 check("fulfil_with_sale", !canFulfilCustomOrder({ status: "ready", saleId: 99 }));
+check("owner_edit_draft_requested", canOwnerEditDraftCustomOrder({ status: "requested", saleId: null }));
+check("owner_edit_blocked_when_sale_linked", !canOwnerEditDraftCustomOrder({ status: "requested", saleId: 12 }));
+check("owner_edit_blocked_when_fulfilled", !canOwnerEditDraftCustomOrder({ status: "fulfilled", saleId: 12 }));
+check("owner_delete_draft_ready", canOwnerDeleteDraftCustomOrder({ status: "ready", saleId: null }));
+check("owner_delete_blocked_replacement", !canOwnerDeleteDraftCustomOrder({ status: "ready", replacementSaleId: 3 }));
+check("billable_open_in_progress", isBillableOpenCustomOrder({ status: "in_progress", saleId: null }));
+check("billable_closed_when_linked", !isBillableOpenCustomOrder({ status: "ready", saleId: 8 }));
+check("billable_closed_fulfilled", !isBillableOpenCustomOrder({ status: "fulfilled", saleId: null }));
+check(
+  "duplicate_bill_blocked",
+  validateCustomOrderSaleLink({ id: 1, customerId: 5, status: "fulfilled", saleId: 10 }, 5) != null,
+);
+check(
+  "failed_billing_keeps_order_open",
+  canFulfilCustomOrder({ status: "ready", saleId: null })
+    && isBillableOpenCustomOrder({ status: "ready", saleId: null }),
+);
 check("requested_to_bill_draft", canTransitionCustomOrderStatus("requested", "bill_draft"));
 check("bill_draft_to_cancelled", canTransitionCustomOrderStatus("bill_draft", "cancelled"));
 check("bill_draft_to_ready_denied", !canTransitionCustomOrderStatus("bill_draft", "ready"));
@@ -72,7 +92,9 @@ const customOrdersRoute = readFileSync(path.join(root, "artifacts/api-server/src
 check("patch_blocks_manual_sale_id", customOrdersRoute.includes("Link a sale by recording"));
 check("patch_blocks_direct_fulfilled", customOrdersRoute.includes("Use a sale to fulfil"));
 check("list_requires_staff", customOrdersRoute.includes('requireStaff'));
-check("delete_requires_management", customOrdersRoute.includes("requireManagement"));
+check("delete_requires_owner", /router\.delete\(\s*"\/custom-orders\/:id"\s*,\s*requireOwner/.test(customOrdersRoute));
+check("list_supports_billable_search", customOrdersRoute.includes("billableOnly") && customOrdersRoute.includes("ilike"));
+check("patch_owner_draft_fields_gated", customOrdersRoute.includes("touchesOwnerDraftFields") && customOrdersRoute.includes("canOwnerEditDraftCustomOrder"));
 check("approve_rebill_route", customOrdersRoute.includes("approve-rebill"));
 check("void_sets_fulfilment_review", readFileSync(path.join(root, "artifacts/api-server/src/routes/sales.ts"), "utf8").includes("fulfilment_review"));
 check("can_approve_rebill", canApproveRebill({ status: "fulfilment_review", replacementSaleId: null }));
@@ -96,6 +118,13 @@ check(
   ) === null,
 );
 check(
+  "retro_link_second_order_same_sale_allowed",
+  validateRetrospectiveSaleLink(
+    { id: 2, customerId: 5, status: "ready", saleId: null },
+    { id: 99, customerId: 5, status: "completed" },
+  ) === null,
+);
+check(
   "retro_link_customer_mismatch",
   validateRetrospectiveSaleLink(
     { id: 1, customerId: 5, status: "requested", saleId: null },
@@ -110,12 +139,17 @@ check(
   ) != null,
 );
 check(
-  "retro_link_duplicate_blocked",
+  "retro_link_same_order_already_linked_blocked",
   validateRetrospectiveSaleLink(
-    { id: 1, customerId: 5, status: "requested", saleId: null },
+    { id: 1, customerId: 5, status: "fulfilled", saleId: 99 },
     { id: 99, customerId: 5, status: "completed" },
-    7,
   ) != null,
+);
+check(
+  "link_sale_route_binds_sale_item",
+  customOrdersRoute.includes("resolveRetrospectiveLinkSaleItem")
+    && customOrdersRoute.includes("custom_order_id = ${id}")
+    && !customOrdersRoute.includes("Sale is already linked to another custom order"),
 );
 
 // Ambiguous candidates must not auto-associate

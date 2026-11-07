@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
 import {
   buildCustomOrderPrefillFromOrder,
+  canDeleteDraftCustomOrder,
   canEditCustomOrderFields,
   isCustomOrderTerminalLocked,
   storeCustomOrderPrefill,
@@ -50,7 +51,12 @@ function canFulfilOrder(order: {
   if (order.status === "ready_for_rebill") return order.saleId != null;
   if (order.saleId != null) return false;
   if (order.status === "fulfilled") return false;
-  return order.status === "ready" || order.status === "in_progress" || order.status === "bill_draft";
+  return (
+    order.status === "ready"
+    || order.status === "in_progress"
+    || order.status === "bill_draft"
+    || order.status === "requested"
+  );
 }
 
 export default function CustomOrderDetailPage({ id }: { id: number }) {
@@ -68,6 +74,8 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   const [editNetWeight, setEditNetWeight] = useState("");
   const [editAgreedPrice, setEditAgreedPrice] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [askDelete, setAskDelete] = useState(false);
   /** Current product-gallery images (editable). Never write into handover_image_url from this UI. */
   const [galleryImages, setGalleryImages] = useState<Array<{ id?: number; url: string }>>([]);
   const [handoverUrl, setHandoverUrl] = useState<string | null>(null);
@@ -287,7 +295,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   };
 
   const beginEdit = () => {
-    if (!isOwner || !order || !canEditCustomOrderFields(order.status)) return;
+    if (!isOwner || !order || !canDeleteDraftCustomOrder(order)) return;
     setEditPurity(String(order.purity ?? ""));
     setEditNetWeight(String(order.netWeight ?? ""));
     setEditAgreedPrice(String(order.agreedPrice ?? ""));
@@ -326,6 +334,27 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
     if (!isOwner || !order) return;
     storeCustomOrderPrefill(buildCustomOrderPrefillFromOrder(order, order.id ?? id));
     navigate("/custom-orders/new?prefill=1");
+  };
+
+  const removeDraftOrder = async () => {
+    if (!isOwner || !order || !canDeleteDraftCustomOrder(order)) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/custom-orders/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!res.ok && res.status !== 204) {
+        const body = await res.json().catch(() => null);
+        toast({ title: body?.error ?? t("failed"), variant: "destructive" });
+        return;
+      }
+      toast({ title: t("customOrderDraftRemoved") });
+      navigate("/custom-orders");
+    } finally {
+      setDeleting(false);
+      setAskDelete(false);
+    }
   };
 
   const approveRebill = async () => {
@@ -375,7 +404,11 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
   }
 
   const fulfilEligible = canFulfilOrder(order);
-  const fieldsEditable = canEditCustomOrderFields(order.status);
+  const fieldsEditable =
+    isOwner
+    && canEditCustomOrderFields(order.status)
+    && canDeleteDraftCustomOrder(order);
+  const canRemoveDraft = isOwner && canDeleteDraftCustomOrder(order);
   const locked = isCustomOrderTerminalLocked(order.status);
 
   return (
@@ -570,7 +603,7 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
           </div>
         )}
 
-        {isOwner && fieldsEditable && !editing && (
+        {fieldsEditable && !editing && (
           <button
             type="button"
             className="h-12 rounded-2xl bg-secondary border border-border font-bold text-sm"
@@ -578,6 +611,18 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
             data-testid="custom-order-edit"
           >
             {t("edit")}
+          </button>
+        )}
+
+        {canRemoveDraft && !editing && (
+          <button
+            type="button"
+            className="h-12 rounded-2xl bg-destructive/10 border border-destructive/40 text-destructive font-bold text-sm"
+            onClick={() => setAskDelete(true)}
+            data-testid="custom-order-delete-draft"
+            disabled={deleting}
+          >
+            {t("customOrderRemoveDraft")}
           </button>
         )}
 
@@ -675,6 +720,17 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
           onConfirm={() => {
             setAskRebill(false);
             void approveRebill();
+          }}
+        />
+        <ConsequentialConfirm
+          open={askDelete}
+          title={t("customOrderRemoveDraft")}
+          body={t("customOrderRemoveDraftHint")}
+          confirmLabel={t("relinkConfirmAction")}
+          cancelLabel={t("cancel")}
+          onCancel={() => setAskDelete(false)}
+          onConfirm={() => {
+            void removeDraftOrder();
           }}
         />
         <ConsequentialConfirm

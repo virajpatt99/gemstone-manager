@@ -24,8 +24,14 @@ import {
   type ComputedSaleLine,
 } from "../lib/saleCalculation";
 import { isRebillFulfilment, validateCustomOrderSaleLink } from "../lib/customOrderRules";
+import {
+  findDuplicateHuidInBill,
+  parsePositiveIntId,
+  resolveCustomOrderFulfilmentMappings,
+} from "../lib/customOrderSaleLink";
 import { productTracksInventoryStock } from "../lib/inventoryStock";
-import { normalizeHuid, validateHuidInput } from "../lib/huid";
+import { isActiveInventoryHuidOwner, normalizeHuid, validateHuidInput } from "../lib/huid";
+import { assertActiveHuidAvailable, releaseProductHuidIfUnowned } from "../lib/huidOwnership";
 import {
   allocateSaleInvoiceNumber,
   allocatedNumberBlockedByExistingBooks,
@@ -78,27 +84,6 @@ function customerFieldsForSale(saleRow: any, customer: any) {
     customerCity: (snapCity != null && String(snapCity).trim() !== "" ? String(snapCity) : null) ?? customer?.city ?? null,
     customerAddress: (snapAddress != null && String(snapAddress).trim() !== "" ? String(snapAddress) : null) ?? customer?.address ?? null,
   };
-}
-
-/**
- * Resolve the product to bind onto a custom order during sale fulfilment.
- * Only returns an id when exactly one bill_only/custom_order line product is on the sale.
- * Never guesses from lineItems[0] on multi-line bills.
- */
-function uniqueCustomisedLineProductId(
-  lineItems: Array<{ productId?: number | null }>,
-  productById: Map<number, { originType?: string | null; origin_type?: string | null }>,
-): number | null {
-  const ids = new Set<number>();
-  for (const it of lineItems) {
-    const pid = Number(it.productId);
-    if (!Number.isFinite(pid) || pid <= 0) continue;
-    const prod = productById.get(pid);
-    const origin = String(prod?.originType ?? prod?.origin_type ?? "").trim();
-    if (origin === "bill_only" || origin === "custom_order") ids.add(pid);
-  }
-  if (ids.size !== 1) return null;
-  return [...ids][0]!;
 }
 
 const FINANCIAL_PATCH_FIELDS = [
@@ -181,9 +166,25 @@ async function findSaleByIdempotencyKey(idempotencyKey: string) {
   return sale ?? null;
 }
 
+function isUniqueViolation(err: unknown): boolean {
+  return (err as { code?: string })?.code === "23505";
+}
+
+function uniqueViolationConstraint(err: unknown): string {
+  return String((err as { constraint?: string })?.constraint ?? "");
+}
+
 function isIdempotencyUniqueViolation(err: unknown): boolean {
-  const code = (err as { code?: string })?.code;
-  return code === "23505";
+  if (!isUniqueViolation(err)) return false;
+  const constraint = uniqueViolationConstraint(err);
+  // Prefer named constraint; fall back only when constraint metadata is absent.
+  if (!constraint) return true;
+  return constraint.includes("idempotency");
+}
+
+function isActiveHuidUniqueViolation(err: unknown): boolean {
+  if (!isUniqueViolation(err)) return false;
+  return uniqueViolationConstraint(err).includes("products_active_huid_unique");
 }
 
 router.get("/sales/stats/by-worker", requireManagement, async (req, res) => {
@@ -195,6 +196,8 @@ router.get("/sales/stats/by-worker", requireManagement, async (req, res) => {
       FROM sales s
       LEFT JOIN users u ON u.id = s.sold_by
       WHERE s.sold_by IS NOT NULL
+        AND s.status IN ('pending', 'partial', 'completed')
+        AND s.voided_at IS NULL
       GROUP BY s.sold_by, u.name
       ORDER BY COUNT(s.id) DESC
     `);
@@ -245,7 +248,7 @@ router.post("/sales", requireStaff, async (req, res) => {
   try {
     const { customerId, productId, saleDate, totalAmount, advancePaid, notes,
       paymentMethod, metalRate, makingChargeType, makingChargeValue, gstAmount,
-      soldBy, billPhotoUrl, items, idempotencyKey, customOrderId } = req.body;
+      soldBy, billPhotoUrl, items, idempotencyKey, customOrderId, customOrderIds } = req.body;
 
     const idemKey = String(idempotencyKey ?? "").trim();
     if (!idemKey) {
@@ -313,6 +316,22 @@ router.post("/sales", requireStaff, async (req, res) => {
       return;
     }
     const invoiceBook: InvoiceBook = bookResult.book;
+
+    // Reject invalid / duplicate HUIDs before pricing so failed bills do not look like money mismatches.
+    const lineHuids: Array<string | null> = [];
+    for (const it of lineItems) {
+      const huidErr = validateHuidInput(it.huid);
+      if (huidErr) {
+        res.status(400).json({ error: huidErr });
+        return;
+      }
+      lineHuids.push(normalizeHuid(it.huid));
+    }
+    const duplicateHuid = findDuplicateHuidInBill(lineHuids);
+    if (duplicateHuid) {
+      res.status(400).json({ error: "Duplicate HUID on this bill — each piece must have a unique HUID" });
+      return;
+    }
 
     const computedLines: ComputedSaleLine[] = [];
     const lineMetalRates: number[] = [];
@@ -440,24 +459,19 @@ router.post("/sales", requireStaff, async (req, res) => {
       return null;
     })();
 
-    const parsedCustomOrderId =
-      customOrderId != null && customOrderId !== ""
-        ? parseInt(String(customOrderId), 10)
-        : null;
-    if (parsedCustomOrderId != null && (!Number.isFinite(parsedCustomOrderId) || parsedCustomOrderId <= 0)) {
-      res.status(400).json({ error: "Invalid custom order ID" });
+    const customOrderMappings = resolveCustomOrderFulfilmentMappings({
+      customOrderId,
+      customOrderIds,
+      items: lineItems,
+    });
+    if (customOrderMappings.error) {
+      res.status(400).json({ error: customOrderMappings.error });
       return;
     }
-
-    const lineHuids: Array<string | null> = [];
-    for (const it of lineItems) {
-      const huidErr = validateHuidInput(it.huid);
-      if (huidErr) {
-        res.status(400).json({ error: huidErr });
-        return;
-      }
-      lineHuids.push(normalizeHuid(it.huid));
-    }
+    const fulfilmentMappings = customOrderMappings.mappings;
+    const productIdByCustomOrder = new Map(
+      fulfilmentMappings.map((m) => [m.orderId, m.productId] as const),
+    );
 
     const sale = await db.transaction(async (tx) => {
       const dup = await tx.execute(sql`
@@ -671,8 +685,22 @@ router.post("/sales", requireStaff, async (req, res) => {
             ? normalizeHuid(prod.huid)
             : null;
         const lineHuid = enteredHuid ?? productHuid;
+        if (lineHuid != null) {
+          try {
+            await assertActiveHuidAvailable(tx, lineHuid, {
+              exceptProductId: it.productId,
+              exceptSaleId: created.id,
+            });
+          } catch (err) {
+            if (err instanceof Error && err.message === "HUID_TAKEN") {
+              throw new DomainError("HUID_TAKEN", "This HUID is already assigned to another piece");
+            }
+            throw err;
+          }
+        }
         const lineHsnRaw = it.hsnCode != null ? String(it.hsnCode).trim() : it.hsn_code != null ? String(it.hsn_code).trim() : "";
         const lineHsn = lineHsnRaw || SALE_LINE_DEFAULT_HSN;
+        const lineCustomOrderId = parsePositiveIntId(it.customOrderId ?? it.custom_order_id);
         await tx.insert(saleItemsTable).values({
           saleId: created.id,
           productId: it.productId,
@@ -704,6 +732,7 @@ router.post("/sales", requireStaff, async (req, res) => {
           barcode: prod.barcode,
           displayCode: prod.displayCode,
           variantColor: variantColor || null,
+          customOrderId: lineCustomOrderId,
         });
 
         const originType = prodRow.origin_type as string | null | undefined;
@@ -715,12 +744,6 @@ router.post("/sales", requireStaff, async (req, res) => {
         // A HUID belongs to one piece. Do not copy it onto a bulk product that still has other pieces.
         const canStoreHuidOnProduct = prod.huid != null || (prod.quantity === 1 && computed.pcs === 1);
         if (lineHuid != null && canStoreHuidOnProduct) {
-          const taken = await tx.execute(
-            sql`SELECT id FROM products WHERE upper(btrim(huid)) = ${lineHuid} AND id <> ${it.productId} LIMIT 1`,
-          );
-          if (taken.rows.length > 0) {
-            throw new DomainError("HUID_TAKEN", "This HUID is already assigned to another piece");
-          }
           productPatch.huid = lineHuid;
         }
         await tx.update(productsTable).set(productPatch).where(eq(productsTable.id, it.productId));
@@ -799,7 +822,9 @@ router.post("/sales", requireStaff, async (req, res) => {
         { billNumber: billNum, totalAmount: String(serverTotal), itemCount: lineItems.length },
       );
 
-      if (parsedCustomOrderId != null) {
+      // Fulfil every custom order with an explicit per-line (or safe legacy) product mapping.
+      // Missing / ambiguous mappings are rejected before this transaction starts.
+      for (const { orderId: parsedCustomOrderId, productId: bindProductId } of fulfilmentMappings) {
         const orderLocked = await tx.execute(
           sql`SELECT id, customer_id, status, sale_id, replacement_sale_id, product_id FROM custom_orders WHERE id = ${parsedCustomOrderId} FOR UPDATE`,
         );
@@ -814,6 +839,9 @@ router.post("/sales", requireStaff, async (req, res) => {
         if (!orderRow) {
           throw new DomainError("CUSTOM_ORDER_NOT_FOUND", "Custom order not found");
         }
+        if (productIdByCustomOrder.get(parsedCustomOrderId) !== bindProductId) {
+          throw new DomainError("CUSTOM_ORDER_INVALID", "Custom order is missing a valid sale-item mapping");
+        }
         const orderSnapshot = {
           id: orderRow.id,
           customerId: orderRow.customer_id,
@@ -821,97 +849,69 @@ router.post("/sales", requireStaff, async (req, res) => {
           saleId: orderRow.sale_id,
           replacementSaleId: orderRow.replacement_sale_id,
         };
+        // Initial fulfilment must not bind a different catalogue product than the order already owns.
+        // Rebill may attach a replacement piece on a new line.
+        if (
+          !isRebillFulfilment(orderSnapshot)
+          && orderRow.product_id != null
+          && Number(orderRow.product_id) !== bindProductId
+        ) {
+          throw new DomainError(
+            "CUSTOM_ORDER_INVALID",
+            "Sale item product does not match the custom order product",
+          );
+        }
         const linkErr = validateCustomOrderSaleLink(orderSnapshot, customerId);
         if (linkErr) {
           throw new DomainError("CUSTOM_ORDER_INVALID", linkErr);
         }
         const fulfilDate = saleDate || new Date().toISOString().split("T")[0];
-        // Only bind product_id when exactly one customised line uniquely matches this order.
-        // Never use lineItems[0] on multi-line bills; leave existing product_id unchanged if ambiguous.
-        const bindProductId = uniqueCustomisedLineProductId(lineItems, productMap);
-        // Snapshot the primary product photo at handover into an immutable storage copy
-        // so later gallery edits/deletes cannot rewrite or orphan history.
-        const snapshotProductId =
-          bindProductId
-          ?? (orderRow.product_id != null ? Number(orderRow.product_id) : null);
         let handoverImageUrl: string | null = null;
-        if (snapshotProductId != null && Number.isFinite(snapshotProductId) && snapshotProductId > 0) {
-          const snap = await tx.execute(sql`
-            SELECT url
-            FROM product_images
-            WHERE product_id = ${snapshotProductId}
-            ORDER BY COALESCE(sort_order, 0) ASC, id ASC
-            LIMIT 1
-          `);
-          const url = (snap.rows[0] as { url?: string } | undefined)?.url;
-          const sourceUrl = typeof url === "string" && url.trim() ? url.trim() : null;
-          if (sourceUrl) {
-            handoverImageUrl = await snapshotHandoverImageFromUrl(sourceUrl, parsedCustomOrderId);
-          }
+        const snap = await tx.execute(sql`
+          SELECT url
+          FROM product_images
+          WHERE product_id = ${bindProductId}
+          ORDER BY COALESCE(sort_order, 0) ASC, id ASC
+          LIMIT 1
+        `);
+        const url = (snap.rows[0] as { url?: string } | undefined)?.url;
+        const sourceUrl = typeof url === "string" && url.trim() ? url.trim() : null;
+        if (sourceUrl) {
+          handoverImageUrl = await snapshotHandoverImageFromUrl(sourceUrl, parsedCustomOrderId);
         }
         if (isRebillFulfilment(orderSnapshot)) {
-          const rebill =
-            bindProductId != null
-              ? await tx.execute(sql`
-                  UPDATE custom_orders
-                  SET replacement_sale_id = ${created.id},
-                      product_id = COALESCE(product_id, ${bindProductId}),
-                      handover_image_url = COALESCE(handover_image_url, ${handoverImageUrl}),
-                      status = 'fulfilled',
-                      fulfilled_date = ${fulfilDate}::date,
-                      updated_at = now()
-                  WHERE id = ${parsedCustomOrderId}
-                    AND status = 'ready_for_rebill'
-                    AND sale_id IS NOT NULL
-                    AND replacement_sale_id IS NULL
-                  RETURNING id
-                `)
-              : await tx.execute(sql`
-                  UPDATE custom_orders
-                  SET replacement_sale_id = ${created.id},
-                      handover_image_url = COALESCE(handover_image_url, ${handoverImageUrl}),
-                      status = 'fulfilled',
-                      fulfilled_date = ${fulfilDate}::date,
-                      updated_at = now()
-                  WHERE id = ${parsedCustomOrderId}
-                    AND status = 'ready_for_rebill'
-                    AND sale_id IS NOT NULL
-                    AND replacement_sale_id IS NULL
-                  RETURNING id
-                `);
+          const rebill = await tx.execute(sql`
+            UPDATE custom_orders
+            SET replacement_sale_id = ${created.id},
+                product_id = COALESCE(product_id, ${bindProductId}),
+                handover_image_url = COALESCE(handover_image_url, ${handoverImageUrl}),
+                status = 'fulfilled',
+                fulfilled_date = ${fulfilDate}::date,
+                updated_at = now()
+            WHERE id = ${parsedCustomOrderId}
+              AND status = 'ready_for_rebill'
+              AND sale_id IS NOT NULL
+              AND replacement_sale_id IS NULL
+            RETURNING id
+          `);
           if (rebill.rows.length === 0) {
             throw new DomainError("CUSTOM_ORDER_INVALID", "Custom order is no longer eligible for rebill");
           }
         } else {
-          const linked =
-            bindProductId != null
-              ? await tx.execute(sql`
-                  UPDATE custom_orders
-                  SET sale_id = ${created.id},
-                      product_id = COALESCE(product_id, ${bindProductId}),
-                      handover_image_url = COALESCE(handover_image_url, ${handoverImageUrl}),
-                      status = 'fulfilled',
-                      fulfilled_date = ${fulfilDate}::date,
-                      updated_at = now()
-                  WHERE id = ${parsedCustomOrderId}
-                    AND sale_id IS NULL
-                    AND replacement_sale_id IS NULL
-                    AND status IN ('ready', 'in_progress', 'bill_draft')
-                  RETURNING id
-                `)
-              : await tx.execute(sql`
-                  UPDATE custom_orders
-                  SET sale_id = ${created.id},
-                      handover_image_url = COALESCE(handover_image_url, ${handoverImageUrl}),
-                      status = 'fulfilled',
-                      fulfilled_date = ${fulfilDate}::date,
-                      updated_at = now()
-                  WHERE id = ${parsedCustomOrderId}
-                    AND sale_id IS NULL
-                    AND replacement_sale_id IS NULL
-                    AND status IN ('ready', 'in_progress', 'bill_draft')
-                  RETURNING id
-                `);
+          const linked = await tx.execute(sql`
+            UPDATE custom_orders
+            SET sale_id = ${created.id},
+                product_id = COALESCE(product_id, ${bindProductId}),
+                handover_image_url = COALESCE(handover_image_url, ${handoverImageUrl}),
+                status = 'fulfilled',
+                fulfilled_date = ${fulfilDate}::date,
+                updated_at = now()
+            WHERE id = ${parsedCustomOrderId}
+              AND sale_id IS NULL
+              AND replacement_sale_id IS NULL
+              AND status IN ('ready', 'in_progress', 'bill_draft', 'requested')
+            RETURNING id
+          `);
           if (linked.rows.length === 0) {
             throw new DomainError("CUSTOM_ORDER_INVALID", "Custom order is no longer eligible for fulfilment");
           }
@@ -932,6 +932,10 @@ router.post("/sales", requireStaff, async (req, res) => {
           return;
         }
       }
+    }
+    if (isActiveHuidUniqueViolation(err)) {
+      res.status(409).json({ error: "This HUID is already assigned to another piece" });
+      return;
     }
     const resolved = resolveSaleCreateError(err);
     if (resolved) {
@@ -1162,28 +1166,40 @@ router.post("/sales/:id/void", requireManagement, async (req, res) => {
       const restoreMap = aggregateSaleItemQuantities(itemRows, saleRow.product_id);
       const restoredProducts: Array<{ productId: number; productName: string; restoredQty: number; newQty: number }> = [];
 
+      const productStateAfterRestore = new Map<number, {
+        id: number;
+        name: string;
+        quantity: number;
+        status: string;
+        huid: string | null;
+        origin_type?: string | null;
+      }>();
+
       for (const [productId, restoreQty] of restoreMap) {
         const prodLocked = await tx.execute(
-          sql`SELECT id, name, quantity, origin_type FROM products WHERE id = ${productId} FOR UPDATE`,
+          sql`SELECT id, name, quantity, origin_type, huid, status FROM products WHERE id = ${productId} FOR UPDATE`,
         );
         const prod = prodLocked.rows[0] as {
           id: number;
           name: string;
           quantity: number;
           origin_type?: string | null;
+          huid?: string | null;
+          status?: string | null;
         } | undefined;
         if (!prod) {
           throw new DomainError("PRODUCT_NOT_FOUND", `Product ${productId} not found`);
         }
         const tracksStock = productTracksInventoryStock(prod);
         const newQty = tracksStock ? prod.quantity + restoreQty : prod.quantity;
+        const newStatus = tracksStock
+          ? statusFromQuantity(newQty)
+          : prod.origin_type === "bill_only"
+            ? "bill_only"
+            : statusFromQuantity(prod.quantity);
         await tx.update(productsTable).set({
           quantity: newQty,
-          status: tracksStock
-            ? statusFromQuantity(newQty)
-            : prod.origin_type === "bill_only"
-              ? "bill_only"
-              : statusFromQuantity(prod.quantity),
+          status: newStatus,
         }).where(eq(productsTable.id, productId));
         if (tracksStock) {
           await insertStockMovement(tx, {
@@ -1200,6 +1216,14 @@ router.post("/sales/:id/void", requireManagement, async (req, res) => {
             reason,
           });
         }
+        productStateAfterRestore.set(productId, {
+          id: prod.id,
+          name: prod.name,
+          quantity: newQty,
+          status: newStatus,
+          huid: prod.huid ?? null,
+          origin_type: prod.origin_type,
+        });
         restoredProducts.push({
           productId,
           productName: prod.name,
@@ -1215,6 +1239,35 @@ router.post("/sales/:id/void", requireManagement, async (req, res) => {
         voidReason: reason,
       }).where(eq(salesTable.id, saleId));
 
+      // Release catalogue HUID only when void cleared the sale claim and no active owner remains.
+      // sale_items.huid stays immutable for invoice / audit history.
+      const releasedHuids: string[] = [];
+      for (const item of itemRows) {
+        const lineHuid = normalizeHuid((item as { huid?: string | null }).huid);
+        if (!lineHuid) continue;
+        const productId = Number((item as { productId?: number }).productId);
+        if (!Number.isFinite(productId) || productId <= 0) continue;
+        const prodState = productStateAfterRestore.get(productId);
+        if (!prodState) continue;
+
+        const productStillActiveOwner = isActiveInventoryHuidOwner({
+          huid: prodState.huid,
+          quantity: prodState.quantity,
+          status: prodState.status,
+        }) && normalizeHuid(prodState.huid) === lineHuid;
+
+        const release = await releaseProductHuidIfUnowned(tx, {
+          productId,
+          huid: lineHuid,
+          productStillActiveOwner,
+          exceptSaleId: saleId,
+        });
+        if (release.released) {
+          releasedHuids.push(lineHuid);
+          prodState.huid = null;
+        }
+      }
+
       const billNumber = legacySaleMovementRef(saleId);
       await insertAuditLog(
         tx,
@@ -1227,6 +1280,7 @@ router.post("/sales/:id/void", requireManagement, async (req, res) => {
           billNumber,
           reason,
           restoredProducts,
+          releasedHuids,
           totalAmount: saleRow.total_amount,
           advancePaid: saleRow.advance_paid,
           remainingAmount: saleRow.remaining_amount,

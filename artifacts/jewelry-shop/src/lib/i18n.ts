@@ -240,6 +240,9 @@ export type Translations = {
   customOrderCancelledImmutableHint: string; customOrderCreateFromDetails: string;
   exportAllCustomOrders: string; exportSpecificDay: string; exportMonthlyReport: string; exportYearlyReport: string;
   customOrderFulfilSale: string; customOrderFulfillingBanner: string;
+  customOrderRemoveDraft: string; customOrderRemoveDraftHint: string; customOrderDraftRemoved: string;
+  customOrderFindExisting: string; customOrderSearchPh: string; customOrderReuseSelected: string;
+  customOrderNoBillableMatches: string;
   customOrderStatusFulfilmentReview: string; customOrderStatusReadyForRebill: string;
   customOrderVoidedFulfilmentHint: string; customOrderApproveRebill: string;
   customOrderCreateReplacementSale: string; customOrderOriginalVoidedSale: string;
@@ -698,6 +701,13 @@ const en: Translations = {
   exportYearlyReport: "Yearly report",
   customOrderFulfilSale: "Create sale / bill",
   customOrderFulfillingBanner: "Fulfilling custom order — add line items and totals as usual. Customer is fixed for this order.",
+  customOrderRemoveDraft: "Remove draft order",
+  customOrderRemoveDraftHint: "Only unlinked draft orders can be removed. Linked bills and history stay intact.",
+  customOrderDraftRemoved: "Draft custom order removed",
+  customOrderFindExisting: "Find existing custom order",
+  customOrderSearchPh: "Search by name, product, category, or order #",
+  customOrderReuseSelected: "Using existing custom order — original ID kept (no duplicate).",
+  customOrderNoBillableMatches: "No open custom orders match this search.",
   customOrderStatusFulfilmentReview: "Fulfilment review",
   customOrderStatusReadyForRebill: "Ready for rebill",
   customOrderVoidedFulfilmentHint: "The linked sale was voided. Original bill and order history are kept. A manager must approve before a replacement bill can be created.",
@@ -1236,6 +1246,13 @@ const gu: Translations = {
   exportYearlyReport: "વાર્ષિક રિપોર્ટ",
   customOrderFulfilSale: "વેચાણ / બિલ બનાવો",
   customOrderFulfillingBanner: "કસ્ટમ ઓર્ડર પૂર્ણ કરો — લાઇન આઇટમ અને કુલ યથાવત. ગ્રાહક આ ઓર્ડર માટે નિશ્ચિત છે.",
+  customOrderRemoveDraft: "ડ્રાફ્ટ ઓર્ડર કાઢી નાખો",
+  customOrderRemoveDraftHint: "ફક્ત અનલિંક ડ્રાફ્ટ ઓર્ડર કાઢી શકાય. લિંક થયેલ બિલ અને ઇતિહાસ રહે છે.",
+  customOrderDraftRemoved: "ડ્રાફ્ટ કસ્ટમ ઓર્ડર કાઢી નાખ્યો",
+  customOrderFindExisting: "હાલનો કસ્ટમ ઓર્ડર શોધો",
+  customOrderSearchPh: "નામ, પ્રોડક્ટ, કેટેગરી અથવા ઓર્ડર # થી શોધો",
+  customOrderReuseSelected: "હાલનો કસ્ટમ ઓર્ડર વપરાયો — મૂળ ID જળવાયો (નકલ નહીં).",
+  customOrderNoBillableMatches: "આ શોધ સાથે કોઈ ખુલ્લો કસ્ટમ ઓર્ડર મળ્યો નથી.",
   customOrderStatusFulfilmentReview: "પૂર્ણતા સમીક્ષા",
   customOrderStatusReadyForRebill: "ફરી બિલ માટે તૈયાર",
   customOrderVoidedFulfilmentHint: "લિંક કરેલ વેચાણ રદ થયું. મૂળ બિલ અને ઇતિહાસ સાચવેલ છે. બદલી બિલ પહેલાં મેનેજરની મંજૂરી જોઈએ.",
@@ -1774,6 +1791,13 @@ const hi: Translations = {
   exportYearlyReport: "वार्षिक रिपोर्ट",
   customOrderFulfilSale: "बिक्री / बिल बनाएं",
   customOrderFulfillingBanner: "कस्टम ऑर्डर पूरा करें — लाइन आइटम और कुल सामान्य रूप से जोड़ें। इस ऑर्डर के लिए ग्राहक तय है।",
+  customOrderRemoveDraft: "ड्राफ्ट ऑर्डर हटाएँ",
+  customOrderRemoveDraftHint: "केवल अनलिंक्ड ड्राफ्ट ऑर्डर हटाए जा सकते हैं। जुड़े बिल और इतिहास सुरक्षित रहते हैं।",
+  customOrderDraftRemoved: "ड्राफ्ट कस्टम ऑर्डर हटाया गया",
+  customOrderFindExisting: "मौजूदा कस्टम ऑर्डर खोजें",
+  customOrderSearchPh: "नाम, उत्पाद, श्रेणी या ऑर्डर # से खोजें",
+  customOrderReuseSelected: "मौजूदा कस्टम ऑर्डर उपयोग — मूल ID रखा गया (डुप्लिकेट नहीं)।",
+  customOrderNoBillableMatches: "इस खोज से कोई खुला कस्टम ऑर्डर नहीं मिला।",
   customOrderStatusFulfilmentReview: "पूर्ति समीक्षा",
   customOrderStatusReadyForRebill: "पुनः बिल के लिए तैयार",
   customOrderVoidedFulfilmentHint: "लिंक की गई बिक्री रद्द हो गई। मूल बिल और इतिहास सुरक्षित है। प्रतिस्थापन बिल से पहले प्रबंधक की मंजूरी आवश्यक है।",

@@ -20,6 +20,7 @@ import {
 } from "@/lib/saleStockIntake";
 import { MODAL_FOOTER_ABOVE_NAV_CLASS } from "@/lib/layoutConstants";
 import { attachCustomisedLineOrder } from "@/lib/customOrderFulfilment";
+import { normalizeHuid, validateHuidInput } from "@/lib/huid";
 
 type SheetMode = "create" | "addStock" | "customisedProduct";
 
@@ -182,6 +183,7 @@ export function SaleAddProductSheet({
   const [makingChargeType, setMakingChargeType] = useState<"fixed" | "percentage">("fixed");
   const [makingCharge, setMakingCharge] = useState("");
   const [barcode, setBarcode] = useState("");
+  const [huid, setHuid] = useState("");
   const [stockQty, setStockQty] = useState("1");
 
   useEffect(() => {
@@ -200,6 +202,7 @@ export function SaleAddProductSheet({
     setMakingChargeType("fixed");
     setMakingCharge("");
     setBarcode("");
+    setHuid("");
     setStockQty("1");
   }, [open, mode, existingProduct]);
 
@@ -249,6 +252,13 @@ export function SaleAddProductSheet({
           setSaving(false);
           return;
         }
+        const huidErr = mode === "customisedProduct" ? validateHuidInput(huid) : null;
+        if (huidErr) {
+          onError(huidErr);
+          setSaving(false);
+          return;
+        }
+        const normalizedHuid = mode === "customisedProduct" ? normalizeHuid(huid) : null;
 
         product = await createProduct.mutateAsync({
           data: {
@@ -264,6 +274,7 @@ export function SaleAddProductSheet({
             making_charge: makingCharge ? parseFloat(makingCharge) : undefined,
             making_charge_type: makingChargeType,
             barcode: barcode.trim() || undefined,
+            ...(normalizedHuid ? { huid: normalizedHuid } : {}),
           } as any,
         });
         expectedQty = mode === "customisedProduct" ? 1 : 0;
@@ -286,7 +297,10 @@ export function SaleAddProductSheet({
             },
             { createOrder: createCustomOrderForBill, patchOrder: patchCustomOrder },
           );
-          onProductReady(product, { customOrderId: orderId });
+          const readyProduct = normalizedHuid
+            ? { ...product, huid: normalizedHuid }
+            : product;
+          onProductReady(readyProduct, { customOrderId: orderId });
           onClose();
           setSaving(false);
           return;
@@ -480,6 +494,21 @@ export function SaleAddProductSheet({
                       placeholder={t("autoBarcodePh")}
                       className="w-full h-11 bg-background border border-border rounded-xl px-3 font-mono text-sm focus:outline-none focus:border-primary"
                     />
+                  </div>
+                  )}
+
+                  {mode === "customisedProduct" && (
+                  <div>
+                    <label className="block text-xs text-muted-foreground mb-1.5 font-medium">{t("huidField")}</label>
+                    <input
+                      value={huid}
+                      onChange={(e) => setHuid(e.target.value.toUpperCase())}
+                      placeholder={t("huidFieldPlaceholder")}
+                      className="w-full h-11 bg-background border border-border rounded-xl px-3 font-mono text-sm focus:outline-none focus:border-primary uppercase"
+                      autoComplete="off"
+                      data-testid="customised-product-huid"
+                    />
+                    <p className="text-[10px] text-muted-foreground mt-1">{t("huidFieldHint")}</p>
                   </div>
                   )}
                 </>

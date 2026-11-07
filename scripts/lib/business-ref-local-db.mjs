@@ -6,6 +6,19 @@
 export const LOCAL_BIZREF_DB_NAME = "gemstone_bizref_verify";
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 
+/**
+ * True for PostgreSQL inet_server_addr() / host strings that are loopback only.
+ * Accepts bare addresses and host-prefix CIDR forms such as 127.0.0.1/32.
+ * Null/empty (e.g. some local socket reports) is treated as not a remote address.
+ */
+export function isLocalLoopbackServerAddr(addr) {
+  if (addr == null) return true;
+  const raw = String(addr).trim().toLowerCase();
+  if (!raw) return true;
+  const host = raw.includes("/") ? raw.slice(0, raw.indexOf("/")) : raw;
+  return host === "127.0.0.1" || host === "::1" || host === "localhost";
+}
+
 export function parseRequireIsolatedClone(argv = process.argv) {
   if (process.env.BUSINESS_REF_REQUIRE_ISOLATED_CLONE === "1") return true;
   return argv.includes("--require-isolated-clone");

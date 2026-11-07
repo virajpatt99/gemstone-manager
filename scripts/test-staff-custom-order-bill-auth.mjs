@@ -30,8 +30,11 @@ check("requireOwner_role", auth.includes('requireRole("owner")') && auth.include
 
 check("post_custom_orders_require_staff", /router\.post\(\s*"\/custom-orders"\s*,\s*requireStaff/.test(route));
 check("post_not_owner_only", !/router\.post\(\s*"\/custom-orders"\s*,\s*requireOwner/.test(route));
-check("patch_owner_only_commercial_fields", route.includes("touchesOwnerOnlyFields") && route.includes('role !== "owner"'));
-check("delete_require_management", /router\.delete\(\s*"\/custom-orders\/:id"\s*,\s*requireManagement/.test(route));
+check("patch_owner_only_commercial_fields", route.includes("touchesOwnerDraftFields") && route.includes('role !== "owner"'));
+check("delete_require_owner", /router\.delete\(\s*"\/custom-orders\/:id"\s*,\s*requireOwner/.test(route));
+check("delete_not_management_only", !/router\.delete\(\s*"\/custom-orders\/:id"\s*,\s*requireManagement/.test(route));
+check("owner_edit_eligibility_enforced", route.includes("canOwnerEditDraftCustomOrder"));
+check("owner_delete_eligibility_enforced", route.includes("canOwnerDeleteDraftCustomOrder"));
 check("link_sale_require_management", route.includes('"/custom-orders/:id/link-sale", requireManagement'));
 check("approve_rebill_require_management", route.includes('"/custom-orders/:id/approve-rebill", requireManagement'));
 check("export_require_staff", /router\.get\(\s*"\/custom-orders\/export"\s*,\s*requireStaff/.test(route));
@@ -51,7 +54,7 @@ check("sales_new_default_customised_mode", salesNew.includes('"customisedProduct
 check("co_index_new_owner_only", indexPage.includes("isOwner") && indexPage.includes("customOrderNew"));
 check("co_new_page_owner_guard", newPage.includes("useAuth") && newPage.includes("!isOwner") && newPage.includes('navigate("/custom-orders")'));
 check("co_new_submit_owner_guard", newPage.includes("if (!isOwner)") && newPage.includes("submit"));
-check("co_detail_edit_owner_only", detail.includes("isOwner && fieldsEditable"));
+check("co_detail_edit_owner_only", detail.includes("fieldsEditable") && detail.includes("isOwner") && detail.includes("canDeleteDraftCustomOrder"));
 check("co_detail_recreate_owner_only", detail.includes('isOwner && order.status === "cancelled"'));
 
 // Denied roles inferred from middleware composition (customers never in requireStaff).

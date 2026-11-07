@@ -420,11 +420,16 @@ async function main() {
     });
     const otherOrderId = otherOrder.body?.id;
     if (otherOrderId) fixtures.orders.push(otherOrderId);
+    // Single-line sale: first link claimed the only sale item — second order has no free item.
     const conflict = await api(apiBase, `/custom-orders/${otherOrderId}/link-sale`, owner.cookie, {
       method: "POST",
       body: JSON.stringify({ saleId }),
     });
-    check("conflicting_link_blocked", conflict.status === 409, `status=${conflict.status}`);
+    check(
+      "second_order_blocked_when_no_free_sale_item",
+      conflict.status === 409,
+      `status=${conflict.status} error=${conflict.body?.error ?? ""}`,
+    );
 
     const missingSale = await api(apiBase, `/custom-orders/${otherOrderId}/link-sale`, owner.cookie, {
       method: "POST",

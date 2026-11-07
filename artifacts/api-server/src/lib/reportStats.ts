@@ -1,10 +1,11 @@
 import { sql } from "drizzle-orm";
+import { ACTIVE_VALID_SALE_STATUSES } from "./saleAccountingRules";
 
 /** Business reporting timezone (shop location). */
 export const REPORT_TIMEZONE = "Asia/Kolkata";
 
 /** Active sale statuses that count toward revenue (excludes voided). */
-export const ACTIVE_SALE_STATUSES = ["pending", "partial", "completed"] as const;
+export const ACTIVE_SALE_STATUSES = ACTIVE_VALID_SALE_STATUSES;
 
 export type DateRange = { start: string; endExclusive: string };
 
@@ -99,6 +100,7 @@ export function salesReportByMetalSql(range: DateRange, metalType?: string) {
     WHERE s.sale_date >= ${range.start}::date
       AND s.sale_date < ${range.endExclusive}::date
       AND s.status IN ('pending', 'partial', 'completed')
+      AND s.voided_at IS NULL
       ${metalFilter}
     GROUP BY LOWER(COALESCE(si.metal_type, p.metal_type, 'other'))
     ORDER BY total_amount DESC
@@ -126,6 +128,7 @@ export function salesPeriodTotalsSql(range: DateRange) {
       WHERE s.sale_date >= ${range.start}::date
         AND s.sale_date < ${range.endExclusive}::date
         AND s.status IN ('pending', 'partial', 'completed')
+        AND s.voided_at IS NULL
       GROUP BY s.id
     ) per_sale
   `;
@@ -212,6 +215,7 @@ export function salesExportRowsSql(range: DateRange, metalType?: string) {
     WHERE s.sale_date >= ${range.start}::date
       AND s.sale_date < ${range.endExclusive}::date
       AND s.status IN ('pending', 'partial', 'completed')
+      AND s.voided_at IS NULL
       ${metalFilter}
     ORDER BY s.sale_date DESC, s.id DESC, si.id
   `;

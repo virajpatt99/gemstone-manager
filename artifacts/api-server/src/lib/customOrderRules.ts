@@ -39,6 +39,53 @@ export function canTransitionCustomOrderStatus(from: string, to: string): boolea
   return allowed[from]?.includes(to as CustomOrderStatus) ?? false;
 }
 
+/** Statuses treated as editable/removable drafts when not linked to a bill/sale. */
+export const DRAFT_CUSTOM_ORDER_STATUSES: readonly CustomOrderStatus[] = [
+  "requested",
+  "in_progress",
+  "ready",
+  "bill_draft",
+];
+
+export function isCustomOrderLinkedToSale(order: {
+  saleId?: number | null;
+  replacementSaleId?: number | null;
+}): boolean {
+  return order.saleId != null || order.replacementSaleId != null;
+}
+
+/**
+ * Owner may edit draft field content only when the order is still a draft and not linked
+ * to a bill, sale, or other dependent fulfilment path.
+ */
+export function canOwnerEditDraftCustomOrder(order: {
+  status: string;
+  saleId?: number | null;
+  replacementSaleId?: number | null;
+}): boolean {
+  if (isCustomOrderLinkedToSale(order)) return false;
+  return (DRAFT_CUSTOM_ORDER_STATUSES as readonly string[]).includes(order.status);
+}
+
+/** Owner may delete the same unlinked draft set; never deletes billed/completed history. */
+export function canOwnerDeleteDraftCustomOrder(order: {
+  status: string;
+  saleId?: number | null;
+  replacementSaleId?: number | null;
+}): boolean {
+  return canOwnerEditDraftCustomOrder(order);
+}
+
+/** Unlinked drafts eligible to attach to a new bill (search / reuse). */
+export function isBillableOpenCustomOrder(order: {
+  status: string;
+  saleId?: number | null;
+  replacementSaleId?: number | null;
+}): boolean {
+  if (isCustomOrderLinkedToSale(order)) return false;
+  return (DRAFT_CUSTOM_ORDER_STATUSES as readonly string[]).includes(order.status);
+}
+
 export function canFulfilCustomOrder(order: {
   status: string;
   saleId?: number | null;
@@ -51,7 +98,12 @@ export function canFulfilCustomOrder(order: {
   }
   if (order.status === "fulfilled") return false;
   if (order.saleId != null) return false;
-  return order.status === "ready" || order.status === "in_progress" || order.status === "bill_draft";
+  return (
+    order.status === "ready"
+    || order.status === "in_progress"
+    || order.status === "bill_draft"
+    || order.status === "requested"
+  );
 }
 
 export function isRebillFulfilment(order: {
@@ -117,6 +169,8 @@ export function canRetrospectivelyLinkSale(order: {
 /**
  * Validate an explicit retrospective order↔sale link.
  * Requires exact saleId — never fuzzy-match on description/amount.
+ * Multiple eligible custom orders may link to the same sale; the same order
+ * cannot be linked twice (enforced via canRetrospectivelyLinkSale / UPDATE guards).
  */
 export function validateRetrospectiveSaleLink(
   order: {
@@ -132,7 +186,6 @@ export function validateRetrospectiveSaleLink(
     status?: string | null;
     voidedAt?: Date | string | null;
   },
-  alreadyLinkedOrderId?: number | null,
 ): string | null {
   if (!canRetrospectivelyLinkSale(order)) {
     return "Custom order cannot be linked to an existing sale in its current status";
@@ -142,9 +195,6 @@ export function validateRetrospectiveSaleLink(
   }
   if (sale.status === "voided" || sale.voidedAt != null) {
     return "Cannot link a voided sale";
-  }
-  if (alreadyLinkedOrderId != null && alreadyLinkedOrderId !== order.id) {
-    return "Sale is already linked to another custom order";
   }
   return null;
 }

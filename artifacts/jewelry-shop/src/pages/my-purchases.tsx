@@ -7,6 +7,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LangContext";
 import { MOBILE_NAV_MIN_PADDING_CLASS } from "@/lib/layoutConstants";
+import {
+  collectibleRemainingAmount,
+  isSaleVoided,
+  saleStatusLabelKey,
+  saleStatusStyleKey,
+  shouldShowSaleDueAmount,
+  sumCollectibleRemainingAmounts,
+} from "@/lib/saleStatusDisplay";
+
+const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
+  pending: { bg: "bg-amber-500/15", text: "text-amber-400" },
+  partial: { bg: "bg-blue-500/15", text: "text-blue-400" },
+  completed: { bg: "bg-emerald-500/15", text: "text-emerald-400" },
+  voided: { bg: "bg-red-500/20", text: "text-red-400" },
+};
 
 export default function MyPurchasesPage() {
   const [, navigate] = useLocation();
@@ -26,16 +41,12 @@ export default function MyPurchasesPage() {
     });
   };
 
-  const statusLabel = (status: string) => {
-    if (status === "completed") return t("fullyPaid");
-    if (status === "partial") return t("partial");
+  const statusLabel = (sale: any) => {
+    const key = saleStatusLabelKey(sale);
+    if (key === "paid") return t("fullyPaid");
+    if (key === "voided") return t("voided");
+    if (key === "partial") return t("partial");
     return t("balanceDue");
-  };
-
-  const statusStyle = (status: string) => {
-    if (status === "completed") return { bg: "bg-emerald-500/15", text: "text-emerald-400" };
-    if (status === "partial") return { bg: "bg-blue-500/15", text: "text-blue-400" };
-    return { bg: "bg-amber-500/15", text: "text-amber-400" };
   };
 
   function formatAmount(v: number | string) { return "₹" + Number(v).toLocaleString("en-IN"); }
@@ -65,13 +76,18 @@ export default function MyPurchasesPage() {
             <div className="p-4 rounded-2xl bg-card border border-border">
               <p className="text-xs text-muted-foreground">{t("totalAmount")}</p>
               <p className="text-lg font-bold text-foreground">
-                {formatAmount((sales as any[]).reduce((a, s) => a + Number(s.totalAmount), 0))}
+                {formatAmount(
+                  (sales as any[]).reduce(
+                    (a, s) => (isSaleVoided(s) ? a : a + Number(s.totalAmount)),
+                    0,
+                  ),
+                )}
               </p>
             </div>
             <div className="p-4 rounded-2xl bg-card border border-border">
               <p className="text-xs text-muted-foreground">{t("balanceDue")}</p>
               <p className="text-lg font-bold text-amber-400">
-                {formatAmount((sales as any[]).reduce((a, s) => a + Number(s.remainingAmount), 0))}
+                {formatAmount(sumCollectibleRemainingAmounts(sales as any[]))}
               </p>
             </div>
           </div>
@@ -93,7 +109,11 @@ export default function MyPurchasesPage() {
         ) : (
           <div className="flex flex-col gap-3">
             {sales?.map((sale: any, i: number) => {
-              const ss = statusStyle(sale.status);
+              const styleKey = saleStatusStyleKey(sale);
+              const ss = STATUS_STYLES[styleKey] ?? STATUS_STYLES.pending;
+              const showDue = shouldShowSaleDueAmount(sale);
+              const dueAmount = collectibleRemainingAmount(sale);
+              const voided = isSaleVoided(sale);
               return (
                 <motion.div
                   key={sale.id}
@@ -122,7 +142,7 @@ export default function MyPurchasesPage() {
                         )}
                       </div>
                     </div>
-                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${ss.bg} ${ss.text}`}>{statusLabel(sale.status)}</span>
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${ss.bg} ${ss.text}`}>{statusLabel(sale)}</span>
                   </div>
                   <div className="grid grid-cols-3 gap-2 pt-3 border-t border-border">
                     <div className="text-center">
@@ -135,8 +155,8 @@ export default function MyPurchasesPage() {
                     </div>
                     <div className="text-center">
                       <p className="text-xs text-muted-foreground">{t("due")}</p>
-                      <p className={`font-bold text-sm ${Number(sale.remainingAmount) > 0 ? "text-amber-400" : "text-emerald-400"}`}>
-                        {formatAmount(sale.remainingAmount)}
+                      <p className={`font-bold text-sm ${voided ? "text-muted-foreground" : showDue ? "text-amber-400" : "text-emerald-400"}`}>
+                        {voided ? "—" : formatAmount(dueAmount)}
                       </p>
                     </div>
                   </div>

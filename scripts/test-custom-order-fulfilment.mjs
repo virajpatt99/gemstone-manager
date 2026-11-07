@@ -145,20 +145,26 @@ check("sheet_fulfil_hint", sheet.includes("saleCustomisedProductFulfilHint"));
 
 const newSale = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/sales/new.tsx"), "utf8");
 check("new_sale_parses_fulfilment_id", newSale.includes("parseFulfilmentOrderId(window.location.search)"));
-check("new_sale_passes_fulfilment_to_sheet", newSale.includes("fulfilmentOrderId={fulfilmentOrderId}"));
-check("new_sale_guards_order_id", newSale.includes("resolveSaleCustomOrderId("));
+check(
+  "new_sale_passes_fulfilment_to_sheet",
+  newSale.includes("fulfilmentOrderAvailableForNextLine(fulfilmentOrderId, lineItems)"),
+);
+check(
+  "new_sale_multi_order_collect",
+  newSale.includes("collectLineCustomOrderIds") && newSale.includes("customOrderIds: orderIds"),
+);
 check("new_sale_abandons_sheet_drafts", newSale.includes("abandonSheetCreatedBillDraft") || newSale.includes("abandonDraftIfSheetCreated"));
 check("new_sale_tracks_sheet_created_ids", newSale.includes("sheetCreatedOrderIdsRef"));
 check(
-  "new_sale_no_unguarded_overwrite",
-  !/customOrderIdRef\.current\s*=\s*meta\.customOrderId/.test(newSale),
+  "new_sale_keeps_sibling_drafts",
+  !newSale.includes("void abandonDraftIfSheetCreated(previousHeld)"),
 );
 
 const salesRoute = readFileSync(path.join(root, "artifacts/api-server/src/routes/sales.ts"), "utf8");
 check(
   "sale_fulfils_bill_draft",
-  salesRoute.includes("status IN ('ready', 'in_progress', 'bill_draft')")
-    || salesRoute.includes('status IN (\'ready\', \'in_progress\', \'bill_draft\')'),
+  salesRoute.includes("status IN ('ready', 'in_progress', 'bill_draft', 'requested')")
+    || salesRoute.includes("status IN ('ready', 'in_progress', 'bill_draft')"),
 );
 
 const i18n = readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/i18n.ts"), "utf8");

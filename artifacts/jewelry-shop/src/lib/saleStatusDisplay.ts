@@ -35,6 +35,18 @@ export function shouldShowSaleDueAmount(sale: SaleStatusLike): boolean {
   return Number(sale.remainingAmount) > 0;
 }
 
+/** Collectible remaining for customer/balance totals (voided → 0). */
+export function collectibleRemainingAmount(sale: SaleStatusLike): number {
+  if (!shouldShowSaleDueAmount(sale)) return 0;
+  const n = Number(sale.remainingAmount ?? 0);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Sum collectible dues across sales (excludes voided). */
+export function sumCollectibleRemainingAmounts(sales: SaleStatusLike[]): number {
+  return sales.reduce((sum, sale) => sum + collectibleRemainingAmount(sale), 0);
+}
+
 /** Sale-linked historical bill enriched by GET /bills (linkedSale*). */
 export type SaleLinkedBillLike = {
   linkedSaleVoided?: boolean | null;

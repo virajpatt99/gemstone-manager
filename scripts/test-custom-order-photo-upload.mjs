@@ -139,14 +139,15 @@ check(
 
 const salesRoute = readFileSync(path.join(root, "artifacts/api-server/src/routes/sales.ts"), "utf8");
 check(
-  "sale_fulfil_unique_customised_product_helper",
-  salesRoute.includes("function uniqueCustomisedLineProductId")
-    && salesRoute.includes("uniqueCustomisedLineProductId(lineItems, productMap)"),
+  "sale_fulfil_per_order_product_bind",
+  salesRoute.includes("resolveCustomOrderFulfilmentMappings")
+    && salesRoute.includes("productIdByCustomOrder")
+    && salesRoute.includes("for (const { orderId: parsedCustomOrderId, productId: bindProductId } of fulfilmentMappings)"),
 );
 check(
-  "sale_fulfil_coalesce_only_when_unique",
+  "sale_fulfil_requires_mapped_product",
   salesRoute.includes("product_id = COALESCE(product_id, ${bindProductId})")
-    && salesRoute.includes("bindProductId != null")
+    && salesRoute.includes("Sale item product does not match the custom order product")
     && !/linkedProductId = Number\(lineItems\[0\]/.test(salesRoute),
 );
 
