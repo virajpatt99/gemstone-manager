@@ -166,12 +166,27 @@ async function findSaleByIdempotencyKey(idempotencyKey: string) {
   return sale ?? null;
 }
 
+/** Walk Drizzle/pg error cause chain for Postgres code/constraint fields. */
+function pgErrorFields(err: unknown): { code?: string; constraint?: string } {
+  let cur: unknown = err;
+  for (let i = 0; i < 4 && cur && typeof cur === "object"; i++) {
+    const e = cur as { code?: unknown; constraint?: unknown; cause?: unknown };
+    const code = typeof e.code === "string" ? e.code : undefined;
+    const constraint = typeof e.constraint === "string" ? e.constraint : undefined;
+    if (code || constraint) {
+      return { code, constraint };
+    }
+    cur = e.cause;
+  }
+  return {};
+}
+
 function isUniqueViolation(err: unknown): boolean {
-  return (err as { code?: string })?.code === "23505";
+  return pgErrorFields(err).code === "23505";
 }
 
 function uniqueViolationConstraint(err: unknown): string {
-  return String((err as { constraint?: string })?.constraint ?? "");
+  return String(pgErrorFields(err).constraint ?? "");
 }
 
 function isIdempotencyUniqueViolation(err: unknown): boolean {

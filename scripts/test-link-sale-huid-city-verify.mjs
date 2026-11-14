@@ -322,11 +322,14 @@ async function main() {
     if (saleId) fixtures.sales.push(saleId);
 
     const { rows: lineRows } = await pool.query(
-      "SELECT product_id, huid FROM sale_items WHERE sale_id = $1 ORDER BY id",
+      "SELECT id, product_id, huid FROM sale_items WHERE sale_id = $1 ORDER BY id",
       [saleId],
     );
+    const huidSaleItemId = lineRows[0]?.id != null ? Number(lineRows[0].id) : null;
+    const blankSaleItemId = lineRows[1]?.id != null ? Number(lineRows[1].id) : null;
     check("sale_line1_huid_saved", lineRows[0]?.huid === "AB12CD", `got=${lineRows[0]?.huid}`);
     check("sale_line2_huid_blank", lineRows[1]?.huid == null || lineRows[1]?.huid === "", `got=${lineRows[1]?.huid}`);
+    check("sale_line_ids_present", Number.isFinite(huidSaleItemId) && Number.isFinite(blankSaleItemId));
 
     const { rows: prodHuid } = await pool.query("SELECT huid FROM products WHERE id = $1", [product1]);
     check("product_huid_from_bill", prodHuid[0]?.huid === "AB12CD");
@@ -357,9 +360,20 @@ async function main() {
     const html = buildInvoiceHtml(snap, "en");
     check("invoice_city", html.includes("Veraval") && html.includes("City"));
     check("invoice_no_address_fallback", !html.includes("ShouldNotAppearOnInvoice"));
-    check("invoice_huid_snapshot", html.includes("HUID AB12CD"));
-    check("invoice_not_new_product_huid", !html.includes("HUID ZZ99YY"));
-    check("invoice_blank_line_no_fake_huid", !html.includes("HUID ZZ") || html.includes("HUID AB12CD"));
+    // Option C invoice HTML: label "HUID:" then numbered lines like "1: AB12CD" (not "HUID AB12CD").
+    check(
+      "invoice_huid_snapshot",
+      html.includes("HUID:")
+        && html.includes("AB12CD")
+        && html.includes('data-invoice-field="line-huids"')
+        && /<div class="inv-huid-line">\s*1:\s*AB12CD/.test(html),
+      "expected Option C HUID block with immutable AB12CD",
+    );
+    check("invoice_not_new_product_huid", !html.includes("ZZ99YY"));
+    check(
+      "invoice_blank_line_no_fake_huid",
+      !/<div class="inv-huid-line">[^<]*ZZ/.test(html),
+    );
 
     // --- Custom order later + link-sale ---
     const orderRes = await api(apiBase, "/custom-orders", owner.cookie, {
@@ -395,19 +409,31 @@ async function main() {
     });
     check("link_customer_mismatch", mismatch.status === 409, `status=${mismatch.status} ${mismatch.body?.error ?? ""}`);
 
-    const linkOk = await api(apiBase, `/custom-orders/${orderId}/link-sale`, owner.cookie, {
+    // Multi-line sale: omitting saleItemId must 409 while multiple unlinked lines remain.
+    const linkOmitItemId = await api(apiBase, `/custom-orders/${orderId}/link-sale`, owner.cookie, {
       method: "POST",
       body: JSON.stringify({ saleId }),
     });
     check(
+      "link_omitted_sale_item_id_when_multiple",
+      linkOmitItemId.status === 409
+        && String(linkOmitItemId.body?.error ?? "").includes("saleItemId is required"),
+      `status=${linkOmitItemId.status} error=${linkOmitItemId.body?.error ?? ""}`,
+    );
+
+    const linkOk = await api(apiBase, `/custom-orders/${orderId}/link-sale`, owner.cookie, {
+      method: "POST",
+      body: JSON.stringify({ saleId, saleItemId: huidSaleItemId }),
+    });
+    check(
       "link_sale_ok",
       linkOk.status === 200 && linkOk.body?.saleId === saleId && linkOk.body?.status === "fulfilled",
-      `status=${linkOk.status} saleId=${linkOk.body?.saleId} orderStatus=${linkOk.body?.status}`,
+      `status=${linkOk.status} saleId=${linkOk.body?.saleId} orderStatus=${linkOk.body?.status} err=${linkOk.body?.error ?? ""}`,
     );
 
     const dupLink = await api(apiBase, `/custom-orders/${orderId}/link-sale`, owner.cookie, {
       method: "POST",
-      body: JSON.stringify({ saleId }),
+      body: JSON.stringify({ saleId, saleItemId: huidSaleItemId }),
     });
     check("duplicate_link_blocked", dupLink.status === 409, `status=${dupLink.status}`);
 
@@ -420,10 +446,10 @@ async function main() {
     });
     const otherOrderId = otherOrder.body?.id;
     if (otherOrderId) fixtures.orders.push(otherOrderId);
-    // Single-line sale: first link claimed the only sale item — second order has no free item.
+    // HUID line already claimed — reusing that saleItemId on another order must 409.
     const conflict = await api(apiBase, `/custom-orders/${otherOrderId}/link-sale`, owner.cookie, {
       method: "POST",
-      body: JSON.stringify({ saleId }),
+      body: JSON.stringify({ saleId, saleItemId: huidSaleItemId }),
     });
     check(
       "second_order_blocked_when_no_free_sale_item",

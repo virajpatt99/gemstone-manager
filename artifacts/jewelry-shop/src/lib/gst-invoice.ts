@@ -38,7 +38,7 @@ const SHOP = {
   nameLine1: "MAVJIBHAI LAXMANBHAI",
   nameLine2: "JEWELLERS",
   /** Exact locality line between shop name and address (Gujarati). */
-  localityGu: "(મેઘપુર વાડા)",
+  localityGu: "(મેઘપુર વાળા)",
   address: "Opp. Minerva Colddrinks, Nr. Soni Bazar, MG Road, Veraval, Gujarat - 362265",
   phone: "+91 99259 64441",
   gstin: "24AUPPP9571N1ZL",
