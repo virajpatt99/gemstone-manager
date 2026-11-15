@@ -708,7 +708,7 @@ const en: Translations = {
   customOrderSearchPh: "Search by name, product, category, or order #",
   customOrderReuseSelected: "Using existing custom order — original ID kept (no duplicate).",
   customOrderNoBillableMatches: "No open custom orders match this search.",
-  customOrderStatusFulfilmentReview: "Fulfilment review",
+  customOrderStatusFulfilmentReview: "Sale Voided — Awaiting Approval",
   customOrderStatusReadyForRebill: "Ready for rebill",
   customOrderVoidedFulfilmentHint: "The linked sale was voided. Original bill and order history are kept. A manager must approve before a replacement bill can be created.",
   customOrderApproveRebill: "Approve replacement bill",

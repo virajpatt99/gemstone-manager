@@ -1,8 +1,9 @@
 import { Router } from "express";
 import { db, salesTable, saleItemsTable, paymentsTable, customersTable, productsTable, historicalBillsTable, customOrdersTable } from "@workspace/db";
 import { eq, desc, sql, and, inArray } from "drizzle-orm";
-import { requireAuth, requireStaff, requireManagement } from "../middlewares/auth";
+import { requireAuth, requireStaff, requireManagement, requireOwner } from "../middlewares/auth";
 import { logger } from "../lib/logger";
+import { parseRequiredAdvancePaid } from "../lib/paymentAmount";
 import {
   DomainError,
   resolveSaleCreateError,
@@ -23,7 +24,11 @@ import {
   SALE_LINE_GST_RATE_PERCENT,
   type ComputedSaleLine,
 } from "../lib/saleCalculation";
-import { isRebillFulfilment, validateCustomOrderSaleLink } from "../lib/customOrderRules";
+import {
+  decideCustomOrderStateAfterSaleVoid,
+  isRebillFulfilment,
+  validateCustomOrderSaleLink,
+} from "../lib/customOrderRules";
 import {
   findDuplicateHuidInBill,
   parsePositiveIntId,
@@ -35,11 +40,14 @@ import { assertActiveHuidAvailable, releaseProductHuidIfUnowned } from "../lib/h
 import {
   allocateSaleInvoiceNumber,
   allocatedNumberBlockedByExistingBooks,
+  decideVoidedInvoiceDelete,
   legacySaleMovementRef,
   lineMetalForClassification,
   normalizeInvoiceBook,
+  parseSaleInvoiceSequence,
   PRICING_FIXED_DESIGN_PRICE,
   resolveInvoiceBook,
+  salesBookCounterNamespace,
   type InvoiceBook,
 } from "@workspace/jewellery-items";
 import { createPostgresBusinessRefCounterAdapter } from "../lib/businessRefCounter";
@@ -228,7 +236,10 @@ router.get("/sales", requireAuth, async (req, res) => {
     const { status, soldBy, q } = req.query as Record<string, string>;
     const sessionUser = req.session.user!;
 
-    const conditions: any[] = [];
+    const conditions: any[] = [
+      // Soft-deleted voided sales stay in DB (invoice numbers reserved) but leave the list.
+      sql`${salesTable.deletedAt} IS NULL`,
+    ];
     if (status) conditions.push(eq(salesTable.status, status as any));
     if (sessionUser.role === "customer") {
       const customerId = await resolveCustomerIdForUser(sessionUser);
@@ -446,19 +457,15 @@ router.post("/sales", requireStaff, async (req, res) => {
       return;
     }
 
-    const rawAdvance = parseFloat(advancePaid);
-    if (advancePaid != null && advancePaid !== "" && !Number.isFinite(rawAdvance)) {
-      res.status(400).json({ error: "Invalid advance payment amount" });
-      return;
-    }
-    if (Number.isFinite(rawAdvance) && rawAdvance < 0) {
-      res.status(400).json({ error: "Advance payment cannot be negative" });
+    const advanceParsed = parseRequiredAdvancePaid(advancePaid);
+    if (!advanceParsed.ok) {
+      res.status(400).json({ error: advanceParsed.error });
       return;
     }
 
     let paymentState;
     try {
-      paymentState = derivePaymentState(serverTotal, Number.isFinite(rawAdvance) ? rawAdvance : 0);
+      paymentState = derivePaymentState(serverTotal, advanceParsed.value);
     } catch (payErr) {
       res.status(400).json({ error: payErr instanceof Error ? payErr.message : "Invalid payment amount" });
       return;
@@ -967,6 +974,10 @@ router.get("/sales/:id", requireAuth, async (req, res) => {
     const id = parseInt(req.params.id as string);
     const [sale] = await db.select().from(salesTable).where(eq(salesTable.id, id));
     if (!sale) { res.status(404).json({ error: "Not found" }); return; }
+    if (sale.deletedAt != null) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
     const sessionUser = req.session.user!;
     if (sessionUser.role === "customer") {
       const owns = await customerOwnsRecord(sessionUser, sale.customerId);
@@ -1302,12 +1313,75 @@ router.post("/sales/:id/void", requireManagement, async (req, res) => {
         },
       );
 
-      await tx.execute(sql`
-        UPDATE custom_orders
-        SET status = 'fulfilment_review', updated_at = now()
+      const linkedOrders = await tx.execute(sql`
+        SELECT id, status, sale_id, replacement_sale_id
+        FROM custom_orders
         WHERE (sale_id = ${saleId} OR replacement_sale_id = ${saleId})
           AND status IN ('fulfilled', 'ready_for_rebill')
+        FOR UPDATE
       `);
+
+      for (const raw of linkedOrders.rows) {
+        const row = raw as {
+          id: number;
+          status: string;
+          sale_id: number | null;
+          replacement_sale_id: number | null;
+        };
+        const decision = decideCustomOrderStateAfterSaleVoid(
+          {
+            status: row.status,
+            saleId: row.sale_id,
+            replacementSaleId: row.replacement_sale_id,
+          },
+          saleId,
+        );
+        if (!decision?.applies) continue;
+
+        if (decision.clearReplacementSaleId) {
+          // Free the replacement slot so owner can approve and create a new replacement.
+          // Preserve original sale_id (historical voided fulfilment). Do not touch stock/HUID here.
+          const cleared = await tx.execute(sql`
+            UPDATE custom_orders
+            SET status = 'fulfilment_review',
+                replacement_sale_id = NULL,
+                updated_at = now()
+            WHERE id = ${row.id}
+              AND replacement_sale_id = ${saleId}
+              AND status IN ('fulfilled', 'ready_for_rebill')
+            RETURNING id
+          `);
+          if (!cleared.rows[0]) continue;
+        } else {
+          const updated = await tx.execute(sql`
+            UPDATE custom_orders
+            SET status = 'fulfilment_review',
+                updated_at = now()
+            WHERE id = ${row.id}
+              AND sale_id = ${saleId}
+              AND status IN ('fulfilled', 'ready_for_rebill')
+            RETURNING id
+          `);
+          if (!updated.rows[0]) continue;
+        }
+
+        await insertAuditLog(
+          tx,
+          sessionUser.id,
+          sessionUser.name ?? null,
+          "custom_order_rebill_reopened",
+          "custom_order",
+          row.id,
+          {
+            previousStatus: row.status,
+            newStatus: "fulfilment_review",
+            voidedSaleId: saleId,
+            clearedReplacementSaleId: decision.clearReplacementSaleId,
+            preservedOriginalSaleId: decision.preservedOriginalSaleId,
+            voidedReplacementSaleId: decision.voidedReplacementSaleId,
+          },
+        );
+      }
     });
 
     const [updated] = await db.select().from(salesTable).where(eq(salesTable.id, saleId));
@@ -1323,6 +1397,154 @@ router.post("/sales/:id/void", requireManagement, async (req, res) => {
       return;
     }
     logger.error({ err }, "Void sale error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/**
+ * Owner-only soft-delete of an already-voided sale.
+ * Retains the row (and invoice_number) so numbering never reuses the MLJ value.
+ * Does not restore stock or re-release HUIDs (void already did that).
+ * Blocked when any later invoice (or counter allocation) exists in the same bill book.
+ */
+router.delete("/sales/:id", requireOwner, async (req, res) => {
+  try {
+    const saleId = parseInt(String(req.params.id), 10);
+    if (!Number.isFinite(saleId) || saleId <= 0) {
+      res.status(400).json({ error: "Invalid sale ID" });
+      return;
+    }
+    const confirmInvoice = String(req.body?.confirmInvoiceNumber ?? req.query?.confirmInvoiceNumber ?? "").trim();
+    if (!confirmInvoice) {
+      res.status(400).json({ error: "Confirm invoice number is required" });
+      return;
+    }
+
+    const sessionUser = req.session.user!;
+    await db.transaction(async (tx) => {
+      const locked = await tx.execute(
+        sql`SELECT id, status, voided_at, deleted_at, invoice_number, invoice_book, total_amount, advance_paid
+            FROM sales WHERE id = ${saleId} FOR UPDATE`,
+      );
+      const row = locked.rows[0] as {
+        id: number;
+        status: string;
+        voided_at: string | null;
+        deleted_at: string | null;
+        invoice_number: string | null;
+        invoice_book: string | null;
+        total_amount: string;
+        advance_paid: string;
+      } | undefined;
+      if (!row) throw new DomainError("NOT_FOUND");
+      if (row.deleted_at != null) throw new DomainError("ALREADY_DELETED");
+      if (row.status !== "voided" && row.voided_at == null) {
+        throw new DomainError("NOT_VOIDED");
+      }
+      const storedInvoice = String(row.invoice_number ?? "").trim();
+      if (!storedInvoice || storedInvoice !== confirmInvoice) {
+        throw new DomainError("INVOICE_CONFIRM_MISMATCH");
+      }
+
+      const sequence = parseSaleInvoiceSequence(storedInvoice);
+      if (sequence == null) {
+        throw new DomainError("INVALID_INVOICE_NUMBER");
+      }
+      const book = normalizeInvoiceBook(row.invoice_book);
+      const counterNs = salesBookCounterNamespace(book);
+      if (!book || !counterNs) {
+        throw new DomainError("INVOICE_BOOK_REQUIRED");
+      }
+
+      // Lock the book counter so a concurrent sale cannot allocate a later number mid-delete.
+      const counterLocked = await tx.execute(sql`
+        SELECT last_value FROM business_ref_counters
+        WHERE namespace = ${counterNs}
+        FOR UPDATE
+      `);
+      const counterRow = counterLocked.rows[0] as { last_value?: unknown } | undefined;
+      const counterLastValue = counterRow?.last_value != null
+        ? Number(counterRow.last_value)
+        : sequence;
+
+      // Any later issued number in this book (voided, completed, or soft-deleted) blocks deletion.
+      const later = await tx.execute(sql`
+        SELECT id, invoice_number
+        FROM sales
+        WHERE invoice_book = ${book}
+          AND id <> ${saleId}
+          AND invoice_number ~ '^MLJ-[0-9]+$'
+          AND CAST(substring(invoice_number from 5) AS integer) > ${sequence}
+        ORDER BY CAST(substring(invoice_number from 5) AS integer) DESC
+        LIMIT 1
+      `);
+      const laterRow = later.rows[0] as { id?: number; invoice_number?: string } | undefined;
+      const maxLater = laterRow?.invoice_number
+        ? parseSaleInvoiceSequence(String(laterRow.invoice_number))
+        : null;
+
+      const decision = decideVoidedInvoiceDelete({
+        sequence,
+        counterLastValue: Number.isFinite(counterLastValue) ? counterLastValue : sequence,
+        hasLaterStoredInvoice: laterRow != null,
+        maxLaterStoredSequence: maxLater,
+      });
+      if (!decision.allowed) {
+        throw new DomainError("LATER_INVOICE_EXISTS", decision.message);
+      }
+
+      await tx.update(salesTable).set({
+        deletedAt: new Date(),
+        deletedBy: sessionUser.id,
+      }).where(eq(salesTable.id, saleId));
+
+      // Hide linked historical bill without destroying archive scan rows elsewhere.
+      await tx.execute(sql`
+        UPDATE historical_bills
+        SET notes = COALESCE(notes, '') || ' [sale soft-deleted]'
+        WHERE import_source = ${`sale:${saleId}`}
+      `);
+
+      await insertAuditLog(
+        tx,
+        sessionUser.id,
+        sessionUser.name ?? null,
+        "sale_voided_deleted",
+        "sale",
+        saleId,
+        {
+          invoiceNumber: storedInvoice,
+          invoiceBook: row.invoice_book,
+          sequence,
+          totalAmount: row.total_amount,
+          advancePaid: row.advance_paid,
+          note: "Soft-delete retains invoice number; counters not decreased; stock/HUID unchanged; latest-in-book only",
+        },
+      );
+    });
+
+    res.json({ ok: true, id: saleId });
+  } catch (err) {
+    if (err instanceof DomainError) {
+      const map: Record<string, { status: number; error: string }> = {
+        NOT_FOUND: { status: 404, error: "Not found" },
+        ALREADY_DELETED: { status: 409, error: "Sale is already deleted" },
+        NOT_VOIDED: { status: 409, error: "Only voided sales can be deleted" },
+        INVOICE_CONFIRM_MISMATCH: { status: 400, error: "Invoice number confirmation does not match" },
+        INVALID_INVOICE_NUMBER: { status: 400, error: "Invoice number format is invalid" },
+        INVOICE_BOOK_REQUIRED: { status: 409, error: "Invoice book is required to verify sequence before delete" },
+        LATER_INVOICE_EXISTS: {
+          status: 409,
+          error:
+            err.message
+            || "Cannot delete this voided invoice because a later invoice has already been issued in this bill book. The voided invoice must remain in the records to preserve invoice sequence.",
+        },
+      };
+      const resolved = map[err.code] ?? { status: 400, error: err.code };
+      res.status(resolved.status).json({ error: resolved.error });
+      return;
+    }
+    logger.error({ err }, "Delete voided sale error");
     res.status(500).json({ error: "Internal server error" });
   }
 });

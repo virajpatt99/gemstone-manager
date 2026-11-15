@@ -149,6 +149,88 @@ export function canApproveRebill(order: { status: string; replacementSaleId?: nu
   return order.status === "fulfilment_review" && order.replacementSaleId == null;
 }
 
+/**
+ * Recover custom-order rebill state when a linked sale is voided.
+ * - Original fulfilment void → fulfilment_review; keep sale_id history; never invent a replacement clear.
+ * - Replacement bill void → fulfilment_review; clear replacement_sale_id so owner can approve again;
+ *   keep original sale_id (voided original remains audit history). Never creates a new sale.
+ */
+export type CustomOrderVoidRecovery = {
+  applies: boolean;
+  nextStatus: "fulfilment_review";
+  clearReplacementSaleId: boolean;
+  preservedOriginalSaleId: number | null;
+  voidedReplacementSaleId: number | null;
+};
+
+export function decideCustomOrderStateAfterSaleVoid(
+  order: {
+    status: string;
+    saleId?: number | null;
+    replacementSaleId?: number | null;
+  },
+  voidedSaleId: number,
+): CustomOrderVoidRecovery | null {
+  if (!Number.isFinite(voidedSaleId) || voidedSaleId <= 0) return null;
+  const eligible = order.status === "fulfilled" || order.status === "ready_for_rebill";
+  if (!eligible) return null;
+
+  const originalId = order.saleId ?? null;
+  const replacementId = order.replacementSaleId ?? null;
+  const isReplacement = replacementId === voidedSaleId;
+  const isOriginal = originalId === voidedSaleId;
+  if (!isReplacement && !isOriginal) return null;
+
+  if (isReplacement) {
+    return {
+      applies: true,
+      nextStatus: "fulfilment_review",
+      clearReplacementSaleId: true,
+      preservedOriginalSaleId: originalId,
+      voidedReplacementSaleId: voidedSaleId,
+    };
+  }
+
+  return {
+    applies: true,
+    nextStatus: "fulfilment_review",
+    clearReplacementSaleId: false,
+    preservedOriginalSaleId: originalId,
+    voidedReplacementSaleId: null,
+  };
+}
+
+/** Owner may revoke approval before a replacement sale exists. */
+export function canRevokeRebillApproval(order: {
+  status: string;
+  replacementSaleId?: number | null;
+}): boolean {
+  return order.status === "ready_for_rebill" && order.replacementSaleId == null;
+}
+
+/** Reject rebill while awaiting approval (stays in fulfilment_review with audit). */
+export function canRejectRebill(order: {
+  status: string;
+  replacementSaleId?: number | null;
+}): boolean {
+  return order.status === "fulfilment_review" && order.replacementSaleId == null;
+}
+
+/** List/detail label helpers — voided fulfilment vs approved rebill. */
+export function customOrderRebillDisplayStatus(order: {
+  status: string;
+  fulfilmentSaleVoided?: boolean;
+  replacementSaleId?: number | null;
+}): "sale_voided_awaiting_approval" | "ready_for_rebill" | "normal" {
+  if (order.status === "ready_for_rebill" && order.replacementSaleId == null) {
+    return "ready_for_rebill";
+  }
+  if (order.status === "fulfilment_review" || order.fulfilmentSaleVoided) {
+    return "sale_voided_awaiting_approval";
+  }
+  return "normal";
+}
+
 /** Statuses eligible for explicit retrospective link (bill already exists). */
 export function canRetrospectivelyLinkSale(order: {
   status: string;

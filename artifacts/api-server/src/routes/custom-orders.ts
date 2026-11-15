@@ -6,6 +6,8 @@ import { requireStaff, requireManagement, requireOwner } from "../middlewares/au
 import { logger } from "../lib/logger";
 import {
   canApproveRebill,
+  canRejectRebill,
+  canRevokeRebillApproval,
   canOwnerDeleteDraftCustomOrder,
   canOwnerEditDraftCustomOrder,
   canTransitionCustomOrderStatus,
@@ -14,6 +16,7 @@ import {
   isCustomOrderStatus,
   validateRetrospectiveSaleLink,
 } from "../lib/customOrderRules";
+import { insertAuditLog } from "../lib/auditLog";
 import {
   parsePositiveIntId,
   resolveRetrospectiveLinkSaleItem,
@@ -507,7 +510,74 @@ router.post("/custom-orders/:id/link-sale", requireManagement, async (req, res) 
   }
 });
 
-router.post("/custom-orders/:id/approve-rebill", requireManagement, async (req, res) => {
+/** Owner-only: staff/managers cannot bypass rebill approval. */
+router.post("/custom-orders/:id/approve-rebill", requireOwner, async (req, res) => {
+  try {
+    const id = parseInt(String(req.params.id), 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid custom order ID" });
+      return;
+    }
+    const sessionUser = req.session.user!;
+    const updated = await db.transaction(async (tx) => {
+      const locked = await tx.execute(
+        sql`SELECT id, status, sale_id, replacement_sale_id
+            FROM custom_orders WHERE id = ${id} FOR UPDATE`,
+      );
+      const row = locked.rows[0] as
+        | { id: number; status: string; sale_id: number | null; replacement_sale_id: number | null }
+        | undefined;
+      if (!row) return null;
+      const existing = {
+        status: row.status,
+        saleId: row.sale_id,
+        replacementSaleId: row.replacement_sale_id,
+      };
+      if (!canApproveRebill(existing)) {
+        throw Object.assign(new Error("NOT_AWAITING_REBILL"), { status: 409 });
+      }
+      const [next] = await tx
+        .update(customOrdersTable)
+        .set({ status: "ready_for_rebill" })
+        .where(
+          and(
+            eq(customOrdersTable.id, id),
+            eq(customOrdersTable.status, "fulfilment_review"),
+            sql`${customOrdersTable.replacementSaleId} IS NULL`,
+          ),
+        )
+        .returning();
+      if (!next) {
+        throw Object.assign(new Error("NOT_AWAITING_REBILL"), { status: 409 });
+      }
+      await insertAuditLog(
+        tx,
+        sessionUser.id,
+        sessionUser.name ?? null,
+        "custom_order_rebill_approved",
+        "custom_order",
+        id,
+        { previousStatus: existing.status, newStatus: "ready_for_rebill" },
+      );
+      return next;
+    });
+    if (!updated) {
+      res.status(404).json({ error: "Custom order not found" });
+      return;
+    }
+    res.json(await enrichOrder(updated));
+  } catch (err) {
+    if (err instanceof Error && err.message === "NOT_AWAITING_REBILL") {
+      res.status(409).json({ error: "Order is not awaiting fulfilment review approval" });
+      return;
+    }
+    logger.error({ err }, "Approve custom order rebill error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/** Owner may revoke rebill approval before a replacement sale is created. */
+router.post("/custom-orders/:id/revoke-rebill", requireOwner, async (req, res) => {
   try {
     const id = parseInt(String(req.params.id), 10);
     if (!Number.isFinite(id) || id <= 0) {
@@ -519,18 +589,73 @@ router.post("/custom-orders/:id/approve-rebill", requireManagement, async (req, 
       res.status(404).json({ error: "Custom order not found" });
       return;
     }
-    if (!canApproveRebill(existing)) {
-      res.status(409).json({ error: "Order is not awaiting fulfilment review approval" });
+    if (!canRevokeRebillApproval(existing)) {
+      res.status(409).json({
+        error: existing.replacementSaleId != null
+          ? "Cannot revoke after a replacement sale exists — void the replacement sale instead"
+          : "Order is not in an approved-rebill state",
+      });
       return;
     }
+    const sessionUser = req.session.user!;
     const [updated] = await db
       .update(customOrdersTable)
-      .set({ status: "ready_for_rebill" })
+      .set({ status: "fulfilment_review" })
       .where(eq(customOrdersTable.id, id))
       .returning();
+    await insertAuditLog(
+      db,
+      sessionUser.id,
+      sessionUser.name ?? null,
+      "custom_order_rebill_revoked",
+      "custom_order",
+      id,
+      { previousStatus: existing.status, newStatus: "fulfilment_review" },
+    );
     res.json(await enrichOrder(updated));
   } catch (err) {
-    logger.error({ err }, "Approve custom order rebill error");
+    logger.error({ err }, "Revoke custom order rebill error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/** Owner may record rejection while still in fulfilment_review (status stays; audited). */
+router.post("/custom-orders/:id/reject-rebill", requireOwner, async (req, res) => {
+  try {
+    const id = parseInt(String(req.params.id), 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid custom order ID" });
+      return;
+    }
+    const reason = String(req.body?.reason ?? "").trim();
+    const [existing] = await db.select().from(customOrdersTable).where(eq(customOrdersTable.id, id));
+    if (!existing) {
+      res.status(404).json({ error: "Custom order not found" });
+      return;
+    }
+    if (!canRejectRebill(existing)) {
+      res.status(409).json({ error: "Order is not awaiting rebill approval" });
+      return;
+    }
+    const sessionUser = req.session.user!;
+    await insertAuditLog(
+      db,
+      sessionUser.id,
+      sessionUser.name ?? null,
+      "custom_order_rebill_rejected",
+      "custom_order",
+      id,
+      {
+        previousStatus: existing.status,
+        newStatus: existing.status,
+        decision: "rejected",
+        reason: reason || null,
+      },
+    );
+    // Remain fulfilment_review so owner can later approve; rejection is audit-only gate for staff.
+    res.json(await enrichOrder(existing));
+  } catch (err) {
+    logger.error({ err }, "Reject custom order rebill error");
     res.status(500).json({ error: "Internal server error" });
   }
 });

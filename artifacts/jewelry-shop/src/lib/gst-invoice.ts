@@ -793,21 +793,60 @@ function openInvoicePreviewOverlay(html: string): void {
 }
 
 /**
+ * Single source of truth for Print Invoice and WhatsApp sharing.
+ * Same HTML document the Print Invoice button opens — no second template.
+ */
+export type InvoicePrintDocument = {
+  html: string;
+  /** Exact printable invoice bytes (text/html) used by Print Invoice. */
+  blob: Blob;
+  /** Share/download base name, e.g. Gold_MLJ-140 */
+  fileBaseName: string;
+  /** HTML file for native share (same content as Print). */
+  htmlFileName: string;
+  htmlFile: File;
+};
+
+/** Safe filename stem from the stored invoice display (Gold · MLJ-140 → Gold_MLJ-140). */
+export function invoicePrintFileBaseName(sale: InvoiceSnapshot): string {
+  const raw = String(sale.invoiceNo || sale.invoiceNumberRaw || "invoice").trim();
+  const safe = raw.replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "") || "invoice";
+  return safe;
+}
+
+/**
+ * Build the printable invoice document shared by Print and WhatsApp.
+ * Both features must call this (or {@link printGSTInvoice} which uses it).
+ */
+export function buildInvoicePrintDocument(
+  sale: InvoiceSnapshot,
+  lang: Language = "en",
+): InvoicePrintDocument {
+  const html = buildInvoiceHtml(sale, lang);
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const fileBaseName = invoicePrintFileBaseName(sale);
+  const htmlFileName = `${fileBaseName}.html`;
+  const htmlFile = new File([blob], htmlFileName, { type: "text/html;charset=utf-8" });
+  return { html, blob, fileBaseName, htmlFileName, htmlFile };
+}
+
+/**
  * Opens the GST invoice for preview/print.
  * Prefers a new tab (blob URL). If the browser blocks popups, falls back to an
  * in-page fullscreen preview so the invoice still opens.
  * Returns false only when HTML could not be produced.
+ *
+ * Uses {@link buildInvoicePrintDocument} — same document WhatsApp sharing uses.
  */
 export function printGSTInvoice(sale: InvoiceSnapshot, lang: Language = "en"): boolean {
-  let html: string;
+  let doc: InvoicePrintDocument;
   try {
-    html = buildInvoiceHtml(sale, lang);
+    doc = buildInvoicePrintDocument(sale, lang);
   } catch {
     return false;
   }
 
-  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(doc.blob);
   let win: Window | null = null;
   try {
     win = window.open(url, "_blank");
@@ -822,7 +861,7 @@ export function printGSTInvoice(sale: InvoiceSnapshot, lang: Language = "en"): b
   }
 
   URL.revokeObjectURL(url);
-  openInvoicePreviewOverlay(html);
+  openInvoicePreviewOverlay(doc.html);
   return true;
 }
 

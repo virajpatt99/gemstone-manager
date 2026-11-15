@@ -19,7 +19,13 @@ function check(name, ok, detail = "") {
   if (!ok) failed++;
 }
 
-const step179Block = schema.slice(schema.indexOf("duplicateActiveHuids"), schema.indexOf("logger.info({ steps: 179 }"));
+const dupStart = schema.indexOf("duplicateActiveHuids");
+const step179Create = schema.indexOf('runSchemaStep("step_179"');
+const step180 = schema.indexOf('runSchemaStep("step_180"');
+const step179Block = schema.slice(
+  dupStart >= 0 ? dupStart : 0,
+  step180 > step179Create ? step180 : schema.indexOf("Schema initialization complete"),
+);
 
 check("step179_exists", schema.includes('runSchemaStep("step_179"'));
 check("unique_index_name", schema.includes("products_active_huid_unique"));

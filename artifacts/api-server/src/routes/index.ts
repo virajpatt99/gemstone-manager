@@ -26,11 +26,13 @@ import stockAdjustmentsRouter from "./stock-adjustments";
 import materialOpeningRouter from "./material-opening";
 import materialAdjustmentsRouter from "./material-adjustments";
 import customOrdersRouter from "./custom-orders";
+import invoicePdfRouter from "./invoice-pdf";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(authRouter);
+router.use(invoicePdfRouter);
 router.use(uploadRouter);
 router.use(uploadsServeRouter);
 router.use(storageServeRouter);

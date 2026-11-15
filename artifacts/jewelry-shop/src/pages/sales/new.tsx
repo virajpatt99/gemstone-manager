@@ -38,6 +38,7 @@ import {
   parseFulfilmentOrderId,
 } from "@/lib/customOrderFulfilment";
 import { findDuplicateHuidInBill, normalizeHuid, validateHuidInput } from "@/lib/huid";
+import { parsePaymentAmountInput } from "@/lib/paymentAmountInput";
 import {
   filterSaleNameSearchProducts,
   findExactSaleProduct,
@@ -173,10 +174,9 @@ export default function NewSalePage() {
     advancePaidRef.current = value;
     setAdvancePaid(value);
   };
-  const resolveAdvancePaid = () => {
+  const resolveAdvancePaidInput = () => {
     const raw = advancePaidRef.current.trim() !== "" ? advancePaidRef.current : advancePaid;
-    const n = parseFloat(raw);
-    return Number.isFinite(n) && n >= 0 ? roundMoney(n) : 0;
+    return parsePaymentAmountInput(raw);
   };
   const payFullAmount = () => {
     if (total <= 0) return;
@@ -370,7 +370,8 @@ export default function NewSalePage() {
   const subtotal = roundMoney(computedItems.reduce((a, c) => a + c.taxable, 0));
   const gst = roundMoney(computedItems.reduce((a, c) => a + c.gst, 0));
   const total = roundMoney(computedItems.reduce((a, c) => a + c.lineTotal, 0));
-  const remaining = total - resolveAdvancePaid();
+  const advancePreview = resolveAdvancePaidInput();
+  const remaining = total - (advancePreview.ok ? roundMoney(advancePreview.value) : 0);
   const hasItems = lineItems.length > 0;
 
   const cartQtyForProduct = (productId: number, excludeKey?: string) =>
@@ -810,7 +811,8 @@ export default function NewSalePage() {
   });
 
   const buildInvoiceSnapshot = (): InvoiceSnapshot => {
-    const advancePaid = resolveAdvancePaid();
+    const advanceParsed = resolveAdvancePaidInput();
+    const advancePaid = advanceParsed.ok ? roundMoney(advanceParsed.value) : 0;
     const balanceDue = Math.max(0, remaining);
     const snapshot: InvoiceSnapshot = {
       invoiceNo: formatSaleInvoiceWithBook(completedSale ?? {}) || resolveSaleInvoiceNo(completedSale ?? {}) || "—",
@@ -858,6 +860,7 @@ export default function NewSalePage() {
   };
 
   const handleSubmit = async () => {
+    if (saving) return;
     const errors: string[] = [];
     if (!hasItems) errors.push(t("selectProduct"));
     if (!selectedCustomer) errors.push(t("customer"));
@@ -877,9 +880,20 @@ export default function NewSalePage() {
     const dupHuid = findDuplicateHuidInBill(lineItems.map((it) => it.huid));
     if (dupHuid) errors.push(`${t("huidField")}: ${dupHuid}`);
     if (total <= 0) errors.push(t("totalLabel"));
-    const advance = resolveAdvancePaid();
-    if (advance < 0) errors.push(t("advancePaidLabel"));
-    if (advance > roundMoney(total)) errors.push(`${t("advancePaidLabel")} > ${t("totalLabel")}`);
+    const advanceParsed = resolveAdvancePaidInput();
+    if (!advanceParsed.ok) {
+      errors.push(
+        advanceParsed.error === "required"
+          ? "Payment amount is required"
+          : advanceParsed.error === "negative"
+            ? "Payment amount cannot be negative"
+            : "Invalid payment amount",
+      );
+    }
+    const advance = advanceParsed.ok ? roundMoney(advanceParsed.value) : 0;
+    if (advanceParsed.ok && advance > roundMoney(total)) {
+      errors.push(`${t("advancePaidLabel")} > ${t("totalLabel")}`);
+    }
     const lineMetals = lineItems.map((it) => {
       const m = String(it.product.metal_type ?? "").trim().toLowerCase();
       return m === "gold" || m === "silver" ? m : null;
@@ -945,7 +959,7 @@ export default function NewSalePage() {
       const sale = await res.json();
       queryClient.invalidateQueries({ queryKey: getListSalesQueryKey() });
       queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
-      const savedAdvance = parseFloat(sale.advancePaid) || resolveAdvancePaid();
+      const savedAdvance = parseFloat(sale.advancePaid) || advance;
       const savedRemaining = parseFloat(sale.remainingAmount);
       const snapshot: InvoiceSnapshot = {
         ...buildInvoiceSnapshot(),
@@ -1698,10 +1712,21 @@ export default function NewSalePage() {
                   ✅ {t("paidFullAmount")}
                 </button>
               </div>
-              <input type="number" min="0" step="0.01" value={advancePaid} onChange={(e) => setAdvancePaidValue(e.target.value)} placeholder="0"
-                className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={advancePaid}
+                onChange={(e) => setAdvancePaidValue(e.target.value)}
+                placeholder="Enter amount paid"
+                data-testid="input-advance-paid"
+                className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm"
+              />
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Enter 0 for unpaid, or tap Paid Full Amount. Blank is not allowed.
+              </p>
             </div>
-            {advancePaid && (
+            {advancePaid.trim() !== "" && (
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">{t("remainingLabel")}</span>
                 <span className={`font-bold ${remaining > 0 ? "text-amber-400" : "text-emerald-400"}`}>{fmt(Math.max(0, remaining))}</span>

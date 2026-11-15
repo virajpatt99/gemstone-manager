@@ -21,6 +21,7 @@ import { ProductPhotoPicker } from "@/components/ProductPhotoPicker";
 import { uploadProductImage, ProductImageUploadError } from "@/lib/productImageUpload";
 import { revokePreparedPreview } from "@/lib/prepareProductImageUpload";
 import { peekProductsListReturn } from "@/lib/productsListState";
+import { ProductImageZoomViewer } from "@/components/ProductImageZoomViewer";
 
 function ColourVariantManager({ product, onChanged }: { product: any; onChanged: () => void }) {
   const { t } = useLang();
@@ -217,6 +218,7 @@ export default function ProductDetailPage({ id }: { id: number }) {
   const addImage = useAddProductImage();
   const [photoBusy, setPhotoBusy] = useState(false);
   const [imgIndex, setImgIndex] = useState(0);
+  const [zoomOpen, setZoomOpen] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [salesHistory, setSalesHistory] = useState<any[]>([]);
@@ -470,7 +472,15 @@ export default function ProductDetailPage({ id }: { id: number }) {
         <div className="aspect-square bg-secondary overflow-hidden relative">
           {images.length > 0 ? (
             <>
-              <motion.img key={imgIndex} initial={{ opacity: 0 }} animate={{ opacity: 1 }} src={images[imgIndex].url} alt={productDisplayName(p, lang)} className="w-full h-full object-cover" />
+              <button
+                type="button"
+                className="w-full h-full block"
+                onClick={() => setZoomOpen(true)}
+                data-testid="product-image-open-zoom"
+                aria-label="Enlarge product image"
+              >
+                <motion.img key={imgIndex} initial={{ opacity: 0 }} animate={{ opacity: 1 }} src={images[imgIndex].url} alt={productDisplayName(p, lang)} className="w-full h-full object-cover pointer-events-none" />
+              </button>
               {images.length > 1 && (
                 <>
                   <button onClick={() => setImgIndex((prev) => (prev - 1 + images.length) % images.length)}
@@ -886,6 +896,15 @@ export default function ProductDetailPage({ id }: { id: number }) {
             </button>
           </motion.div>
         </div>
+      )}
+
+      {images.length > 0 && (
+        <ProductImageZoomViewer
+          open={zoomOpen}
+          onClose={() => setZoomOpen(false)}
+          src={images[imgIndex]?.url}
+          alt={productDisplayName(p, lang)}
+        />
       )}
     </div>
   );

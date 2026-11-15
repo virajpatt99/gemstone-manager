@@ -1035,5 +1035,18 @@ export async function initializeSchema(): Promise<void> {
     WHERE custom_order_id IS NOT NULL
   `);
 
-  logger.info({ steps: 185 }, "Schema initialization complete");
+  // Soft-delete voided sales (owner). Keeps invoice_number rows so sequences never reuse numbers.
+  await runSchemaStep("step_186", sql`
+    ALTER TABLE sales ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ
+  `);
+  await runSchemaStep("step_187", sql`
+    ALTER TABLE sales ADD COLUMN IF NOT EXISTS deleted_by INTEGER
+  `);
+  await runSchemaStep("step_188", sql`
+    CREATE INDEX IF NOT EXISTS sales_deleted_at_idx
+    ON sales (deleted_at)
+    WHERE deleted_at IS NOT NULL
+  `);
+
+  logger.info({ steps: 188 }, "Schema initialization complete");
 }

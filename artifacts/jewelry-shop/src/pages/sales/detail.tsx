@@ -1,8 +1,19 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { ArrowLeft, User, Package, Plus, IndianRupee, Printer, Repeat, Ban } from "lucide-react";
-import { invoiceFromSavedSale, printGSTInvoice } from "@/lib/gst-invoice";
+import { ArrowLeft, User, Package, Plus, IndianRupee, Printer, Repeat, Ban, Trash2, MessageCircle } from "lucide-react";
+import {
+  invoiceFromSavedSale,
+  printGSTInvoice,
+  type InvoiceSnapshot,
+} from "@/lib/gst-invoice";
+import {
+  downloadInvoicePrintBlob,
+  openPrintInvoiceForShare,
+  shareInvoiceOnWhatsApp,
+  sharePreparedInvoiceFile,
+} from "@/lib/shareInvoiceWhatsApp";
+import type { Language } from "@/lib/i18n";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   useGetSale,
@@ -46,9 +57,27 @@ export default function SaleDetailPage({ id }: { id: number }) {
   const canEdit = user?.role === "owner";
   const canExchange = user?.role === "owner" || user?.role === "manager";
   const canVoid = canExchange;
+  const canDeleteVoided = user?.role === "owner";
   const addPayment = useAddPayment();
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showVoidModal, setShowVoidModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmInvoice, setDeleteConfirmInvoice] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [sharingWa, setSharingWa] = useState(false);
+  const [waFallback, setWaFallback] = useState<{
+    blob: Blob;
+    fileName: string;
+    waUrl: string;
+    note: string;
+    snapshot: InvoiceSnapshot;
+    lang: Language;
+  } | null>(null);
+  const [waNativeReady, setWaNativeReady] = useState<{
+    file: File;
+    blob: Blob;
+    fileName: string;
+  } | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [voiding, setVoiding] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState("");
@@ -135,6 +164,37 @@ export default function SaleDetailPage({ id }: { id: number }) {
     }
   };
 
+  const handleDeleteVoidedSale = async () => {
+    const expected = String(s.invoiceNumber ?? s.invoice_number ?? "").trim();
+    if (!expected || deleteConfirmInvoice.trim() !== expected) {
+      toast({ title: "Type the exact invoice number to confirm", variant: "destructive" });
+      return;
+    }
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/sales/${id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ confirmInvoiceNumber: deleteConfirmInvoice.trim() }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error ?? "Failed");
+      queryClient.invalidateQueries({ queryKey: getListSalesQueryKey() });
+      toast({ title: "Voided bill removed from lists (invoice number retained)" });
+      setShowDeleteModal(false);
+      navigate("/sales");
+    } catch (err) {
+      toast({
+        title: "Could not delete voided bill",
+        description: err instanceof Error ? err.message : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="mlj-page-canvas pb-28">
       <div className="px-5 pt-12 pb-4">
@@ -190,6 +250,82 @@ export default function SaleDetailPage({ id }: { id: number }) {
             >
               <Printer size={16} /> Print Invoice
             </button>
+            {!isVoided && (
+              <button
+                type="button"
+                data-testid="button-share-whatsapp-invoice"
+                disabled={sharingWa}
+                onClick={async () => {
+                  setSharingWa(true);
+                  try {
+                    const snapshot = invoiceFromSavedSale(s, {
+                      name: s.customerName,
+                      mobile: s.customerMobile,
+                      city: s.customerCity,
+                      address: s.customerAddress,
+                      id: s.customerId,
+                      gstin: s.customerGstin ?? s.customer_gstin ?? null,
+                    }, lang);
+                    const result = await shareInvoiceOnWhatsApp({
+                      snapshot,
+                      customerMobile: s.customerMobile,
+                      lang,
+                    });
+                    if (!result.ok) {
+                      if (result.error === "share_cancelled") return;
+                      const msg =
+                        result.error === "no_mobile"
+                          ? "Customer mobile number is missing — update the customer contact"
+                          : result.error === "invalid_mobile"
+                            ? "Customer mobile number is invalid"
+                            : result.error === "pdf_failed"
+                              ? "Could not prepare the Print Invoice document"
+                              : "Could not open share sheet";
+                      toast({ title: msg, variant: "destructive" });
+                      return;
+                    }
+                    if (result.mode === "web-share-file") {
+                      toast({ title: "Choose WhatsApp, then Send" });
+                      return;
+                    }
+                    if (result.mode === "native-share-ready") {
+                      setWaNativeReady({
+                        file: result.file,
+                        blob: result.blob,
+                        fileName: result.fileName,
+                      });
+                      return;
+                    }
+                    setWaFallback({
+                      blob: result.blob,
+                      fileName: result.fileName,
+                      waUrl: result.waUrl,
+                      note: result.note,
+                      snapshot: result.snapshot,
+                      lang: result.lang,
+                    });
+                  } finally {
+                    setSharingWa(false);
+                  }
+                }}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 text-emerald-400 text-sm font-semibold active:scale-95 transition-all disabled:opacity-40"
+              >
+                <MessageCircle size={16} /> Share on WhatsApp
+              </button>
+            )}
+            {canDeleteVoided && isVoided && (
+              <button
+                type="button"
+                data-testid="button-delete-voided-sale"
+                onClick={() => {
+                  setDeleteConfirmInvoice("");
+                  setShowDeleteModal(true);
+                }}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-destructive/15 text-destructive text-sm font-semibold active:scale-95 transition-all"
+              >
+                <Trash2 size={16} /> Delete voided bill
+              </button>
+            )}
           </div>
         </div>
 
@@ -348,6 +484,137 @@ export default function SaleDetailPage({ id }: { id: number }) {
           </>}
         </div>
       </div>
+
+      {waNativeReady && (
+        <div className="fixed inset-0 bg-black/60 flex items-end z-50 p-4">
+          <motion.div initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="w-full bg-card rounded-3xl p-6 flex flex-col gap-4">
+            <h3 className="text-xl font-bold text-foreground">PDF ready to share</h3>
+            <p className="text-sm text-muted-foreground">
+              Tap below to open the share sheet with Gold invoice PDF attached. Choose WhatsApp, then the customer, then Send. The chat message is left empty.
+            </p>
+            <button
+              type="button"
+              data-testid="button-native-share-invoice-now"
+              className="w-full h-14 rounded-2xl bg-emerald-500 text-white font-bold text-base"
+              onClick={async () => {
+                const status = await sharePreparedInvoiceFile(waNativeReady.file);
+                if (status === "shared") {
+                  toast({ title: "Choose WhatsApp, then Send" });
+                  setWaNativeReady(null);
+                  return;
+                }
+                if (status === "cancelled") return;
+                toast({
+                  title: "Share sheet unavailable",
+                  description: "You can download the PDF optionally.",
+                  variant: "destructive",
+                });
+              }}
+            >
+              Share PDF now
+            </button>
+            <button
+              type="button"
+              className="w-full h-12 rounded-2xl bg-secondary border border-border font-semibold text-foreground"
+              onClick={() => {
+                downloadInvoicePrintBlob(waNativeReady.blob, waNativeReady.fileName);
+                toast({ title: "PDF saved (optional)" });
+              }}
+            >
+              Download PDF (optional)
+            </button>
+            <button
+              type="button"
+              onClick={() => setWaNativeReady(null)}
+              className="w-full h-12 bg-secondary rounded-2xl font-medium text-foreground"
+            >
+              {t("cancel")}
+            </button>
+          </motion.div>
+        </div>
+      )}
+
+      {waFallback && (
+        <div className="fixed inset-0 bg-black/60 flex items-end z-50 p-4">
+          <motion.div initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="w-full bg-card rounded-3xl p-6 flex flex-col gap-4">
+            <h3 className="text-xl font-bold text-foreground">Share invoice PDF</h3>
+            <p className="text-sm text-muted-foreground">{waFallback.note}</p>
+            <p className="text-xs text-muted-foreground">
+              Chat message is left empty. Nothing is sent automatically.
+            </p>
+            <button
+              type="button"
+              data-testid="button-download-invoice-print"
+              className="w-full h-12 rounded-2xl bg-secondary border border-border font-semibold text-foreground"
+              onClick={() => {
+                downloadInvoicePrintBlob(waFallback.blob, waFallback.fileName);
+                toast({ title: "PDF downloaded (optional)" });
+              }}
+            >
+              Download PDF (optional)
+            </button>
+            <button
+              type="button"
+              data-testid="button-open-print-invoice-for-pdf"
+              className="w-full h-12 rounded-2xl bg-primary/15 text-primary font-semibold"
+              onClick={() => {
+                openPrintInvoiceForShare(waFallback.snapshot, waFallback.lang);
+              }}
+            >
+              Open Print Invoice
+            </button>
+            <button
+              type="button"
+              data-testid="button-open-whatsapp-customer"
+              className="w-full h-12 rounded-2xl bg-emerald-500/20 text-emerald-300 font-semibold"
+              onClick={() => {
+                window.open(waFallback.waUrl, "_blank", "noopener,noreferrer");
+              }}
+            >
+              Open customer WhatsApp chat
+            </button>
+            <button
+              type="button"
+              onClick={() => setWaFallback(null)}
+              className="w-full h-12 bg-secondary rounded-2xl font-medium text-foreground"
+            >
+              {t("cancel")}
+            </button>
+          </motion.div>
+        </div>
+      )}
+
+      {showDeleteModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-end z-50 p-4">
+          <motion.div initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="w-full bg-card rounded-3xl p-6 flex flex-col gap-4">
+            <h3 className="text-xl font-bold text-foreground">Delete voided bill</h3>
+            <p className="text-sm text-muted-foreground">
+              Only allowed when this is the latest issued invoice in this Gold/Silver bill book.
+              Stock and HUID were already handled on void. The invoice number{" "}
+              <span className="font-mono text-foreground">{invoiceDisplay}</span> will never be reused.
+            </p>
+            <div>
+              <label className="block text-sm text-muted-foreground mb-2">Type invoice number to confirm</label>
+              <input
+                data-testid="input-delete-confirm-invoice"
+                value={deleteConfirmInvoice}
+                onChange={(e) => setDeleteConfirmInvoice(e.target.value)}
+                placeholder={String(s.invoiceNumber ?? s.invoice_number ?? "")}
+                className="w-full h-12 bg-background border border-border rounded-xl px-4 text-foreground font-mono"
+              />
+            </div>
+            <button
+              data-testid="button-confirm-delete-voided"
+              onClick={handleDeleteVoidedSale}
+              disabled={deleting || !deleteConfirmInvoice.trim()}
+              className="w-full h-14 bg-destructive text-white rounded-2xl text-lg font-semibold disabled:opacity-40"
+            >
+              {deleting ? t("saving") : "Delete voided bill"}
+            </button>
+            <button onClick={() => setShowDeleteModal(false)} className="w-full h-12 bg-secondary rounded-2xl font-medium text-foreground">{t("cancel")}</button>
+          </motion.div>
+        </div>
+      )}
 
       {showVoidModal && (
         <div className="fixed inset-0 bg-black/60 flex items-end z-50 p-4">

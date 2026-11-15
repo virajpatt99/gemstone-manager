@@ -11,19 +11,30 @@ services:
     region: singapore          # closest to India + your Supabase (Tokyo)
     plan: starter              # avoids free-tier cold-start sleep
     healthCheckPath: /api/healthz
+    # Chromium for invoice PDF: installed into .chrome during build; start script
+    # resolves CHROME_PATH from that cache (override via dashboard CHROME_PATH if needed).
+    # REQUIRE_RENDER_CHROME=1 fails the build if browser download fails.
     buildCommand: >-
       npm install -g pnpm@11 &&
       pnpm install --frozen-lockfile --prod=false &&
       PORT=5173 BASE_PATH=/ pnpm --filter @workspace/jewelry-shop build &&
-      pnpm --filter @workspace/api-server build
-    startCommand: node artifacts/api-server/dist/index.mjs
+      pnpm --filter @workspace/api-server build &&
+      REQUIRE_RENDER_CHROME=1 node scripts/install-render-chromium.mjs
+    startCommand: node scripts/start-api-with-chrome.mjs
     envVars:
       - key: NODE_VERSION
         value: "22"
       - key: NODE_ENV
         value: production
+      - key: PUPPETEER_CACHE_DIR
+        value: /opt/render/project/src/.chrome
+      # Optional override after first deploy if cache path differs; leave unset to auto-resolve.
+      - key: CHROME_PATH
+        sync: false
       # --- secrets: set these in the Render dashboard (do NOT commit values) ---
       - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL_CA
         sync: false
       - key: SUPABASE_URL
         sync: false

@@ -53,6 +53,18 @@ Thumbs.db
 .cache/
 .local/
 
+# Local E2E / Android LAN demo artifacts (PDFs, screenshots, LAN notes)
+.local-e2e-logs/
+
+# Chromium downloaded for Render / local PDF (puppeteer-core)
+.chrome/
+
+# Local E2E / Android LAN demo artifacts (PDFs, screenshots, LAN notes)
+.local-e2e-logs/
+
+# Chromium downloaded for Render / local PDF (puppeteer-core)
+.chrome/
+
 # package manager cache
 .pnpm-store/
 

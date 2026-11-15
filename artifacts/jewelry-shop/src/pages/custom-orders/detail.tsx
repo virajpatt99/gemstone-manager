@@ -362,7 +362,43 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
       method: "POST",
       credentials: "include",
     });
-    if (res.ok) await reload();
+    if (res.ok) {
+      toast({ title: "Replacement sale approved" });
+      await reload();
+    } else {
+      const body = await res.json().catch(() => null);
+      toast({ title: body?.error ?? "Approve failed", variant: "destructive" });
+    }
+  };
+
+  const revokeRebill = async () => {
+    const res = await fetch(`/api/custom-orders/${id}/revoke-rebill`, {
+      method: "POST",
+      credentials: "include",
+    });
+    if (res.ok) {
+      toast({ title: "Approval revoked — awaiting decision again" });
+      await reload();
+    } else {
+      const body = await res.json().catch(() => null);
+      toast({ title: body?.error ?? "Revoke failed", variant: "destructive" });
+    }
+  };
+
+  const rejectRebill = async () => {
+    const res = await fetch(`/api/custom-orders/${id}/reject-rebill`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "Owner rejected rebill for now" }),
+    });
+    if (res.ok) {
+      toast({ title: "Rejection recorded (still awaiting later approval)" });
+      await reload();
+    } else {
+      const body = await res.json().catch(() => null);
+      toast({ title: body?.error ?? "Reject failed", variant: "destructive" });
+    }
   };
 
   const canLinkExistingSale =
@@ -626,13 +662,34 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
           </button>
         )}
 
-        {order.status === "fulfilment_review" && isManager && (
+        {order.status === "fulfilment_review" && isOwner && order.replacementSaleId == null && (
           <button
             type="button"
             className="h-12 rounded-2xl bg-secondary border border-border font-bold text-sm"
             onClick={() => setAskRebill(true)}
+            data-testid="custom-order-approve-rebill"
           >
             {t("customOrderApproveRebill")}
+          </button>
+        )}
+        {order.status === "fulfilment_review" && isOwner && (
+          <button
+            type="button"
+            className="h-12 rounded-2xl bg-destructive/10 border border-destructive/30 text-destructive font-bold text-sm"
+            onClick={() => void rejectRebill()}
+            data-testid="custom-order-reject-rebill"
+          >
+            Record rejection (can approve later)
+          </button>
+        )}
+        {order.status === "ready_for_rebill" && isOwner && order.replacementSaleId == null && (
+          <button
+            type="button"
+            className="h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-200 font-bold text-sm"
+            onClick={() => void revokeRebill()}
+            data-testid="custom-order-revoke-rebill"
+          >
+            Revoke rebill approval
           </button>
         )}
 

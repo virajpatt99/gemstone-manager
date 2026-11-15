@@ -32,6 +32,9 @@ export const salesTable = pgTable("sales", {
   voidedAt: timestamp("voided_at", { withTimezone: true }),
   voidedBy: integer("voided_by"),
   voidReason: text("void_reason"),
+  /** Soft-delete of voided sales (owner only). Retains invoice_number so counters never reuse it. */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  deletedBy: integer("deleted_by"),
   idempotencyKey: text("idempotency_key"),
   /** GSTIN captured on this bill (snapshot; may differ from current customer.gstin). */
   customerGstin: text("customer_gstin"),
