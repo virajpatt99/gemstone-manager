@@ -29,6 +29,7 @@ const salesRoute = readFileSync(path.join(root, "artifacts/api-server/src/routes
 check("sale_persists_huid", salesRoute.includes("huid: lineHuid"));
 check("sale_updates_product_huid", salesRoute.includes("productPatch.huid = lineHuid"));
 check("sale_validates_huid", salesRoute.includes("validateHuidInput"));
+check("sale_active_huid_assert", salesRoute.includes("assertActiveHuidAvailable"));
 
 const newSale = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/sales/new.tsx"), "utf8");
 const customerSheet = readFileSync(path.join(root, "artifacts/jewelry-shop/src/components/CustomerSelectSheet.tsx"), "utf8");

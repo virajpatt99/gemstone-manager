@@ -153,6 +153,9 @@ export function resolveSaleCreateError(err: unknown): { status: number; error: s
   if (domain?.code === "NOT_FOUND") {
     return { status: 404, error: domain.message || "Not found" };
   }
+  if (domain?.code === "HUID_TAKEN") {
+    return { status: 409, error: domain.message || "This HUID is already assigned to another piece" };
+  }
   if (domain?.code === "PRICING_CHANGED") {
     return { status: 409, error: domain.message || "This product's price changed. Add it to the bill again." };
   }

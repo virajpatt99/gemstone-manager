@@ -35,3 +35,34 @@ export function validateHuidInput(raw: unknown): string | null {
   }
   return null;
 }
+
+/** True when a catalogue row is an active inventory holder of a HUID. */
+export function isActiveInventoryHuidOwner(product: {
+  huid?: string | null;
+  quantity?: number | string | null;
+  status?: string | null;
+  deactivatedAt?: Date | string | null;
+  deactivated_at?: Date | string | null;
+}): boolean {
+  const huid = normalizeHuid(product.huid);
+  if (!huid) return false;
+  const deactivated = product.deactivatedAt ?? product.deactivated_at;
+  if (deactivated != null) return false;
+  const qty = Number(product.quantity ?? 0);
+  if (!Number.isFinite(qty) || qty <= 0) return false;
+  if (product.status === "sold") return false;
+  return true;
+}
+
+/**
+ * Whether void may clear products.huid for this piece.
+ * Never clears when the restored product (or another active record) still owns the HUID.
+ */
+export function shouldReleaseProductHuidAfterVoid(args: {
+  productStillActiveOwner: boolean;
+  otherActiveOwner: unknown | null;
+}): boolean {
+  if (args.productStillActiveOwner) return false;
+  if (args.otherActiveOwner != null) return false;
+  return true;
+}

@@ -471,6 +471,17 @@ export {
 } from "./invoiceBook";
 
 export {
+  LATER_INVOICE_MESSAGE,
+  decideVoidedInvoiceDelete,
+  parsePurchaseInvoiceSequence,
+  parseSaleInvoiceSequence,
+  purchaseBookCounterNamespace,
+  resolveSalesBookForSequenceCheck,
+  salesBookCounterNamespace,
+  type VoidedDeleteSequenceDecision,
+} from "./voidedInvoiceSequence";
+
+export {
   GOLD_KARAT_PURITIES,
   GOLD_FINENESS_PURITIES,
   SILVER_FINENESS_PURITIES,

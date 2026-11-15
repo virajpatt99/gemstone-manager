@@ -7,11 +7,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  collectibleRemainingAmount,
   isSaleLinkedBillVoided,
   isSaleVoided,
   saleStatusLabelKey,
   saleStatusStyleKey,
   shouldShowSaleDueAmount,
+  sumCollectibleRemainingAmounts,
 } from "../artifacts/jewelry-shop/src/lib/saleStatusDisplay.ts";
 import {
   compareProductsNewestFirst,
@@ -108,6 +110,28 @@ check(
 check(
   "linked_bill_active_not_voided",
   !isSaleLinkedBillVoided({ linkedSaleVoided: false, linkedSaleStatus: "pending" }),
+);
+
+check("collectible_remaining_voided_zero", collectibleRemainingAmount(voidedUnpaid) === 0);
+check(
+  "sum_collectible_excludes_voided",
+  sumCollectibleRemainingAmounts([voidedUnpaid, pending, partial, completed]) === 434523.24 + 5000,
+);
+
+const dashboardPage = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/dashboard.tsx"), "utf8");
+const myPurchasesPage = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/my-purchases.tsx"), "utf8");
+check(
+  "dashboard_recent_sales_use_shared_helpers",
+  dashboardPage.includes("saleStatusLabelKey") &&
+    dashboardPage.includes("saleStatusStyleKey") &&
+    dashboardPage.includes('voided: "text-red-400"') &&
+    !dashboardPage.includes("saleStatusKey("),
+);
+check(
+  "my_purchases_uses_shared_helpers",
+  myPurchasesPage.includes("saleStatusLabelKey") &&
+    myPurchasesPage.includes("sumCollectibleRemainingAmounts") &&
+    myPurchasesPage.includes('voided: { bg: "bg-red-500/20"'),
 );
 
 const billsIndex = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/bills/index.tsx"), "utf8");

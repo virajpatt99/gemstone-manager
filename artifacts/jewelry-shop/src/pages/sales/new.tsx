@@ -33,10 +33,12 @@ import { SaleAddProductSheet } from "@/components/SaleAddProductSheet";
 import { CustomerSelectSheet } from "@/components/CustomerSelectSheet";
 import {
   abandonSheetCreatedBillDraft,
+  collectLineCustomOrderIds,
+  fulfilmentOrderAvailableForNextLine,
   parseFulfilmentOrderId,
-  resolveSaleCustomOrderId,
 } from "@/lib/customOrderFulfilment";
-import { normalizeHuid, validateHuidInput } from "@/lib/huid";
+import { findDuplicateHuidInBill, normalizeHuid, validateHuidInput } from "@/lib/huid";
+import { parsePaymentAmountInput } from "@/lib/paymentAmountInput";
 import {
   filterSaleNameSearchProducts,
   findExactSaleProduct,
@@ -97,7 +99,13 @@ export default function NewSalePage() {
   const customOrderIdRef = useRef<number | null>(null);
   /** Orders created by Add to Bill on this page (never includes a fulfilment ?customOrderId=). */
   const sheetCreatedOrderIdsRef = useRef<Set<number>>(new Set());
-  const [fulfilmentOrderId] = useState(() => parseFulfilmentOrderId(window.location.search));
+  const [fulfilmentOrderId, setFulfilmentOrderId] = useState<number | null>(() =>
+    parseFulfilmentOrderId(window.location.search),
+  );
+  const [billableOrderQuery, setBillableOrderQuery] = useState("");
+  const [billableOrderMatches, setBillableOrderMatches] = useState<any[]>([]);
+  const [billableOrderSearching, setBillableOrderSearching] = useState(false);
+  const [selectedExistingOrderLabel, setSelectedExistingOrderLabel] = useState<string | null>(null);
 
   const cancelBillDraftOrder = useCallback(async (orderId: number) => {
     const res = await fetch(`/api/custom-orders/${orderId}`, {
@@ -166,10 +174,9 @@ export default function NewSalePage() {
     advancePaidRef.current = value;
     setAdvancePaid(value);
   };
-  const resolveAdvancePaid = () => {
+  const resolveAdvancePaidInput = () => {
     const raw = advancePaidRef.current.trim() !== "" ? advancePaidRef.current : advancePaid;
-    const n = parseFloat(raw);
-    return Number.isFinite(n) && n >= 0 ? roundMoney(n) : 0;
+    return parsePaymentAmountInput(raw);
   };
   const payFullAmount = () => {
     if (total <= 0) return;
@@ -181,7 +188,6 @@ export default function NewSalePage() {
     const coId = fulfilmentOrderId;
     if (coId == null) return;
     customOrderIdRef.current = coId;
-    setCustomOrderBanner(t("customOrderFulfillingBanner"));
     void fetch(`/api/custom-orders/${coId}`, { credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
       .then((order) => {
@@ -195,9 +201,82 @@ export default function NewSalePage() {
         if (order.description) {
           setNotes((prev) => prev || `Custom order: ${order.description}`);
         }
+        setSelectedExistingOrderLabel((prev) =>
+          prev ?? `#${order.id} · ${String(order.description ?? "").trim()}`,
+        );
+        setCustomOrderBanner((prev) => prev ?? t("customOrderFulfillingBanner"));
       })
       .catch(() => undefined);
   }, [t, fulfilmentOrderId]);
+
+  useEffect(() => {
+    const q = billableOrderQuery.trim();
+    if (fulfilmentOrderId != null || q.length < 1) {
+      setBillableOrderMatches([]);
+      setBillableOrderSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setBillableOrderSearching(true);
+    const handle = window.setTimeout(() => {
+      const params = new URLSearchParams({ billableOnly: "1", q });
+      void fetch(`/api/custom-orders?${params}`, { credentials: "include" })
+        .then((r) => (r.ok ? r.json() : []))
+        .then((rows) => {
+          if (!cancelled) setBillableOrderMatches(Array.isArray(rows) ? rows.slice(0, 12) : []);
+        })
+        .catch(() => {
+          if (!cancelled) setBillableOrderMatches([]);
+        })
+        .finally(() => {
+          if (!cancelled) setBillableOrderSearching(false);
+        });
+    }, 280);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [billableOrderQuery, fulfilmentOrderId]);
+
+  const selectExistingCustomOrder = async (order: any) => {
+    const orderId = Number(order?.id);
+    if (!Number.isFinite(orderId) || orderId <= 0) return;
+    // Do not cancel other customised drafts — multiple orders may share one bill.
+    if (lineItems.some((it) => it.customOrderId === orderId)) {
+      toast({ title: t("customOrderReuseSelected"), description: `#${orderId}` });
+      return;
+    }
+    setSelectedExistingOrderLabel(
+      `#${orderId} · ${String(order.description ?? "").trim() || t("customOrders")}`,
+    );
+    setBillableOrderQuery("");
+    setBillableOrderMatches([]);
+    setFulfilmentOrderId(orderId);
+    customOrderIdRef.current = orderId;
+    setCustomOrderBanner(t("customOrderReuseSelected"));
+    setCustomOrderLockCustomer(true);
+    if (order.customerId) {
+      setSelectedCustomer({
+        id: order.customerId,
+        name: order.customerName,
+        mobile: order.customerMobile,
+      });
+    }
+    if (order.description) {
+      setNotes((prev) => prev || `Custom order: ${order.description}`);
+    }
+  };
+
+  const clearSelectedExistingCustomOrder = () => {
+    if (fulfilmentOrderId != null && parseFulfilmentOrderId(window.location.search) === fulfilmentOrderId) {
+      return;
+    }
+    setFulfilmentOrderId(null);
+    customOrderIdRef.current = null;
+    setSelectedExistingOrderLabel(null);
+    setCustomOrderBanner(null);
+    setCustomOrderLockCustomer(false);
+  };
   const [saving, setSaving] = useState(false);
   const saleIdempotencyRef = useRef<string | null>(null);
   const canUploadBillPhoto = authUser?.role === "owner" || authUser?.role === "manager";
@@ -291,7 +370,8 @@ export default function NewSalePage() {
   const subtotal = roundMoney(computedItems.reduce((a, c) => a + c.taxable, 0));
   const gst = roundMoney(computedItems.reduce((a, c) => a + c.gst, 0));
   const total = roundMoney(computedItems.reduce((a, c) => a + c.lineTotal, 0));
-  const remaining = total - resolveAdvancePaid();
+  const advancePreview = resolveAdvancePaidInput();
+  const remaining = total - (advancePreview.ok ? roundMoney(advancePreview.value) : 0);
   const hasItems = lineItems.length > 0;
 
   const cartQtyForProduct = (productId: number, excludeKey?: string) =>
@@ -340,24 +420,13 @@ export default function NewSalePage() {
     queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
     applyProduct(product, meta?.customOrderId);
     if (meta?.customOrderId != null) {
-      const previousHeld = customOrderIdRef.current;
-      const nextHeld = resolveSaleCustomOrderId(
-        fulfilmentOrderId,
-        customOrderIdRef.current,
-        meta.customOrderId,
-      );
-      // Ordinary bill: sheet created this order — track for abandon cleanup.
-      if (fulfilmentOrderId == null) {
-        if (
-          previousHeld != null
-          && previousHeld !== meta.customOrderId
-          && sheetCreatedOrderIdsRef.current.has(previousHeld)
-        ) {
-          void abandonDraftIfSheetCreated(previousHeld);
-        }
+      // Track sheet-created drafts for remove-line cleanup; never cancel a sibling line's draft.
+      const isFulfilmentClaim =
+        fulfilmentOrderId != null && meta.customOrderId === fulfilmentOrderId;
+      if (!isFulfilmentClaim) {
         sheetCreatedOrderIdsRef.current.add(meta.customOrderId);
       }
-      customOrderIdRef.current = nextHeld;
+      customOrderIdRef.current = meta.customOrderId;
       setCustomProductPhotoProductId(product.id);
     }
     toast({ title: t("saleCustomisedProductAdded") });
@@ -737,11 +806,13 @@ export default function NewSalePage() {
       lineTotal: c.lineTotal,
       description: it.displayNameOverride.trim() || undefined,
       ...(normalizeHuid(it.huid) ? { huid: normalizeHuid(it.huid)! } : {}),
+      ...(it.customOrderId != null ? { customOrderId: it.customOrderId } : {}),
     };
   });
 
   const buildInvoiceSnapshot = (): InvoiceSnapshot => {
-    const advancePaid = resolveAdvancePaid();
+    const advanceParsed = resolveAdvancePaidInput();
+    const advancePaid = advanceParsed.ok ? roundMoney(advanceParsed.value) : 0;
     const balanceDue = Math.max(0, remaining);
     const snapshot: InvoiceSnapshot = {
       invoiceNo: formatSaleInvoiceWithBook(completedSale ?? {}) || resolveSaleInvoiceNo(completedSale ?? {}) || "—",
@@ -789,6 +860,7 @@ export default function NewSalePage() {
   };
 
   const handleSubmit = async () => {
+    if (saving) return;
     const errors: string[] = [];
     if (!hasItems) errors.push(t("selectProduct"));
     if (!selectedCustomer) errors.push(t("customer"));
@@ -805,10 +877,23 @@ export default function NewSalePage() {
       const huidErr = validateHuidInput(it.huid);
       if (huidErr) errors.push(`${t("huidField")}: ${huidErr}`);
     });
+    const dupHuid = findDuplicateHuidInBill(lineItems.map((it) => it.huid));
+    if (dupHuid) errors.push(`${t("huidField")}: ${dupHuid}`);
     if (total <= 0) errors.push(t("totalLabel"));
-    const advance = resolveAdvancePaid();
-    if (advance < 0) errors.push(t("advancePaidLabel"));
-    if (advance > roundMoney(total)) errors.push(`${t("advancePaidLabel")} > ${t("totalLabel")}`);
+    const advanceParsed = resolveAdvancePaidInput();
+    if (!advanceParsed.ok) {
+      errors.push(
+        advanceParsed.error === "required"
+          ? "Payment amount is required"
+          : advanceParsed.error === "negative"
+            ? "Payment amount cannot be negative"
+            : "Invalid payment amount",
+      );
+    }
+    const advance = advanceParsed.ok ? roundMoney(advanceParsed.value) : 0;
+    if (advanceParsed.ok && advance > roundMoney(total)) {
+      errors.push(`${t("advancePaidLabel")} > ${t("totalLabel")}`);
+    }
     const lineMetals = lineItems.map((it) => {
       const m = String(it.product.metal_type ?? "").trim().toLowerCase();
       return m === "gold" || m === "silver" ? m : null;
@@ -854,7 +939,17 @@ export default function NewSalePage() {
           ...(customerGstin.trim()
             ? { customerGstin: customerGstin.trim().toUpperCase() }
             : {}),
-          ...(customOrderIdRef.current != null ? { customOrderId: customOrderIdRef.current } : {}),
+          ...(() => {
+            const orderIds = collectLineCustomOrderIds(lineItems);
+            if (orderIds.length === 0 && customOrderIdRef.current != null) {
+              return { customOrderId: customOrderIdRef.current, customOrderIds: [customOrderIdRef.current] };
+            }
+            if (orderIds.length === 0) return {};
+            return {
+              customOrderIds: orderIds,
+              ...(orderIds.length === 1 ? { customOrderId: orderIds[0] } : {}),
+            };
+          })(),
         }),
       });
       if (!res.ok) {
@@ -864,7 +959,7 @@ export default function NewSalePage() {
       const sale = await res.json();
       queryClient.invalidateQueries({ queryKey: getListSalesQueryKey() });
       queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
-      const savedAdvance = parseFloat(sale.advancePaid) || resolveAdvancePaid();
+      const savedAdvance = parseFloat(sale.advancePaid) || advance;
       const savedRemaining = parseFloat(sale.remainingAmount);
       const snapshot: InvoiceSnapshot = {
         ...buildInvoiceSnapshot(),
@@ -1001,9 +1096,63 @@ export default function NewSalePage() {
 
       <div className="px-5 flex flex-col gap-5">
         {customOrderBanner && (
-          <p className="text-xs font-medium text-primary bg-primary/10 border border-primary/25 rounded-xl px-3 py-2">
-            {customOrderBanner}
-          </p>
+          <div className="text-xs font-medium text-primary bg-primary/10 border border-primary/25 rounded-xl px-3 py-2 flex items-start gap-2">
+            <p className="flex-1">
+              {customOrderBanner}
+              {selectedExistingOrderLabel ? ` (${selectedExistingOrderLabel})` : ""}
+            </p>
+            {fulfilmentOrderId != null
+              && parseFulfilmentOrderId(window.location.search) !== fulfilmentOrderId && (
+              <button
+                type="button"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+                onClick={clearSelectedExistingCustomOrder}
+                aria-label={t("cancel")}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        )}
+        {fulfilmentOrderId == null && (
+          <div className="bg-card border border-border rounded-2xl p-4">
+            <p className="text-sm font-semibold text-foreground mb-2">{t("customOrderFindExisting")}</p>
+            <div className="relative">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="search"
+                value={billableOrderQuery}
+                onChange={(e) => setBillableOrderQuery(e.target.value)}
+                placeholder={t("customOrderSearchPh")}
+                className="w-full h-11 pl-9 pr-3 bg-background border border-border rounded-xl text-sm"
+              />
+            </div>
+            {billableOrderQuery.trim().length > 0 && (
+              <div className="mt-2 max-h-48 overflow-y-auto flex flex-col gap-1">
+                {billableOrderSearching && (
+                  <p className="text-xs text-muted-foreground px-1 py-2">{t("loading")}</p>
+                )}
+                {!billableOrderSearching && billableOrderMatches.length === 0 && (
+                  <p className="text-xs text-muted-foreground px-1 py-2">{t("customOrderNoBillableMatches")}</p>
+                )}
+                {billableOrderMatches.map((order: any) => (
+                  <button
+                    key={order.id}
+                    type="button"
+                    onClick={() => void selectExistingCustomOrder(order)}
+                    className="w-full text-left px-3 py-2.5 rounded-xl border border-border bg-secondary/40 hover:bg-secondary active:scale-[0.99] transition-all"
+                  >
+                    <p className="text-sm font-semibold text-foreground truncate">
+                      #{order.id} · {order.description || "—"}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      {[order.customerName, order.category, order.status].filter(Boolean).join(" · ")}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
         {/* Search / Scan */}
         <div ref={scanSectionRef} className="bg-card border border-border rounded-2xl p-4">
@@ -1563,10 +1712,21 @@ export default function NewSalePage() {
                   ✅ {t("paidFullAmount")}
                 </button>
               </div>
-              <input type="number" min="0" step="0.01" value={advancePaid} onChange={(e) => setAdvancePaidValue(e.target.value)} placeholder="0"
-                className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm" />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={advancePaid}
+                onChange={(e) => setAdvancePaidValue(e.target.value)}
+                placeholder="Enter amount paid"
+                data-testid="input-advance-paid"
+                className="w-full h-11 bg-background border border-border rounded-xl px-3 text-foreground focus:outline-none focus:border-primary text-sm"
+              />
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Enter 0 for unpaid, or tap Paid Full Amount. Blank is not allowed.
+              </p>
             </div>
-            {advancePaid && (
+            {advancePaid.trim() !== "" && (
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">{t("remainingLabel")}</span>
                 <span className={`font-bold ${remaining > 0 ? "text-amber-400" : "text-emerald-400"}`}>{fmt(Math.max(0, remaining))}</span>
@@ -1655,7 +1815,7 @@ export default function NewSalePage() {
         mode={addProductSheetMode}
         existingProduct={addProductSheetProduct}
         customerId={selectedCustomer?.id ?? null}
-        fulfilmentOrderId={fulfilmentOrderId}
+        fulfilmentOrderId={fulfilmentOrderAvailableForNextLine(fulfilmentOrderId, lineItems)}
         canManageStock={canManageStock}
         lang={lang}
         t={t}

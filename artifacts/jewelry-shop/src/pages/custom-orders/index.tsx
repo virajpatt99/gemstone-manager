@@ -14,6 +14,8 @@ const STATUS_KEYS: Record<string, keyof Translations> = {
   ready: "customOrderStatusReady",
   bill_draft: "customOrderStatusBillDraft",
   fulfilled: "customOrderStatusFulfilled",
+  fulfilment_review: "customOrderStatusFulfilmentReview",
+  ready_for_rebill: "customOrderStatusReadyForRebill",
   cancelled: "customOrderStatusCancelled",
 };
 
@@ -258,8 +260,13 @@ export default function CustomOrdersPage() {
               <p className="font-semibold text-foreground text-sm truncate">{o.description}</p>
               <p className="text-xs text-muted-foreground mt-1">{o.customerName} · {o.customerMobile}</p>
               <p className="text-xs text-primary mt-2 font-medium">
-                {t(STATUS_KEYS[o.status] ?? "customOrderStatusRequested")}
-                {o.saleId ? ` · ${t("viewSaleDetails")} ${formatCustomOrderSaleLinkLabel(o.saleId)}` : ""}
+                {o.status === "fulfilment_review" || o.fulfilmentSaleVoided
+                  ? "Sale Voided · Awaiting Owner Approval"
+                  : o.status === "ready_for_rebill"
+                    ? "Approved for replacement sale"
+                    : t(STATUS_KEYS[o.status] ?? "customOrderStatusRequested")}
+                {o.saleId ? ` · ${formatCustomOrderSaleLinkLabel(o.saleId)}` : ""}
+                {o.fulfilmentSaleVoided ? " · VOIDED" : ""}
               </p>
             </button>
           ))}

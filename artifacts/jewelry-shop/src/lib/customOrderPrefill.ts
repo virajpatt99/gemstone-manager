@@ -54,9 +54,24 @@ export function consumeCustomOrderPrefill(): CustomOrderPrefill | null {
   }
 }
 
-/** Statuses that may receive field edits via PATCH (API blocks fulfilled/cancelled). */
+/** Statuses that may receive field edits via PATCH (API blocks linked / terminal orders). */
 export function canEditCustomOrderFields(status: string): boolean {
-  return status === "requested" || status === "in_progress" || status === "ready";
+  return (
+    status === "requested"
+    || status === "in_progress"
+    || status === "ready"
+    || status === "bill_draft"
+  );
+}
+
+/** Owner may remove an unlinked draft (mirrors backend canOwnerDeleteDraftCustomOrder). */
+export function canDeleteDraftCustomOrder(order: {
+  status?: string | null;
+  saleId?: number | null;
+  replacementSaleId?: number | null;
+}): boolean {
+  if (order.saleId != null || order.replacementSaleId != null) return false;
+  return canEditCustomOrderFields(String(order.status ?? ""));
 }
 
 export function isCustomOrderTerminalLocked(status: string): boolean {

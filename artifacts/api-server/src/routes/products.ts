@@ -40,6 +40,7 @@ import {
 } from "../lib/productQuantityEdit";
 import { quantityEditBlockedReason } from "../lib/inventoryEligibility";
 import { huidPieceQuantityError, normalizeHuid, validateHuidInput } from "../lib/huid";
+import { assertActiveHuidAvailable } from "../lib/huidOwnership";
 import { validateProductBoundImageUrl } from "../lib/productImageBinding";
 import {
   deleteProductImageRecord,
@@ -63,12 +64,7 @@ async function assertHuidAvailable(
   huid: string,
   exceptId?: number,
 ): Promise<void> {
-  const rows = exceptId == null
-    ? await tx.execute(sql`SELECT id FROM products WHERE upper(btrim(huid)) = ${huid} LIMIT 1`)
-    : await tx.execute(sql`SELECT id FROM products WHERE upper(btrim(huid)) = ${huid} AND id <> ${exceptId} LIMIT 1`);
-  if (rows.rows.length > 0) {
-    throw new Error("HUID_TAKEN");
-  }
+  await assertActiveHuidAvailable(tx, huid, { exceptProductId: exceptId ?? null });
 }
 
 function validateAndNormalizePurity(
@@ -487,9 +483,12 @@ router.post("/products", requireStaff, async (req, res) => {
   } catch (err) {
     logger.error({ err }, "Create product error");
     const message = err instanceof Error ? err.message : "Internal server error";
-    if (message === "HUID_TAKEN") {
-      res.status(409).json({ error: "This HUID is already assigned to another piece" });
-      return;
+    if (message === "HUID_TAKEN" || (err as { code?: string })?.code === "23505") {
+      const constraint = String((err as { constraint?: string })?.constraint ?? "");
+      if (message === "HUID_TAKEN" || constraint.includes("products_active_huid_unique") || constraint.includes("huid")) {
+        res.status(409).json({ error: "This HUID is already assigned to another piece" });
+        return;
+      }
     }
     if (message === "HUID_STOCK_ROLE") {
       res.status(403).json({ error: "Only managers and owners can add a HUID piece to stock" });

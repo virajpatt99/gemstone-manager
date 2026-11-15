@@ -34,7 +34,12 @@ check("sale_selection_filters_non_inventory", readFileSync(path.join(root, "arti
 
 const startup = readFileSync(path.join(root, "artifacts/api-server/src/lib/startupSchema.ts"), "utf8");
 check("schema_custom_orders_step", startup.includes("step_112") && startup.includes("custom_orders"));
-check("schema_custom_orders_unique_sale", startup.includes("custom_orders_sale_id_unique"));
+check(
+  "schema_custom_orders_sale_link_index",
+  startup.includes("custom_orders_sale_id_unique")
+    && startup.includes("DROP INDEX IF EXISTS custom_orders_sale_id_unique")
+    && startup.includes("custom_orders_sale_id_idx"),
+);
 
 const sheet = readFileSync(path.join(root, "artifacts/jewelry-shop/src/components/SaleAddProductSheet.tsx"), "utf8");
 check("customised_product_mode", sheet.includes('"customisedProduct"'));
@@ -66,6 +71,11 @@ check("custom_product_photo_label", i18n.includes('customProductPhoto: "Add prod
 
 const newSale = readFileSync(path.join(root, "artifacts/jewelry-shop/src/pages/sales/new.tsx"), "utf8");
 check("new_sale_custom_order_param", newSale.includes("customOrderId"));
+check("new_sale_billable_order_search", newSale.includes('billableOnly: "1"') && newSale.includes("customOrderFindExisting"));
+check("new_sale_reuse_existing_order", newSale.includes("selectExistingCustomOrder") && newSale.includes("setFulfilmentOrderId"));
+check("new_sale_reuse_banner", newSale.includes("customOrderReuseSelected"));
+check("custom_order_owner_remove_draft", orderDetail.includes("canRemoveDraft") && orderDetail.includes("askDelete"));
+check("custom_order_remove_uses_delete_api", orderDetail.includes('method: "DELETE"'));
 
 if (failed) {
   console.error(`\n${failed} check(s) failed`);

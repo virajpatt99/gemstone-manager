@@ -55,14 +55,18 @@ check(
   schemaSales.includes('paymentMethod: text("payment_method")') &&
     schemaSales.includes('recordedBy: integer("recorded_by")'),
 );
-check(
-  "startup_steps_132_133",
-  startup.includes('runSchemaStep("step_132"') &&
-    startup.includes("payments ADD COLUMN IF NOT EXISTS payment_method") &&
-    startup.includes('runSchemaStep("step_133"') &&
-    startup.includes("payments ADD COLUMN IF NOT EXISTS recorded_by") &&
-    /logger\.info\(\{ steps: 133 \}/.test(startup),
-);
+// Steps 132–133 add payment audit columns; logger total advances with later migrations (now 185+).
+{
+  const totalSteps = Number(/logger\.info\(\{ steps: (\d+) \}/.exec(startup)?.[1] ?? 0);
+  check(
+    "startup_steps_132_133",
+    startup.includes('runSchemaStep("step_132"') &&
+      startup.includes("payments ADD COLUMN IF NOT EXISTS payment_method") &&
+      startup.includes('runSchemaStep("step_133"') &&
+      startup.includes("payments ADD COLUMN IF NOT EXISTS recorded_by") &&
+      totalSteps >= 133,
+  );
+}
 
 check(
   "payment_post_requires_method",

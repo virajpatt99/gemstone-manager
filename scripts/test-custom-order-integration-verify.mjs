@@ -432,12 +432,17 @@ async function main() {
         && listOrders.body.some((o) => o.id === customisedOrderId && o.saleId === customisedSaleId),
     );
 
-    const photoPath = `e2e/custom-order-photo-${RUN}.jpg`;
+    // Bound storage URL shape required by validateProductBoundImageUrl (same as inventory-upgrade E2E).
+    const photoPath = `/api/storage/products/products/${customisedProductId}/${encodeURIComponent(`custom-order-photo-${RUN}.jpg`)}`;
     const addPhoto = await api(apiBase, `/products/${customisedProductId}/images`, owner.cookie, {
       method: "POST",
       body: JSON.stringify({ url: photoPath }),
     });
-    check("customised_product_photo", addPhoto.status === 201, `status=${addPhoto.status}`);
+    check(
+      "customised_product_photo",
+      addPhoto.status === 201,
+      `status=${addPhoto.status} err=${addPhoto.body?.error ?? ""}`,
+    );
     const productReload = await api(apiBase, `/products/${customisedProductId}`, owner.cookie);
     check(
       "customised_photo_on_product",
@@ -603,8 +608,11 @@ async function main() {
     const [r1, r2] = await Promise.all([p1, p2]);
     check(
       "idempotency_concurrent",
-      (r1.status === 201 || r1.status === 200) && (r2.status === 201 || r2.status === 200) && r1.body?.id === r2.body?.id,
-      `ids ${r1.body?.id} ${r2.body?.id}`,
+      (r1.status === 201 || r1.status === 200)
+        && (r2.status === 201 || r2.status === 200)
+        && r1.body?.id != null
+        && r1.body?.id === r2.body?.id,
+      `key=${concurrentKey} sameKey=true statuses=${r1.status},${r2.status} ids=${r1.body?.id},${r2.body?.id} errors=${r1.body?.error ?? ""},${r2.body?.error ?? ""} sameSale=${r1.body?.id != null && r1.body?.id === r2.body?.id}`,
     );
 
     // New Sale "Create sale / bill" from an existing Ready order, adding the line via the Customised sheet.

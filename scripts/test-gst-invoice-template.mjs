@@ -165,7 +165,8 @@ check("invoice_huid_label", htmlHuid.includes("HUID:"));
 check("invoice_huid_line1", htmlHuid.includes("1: AB12CD (Pendant)"));
 check("invoice_huid_line2", htmlHuid.includes("2: XY99ZZ (Custom Ring Order)"));
 check("invoice_huid_not_in_description", !htmlHuid.includes("· HUID"));
-check("invoice_locality_gu", htmlHuid.includes("(મેઘપુર વાડા)"));
+check("invoice_locality_gu", htmlHuid.includes("(મેઘપુર વાળા)"));
+check("invoice_locality_not_old_vada", !htmlHuid.includes("(મેઘપુર વાડા)"));
 check("invoice_locality_not_vada_misspelling", !htmlHuid.includes("(મેઘપુર વડા)"));
 
 const snapHuidPartial = snapshot(2);

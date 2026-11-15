@@ -1,0 +1,294 @@
+/**
+ * Chromium print-to-PDF for the approved invoice HTML (same document as Print Invoice).
+ * Uses puppeteer-core + system/Render Chrome — not html2canvas / jsPDF.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import puppeteer from "puppeteer-core";
+import { logger } from "./logger";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export type InvoicePdfErrorCode =
+  | "CHROME_MISSING"
+  | "LAUNCH_FAILED"
+  | "RENDER_FAILED"
+  | "INVALID_HTML";
+
+/** Client-safe PDF errors (no filesystem paths or secrets). */
+export class InvoicePdfError extends Error {
+  readonly code: InvoicePdfErrorCode;
+  readonly clientMessage: string;
+  readonly httpStatus: number;
+
+  constructor(code: InvoicePdfErrorCode, clientMessage: string, httpStatus: number, cause?: unknown) {
+    super(clientMessage, cause !== undefined ? { cause } : undefined);
+    this.name = "InvoicePdfError";
+    this.code = code;
+    this.clientMessage = clientMessage;
+    this.httpStatus = httpStatus;
+  }
+}
+
+/** Jewelry-shop public assets (logos) for offline embedding during PDF render. */
+function resolveJewelryPublicDir(): string {
+  const candidates = [
+    path.resolve(__dirname, "../../../jewelry-shop/public"),
+    path.resolve(process.cwd(), "artifacts/jewelry-shop/public"),
+    path.resolve(process.cwd(), "artifacts/jewelry-shop/dist/public"),
+    path.resolve(process.cwd(), "../jewelry-shop/public"),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return candidates[0]!;
+}
+
+function isExecutableCandidate(filePath: string): boolean {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) return false;
+    const st = fs.statSync(filePath);
+    return st.isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Locate Chrome downloaded by `@puppeteer/browsers` into `.chrome` (Render build). */
+export function findCachedChromeExecutable(cacheRoot?: string): string | null {
+  const roots = [
+    cacheRoot,
+    process.env.PUPPETEER_CACHE_DIR,
+    path.resolve(process.cwd(), ".chrome"),
+    path.resolve(process.cwd(), ".cache/puppeteer"),
+  ].filter((v): v is string => !!v && v.trim() !== "");
+
+  const names =
+    process.platform === "win32"
+      ? ["chrome.exe", "chrome-headless-shell.exe"]
+      : ["chrome", "google-chrome", "chromium", "chrome-headless-shell"];
+
+  for (const root of roots) {
+    if (!fs.existsSync(root)) continue;
+    const stack = [root];
+    let scanned = 0;
+    while (stack.length > 0 && scanned < 4000) {
+      const dir = stack.pop()!;
+      scanned += 1;
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const ent of entries) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) {
+          if (ent.name === "node_modules" || ent.name === ".git") continue;
+          stack.push(full);
+        } else if (ent.isFile() && names.includes(ent.name) && isExecutableCandidate(full)) {
+          return full;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function chromeCandidates(): string[] {
+  const fromEnv = [
+    process.env.CHROME_PATH,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    process.env.GOOGLE_CHROME_BIN,
+  ].filter((v): v is string => !!v && v.trim() !== "");
+
+  const cached = findCachedChromeExecutable();
+  const win = [
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    path.join(process.env.LOCALAPPDATA || "", "Google\\Chrome\\Application\\chrome.exe"),
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+  ];
+  const linux = [
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+  ];
+  const mac = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  ];
+
+  return [...fromEnv, ...(cached ? [cached] : []), ...win, ...linux, ...mac];
+}
+
+export function resolveChromeExecutable(): string {
+  for (const candidate of chromeCandidates()) {
+    try {
+      if (candidate && isExecutableCandidate(candidate)) return candidate;
+    } catch {
+      /* ignore */
+    }
+  }
+  throw new InvoicePdfError(
+    "CHROME_MISSING",
+    "Invoice PDF is temporarily unavailable. Chromium is not configured on this server.",
+    503,
+  );
+}
+
+function mimeForAsset(filePath: string): string {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === ".png") return "image/png";
+  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
+  if (ext === ".svg") return "image/svg+xml";
+  if (ext === ".webp") return "image/webp";
+  return "application/octet-stream";
+}
+
+/**
+ * Rewrite remote/local invoice asset URLs to data URIs from jewelry-shop/public
+ * so Chromium does not depend on Vite (127.0.0.1:5173) during headless print.
+ */
+export function embedInvoiceAssetsForPdf(html: string): string {
+  const publicDir = resolveJewelryPublicDir();
+  const known = ["mlj-logo-transparent.png", "bis-logo.png", "mlj-logo-new-transparent.png", "mlj-logo-new.jpeg", "logo.jpeg"];
+
+  let out = html;
+  for (const name of known) {
+    const filePath = path.join(publicDir, name);
+    if (!fs.existsSync(filePath)) continue;
+    const b64 = fs.readFileSync(filePath).toString("base64");
+    const dataUri = `data:${mimeForAsset(filePath)};base64,${b64}`;
+    const re = new RegExp(`src=["']([^"']*${name.replace(/\./g, "\\.")})["']`, "gi");
+    out = out.replace(re, `src="${dataUri}"`);
+  }
+
+  out = out.replace(/<div class="no-print"[\s\S]*?<\/div>/gi, "");
+  return out;
+}
+
+export type RenderInvoicePdfResult = {
+  pdf: Buffer;
+  chromePath: string;
+  bytes: number;
+};
+
+/**
+ * Render the approved invoice HTML to a binary PDF via Chromium print.
+ * Preserves CSS @page A4 / print styles (preferCSSPageSize + printBackground).
+ */
+export async function renderInvoiceHtmlToPdf(htmlInput: string): Promise<RenderInvoicePdfResult> {
+  let chromePath: string;
+  try {
+    chromePath = resolveChromeExecutable();
+  } catch (err) {
+    if (err instanceof InvoicePdfError) throw err;
+    throw new InvoicePdfError(
+      "CHROME_MISSING",
+      "Invoice PDF is temporarily unavailable. Chromium is not configured on this server.",
+      503,
+      err,
+    );
+  }
+
+  const html = embedInvoiceAssetsForPdf(htmlInput);
+  if (!html.includes("invoice-page") || !html.includes("MAVJIBHAI")) {
+    throw new InvoicePdfError(
+      "INVALID_HTML",
+      "Invoice document is invalid for PDF rendering.",
+      400,
+    );
+  }
+
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "mlj-invoice-pdf-"));
+  const htmlPath = path.join(tmpDir, "invoice.html");
+  await fs.promises.writeFile(htmlPath, html, "utf8");
+
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
+  try {
+    try {
+      browser = await puppeteer.launch({
+        executablePath: chromePath,
+        headless: true,
+        args: [
+          "--no-sandbox",
+          "--disable-setuid-sandbox",
+          "--disable-dev-shm-usage",
+          "--font-render-hinting=none",
+        ],
+      });
+    } catch (err) {
+      logger.error({ err: err instanceof Error ? err.name : "launch_error" }, "Invoice PDF browser launch failed");
+      throw new InvoicePdfError(
+        "LAUNCH_FAILED",
+        "Invoice PDF is temporarily unavailable. Please try again or use Print Invoice.",
+        503,
+        err,
+      );
+    }
+
+    const page = await browser.newPage();
+    await page.goto(`file://${htmlPath.replace(/\\/g, "/")}`, {
+      waitUntil: "networkidle0",
+      timeout: 60_000,
+    });
+    await page.evaluate(`(async () => {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      const images = Array.from(document.images);
+      await Promise.all(images.map((img) => img.complete ? Promise.resolve() : new Promise((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+      })));
+    })()`);
+
+    const pdf = await page.pdf({
+      format: "A4",
+      printBackground: true,
+      preferCSSPageSize: true,
+      margin: { top: "0", right: "0", bottom: "0", left: "0" },
+    });
+
+    const buffer = Buffer.from(pdf);
+    if (buffer.length < 100 || buffer.subarray(0, 5).toString("utf8") !== "%PDF-") {
+      throw new InvoicePdfError(
+        "RENDER_FAILED",
+        "Invoice PDF could not be generated. Please try again.",
+        500,
+      );
+    }
+
+    logger.info(
+      { bytes: buffer.length, chrome: path.basename(chromePath) },
+      "Invoice print-to-PDF complete",
+    );
+    return { pdf: buffer, chromePath, bytes: buffer.length };
+  } catch (err) {
+    if (err instanceof InvoicePdfError) throw err;
+    logger.error({ err: err instanceof Error ? err.name : "render_error" }, "Invoice PDF render failed");
+    throw new InvoicePdfError(
+      "RENDER_FAILED",
+      "Invoice PDF could not be generated. Please try again.",
+      500,
+      err,
+    );
+  } finally {
+    if (browser) {
+      try {
+        await browser.close();
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      await fs.promises.rm(tmpDir, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+}

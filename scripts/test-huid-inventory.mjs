@@ -29,8 +29,10 @@ assert.equal(huidPieceQuantityError(null, 8), null);
 
 const sales = readFileSync(new URL("../artifacts/api-server/src/routes/sales.ts", import.meta.url), "utf8");
 assert.match(sales, /HUID piece/);
-assert.match(sales, /id <> \$\{it\.productId\}/);
-assert.doesNotMatch(sales, /SET huid = .*WHERE huid IS NULL/);
+assert.match(sales, /assertActiveHuidAvailable/);
+assert.match(sales, /releaseProductHuidIfUnowned/);
+// Void may clear products.huid only when unowned; never blanks sale_items history.
+assert.doesNotMatch(sales, /saleItemsTable[\s\S]{0,120}huid:\s*null/);
 
 const createForm = readFileSync(new URL("../artifacts/jewelry-shop/src/pages/products/new.tsx", import.meta.url), "utf8");
 assert.match(createForm, /data-testid="product-create-quantity"/);

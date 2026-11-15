@@ -32,6 +32,9 @@ export const salesTable = pgTable("sales", {
   voidedAt: timestamp("voided_at", { withTimezone: true }),
   voidedBy: integer("voided_by"),
   voidReason: text("void_reason"),
+  /** Soft-delete of voided sales (owner only). Retains invoice_number so counters never reuse it. */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  deletedBy: integer("deleted_by"),
   idempotencyKey: text("idempotency_key"),
   /** GSTIN captured on this bill (snapshot; may differ from current customer.gstin). */
   customerGstin: text("customer_gstin"),
@@ -80,6 +83,11 @@ export const saleItemsTable = pgTable("sale_items", {
   pricingMode: text("pricing_mode"),
   /** Per-piece pre-GST design price snapshotted at sale time. Null unless pricingMode is fixed_design_price. */
   designPrice: text("design_price"),
+  /**
+   * Custom order fulfilled by this line (multi-customised bills).
+   * Null for ordinary inventory lines and legacy rows.
+   */
+  customOrderId: integer("custom_order_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
