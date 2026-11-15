@@ -30,6 +30,49 @@ export function isPlausibleSupabaseUrl(raw: string): boolean {
 }
 
 /**
+ * Production DATABASE_URL shape checks (no network). Never returns or embeds the URL,
+ * password, or full username — only safe configuration guidance.
+ *
+ * Supabase Session/Transaction pooler rejects bare role `postgres`; the URI user must
+ * be `postgres.<project-ref>` (e.g. postgres.zeocbumwgwhlagbeqgsq).
+ */
+export function getProductionDatabaseUrlErrors(
+  rawUrl: string | undefined,
+): string[] {
+  const errors: string[] = [];
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return errors;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed.replace(/^postgres:/i, "postgresql:"));
+  } catch {
+    errors.push("DATABASE_URL is not a valid PostgreSQL connection URL");
+    return errors;
+  }
+
+  const host = (parsed.hostname || "").toLowerCase();
+  let user = "";
+  try {
+    user = decodeURIComponent(parsed.username || "");
+  } catch {
+    errors.push("DATABASE_URL username is not valid percent-encoding");
+    return errors;
+  }
+
+  if (host.includes("pooler.supabase.com")) {
+    // Pooler auth identity is postgres.<project_ref>, never bare postgres.
+    if (!/^postgres\.[a-z0-9]+$/i.test(user)) {
+      errors.push(
+        "DATABASE_URL on Supabase pooler must use username postgres.<project-ref> (Session pooler), not bare postgres",
+      );
+    }
+  }
+
+  return errors;
+}
+
+/**
  * Validates required environment configuration. Never logs secret values.
  * @throws Error with a safe message listing missing/invalid settings
  */
@@ -64,6 +107,8 @@ export function validateAppConfig(): void {
     if (missing(process.env.SUPABASE_SERVICE_ROLE_KEY)) {
       errors.push("SUPABASE_SERVICE_ROLE_KEY is required in production");
     }
+
+    errors.push(...getProductionDatabaseUrlErrors(process.env.DATABASE_URL));
   }
 
   if (errors.length > 0) {
