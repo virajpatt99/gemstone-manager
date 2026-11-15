@@ -33,8 +33,15 @@ check("lib_has_chrome_missing_code", pdfLib.includes('CHROME_MISSING') && pdfLib
 check("lib_launch_failed_safe", pdfLib.includes("LAUNCH_FAILED") && pdfLib.includes("temporarily unavailable"));
 check("lib_logs_basename_not_full_path_info", pdfLib.includes("path.basename(chromePath)"));
 check("lib_searches_chrome_cache", pdfLib.includes("findCachedChromeExecutable") && pdfLib.includes(".chrome"));
+check("lib_prefers_render_chromium_marker", pdfLib.includes('render-chromium') && pdfLib.includes("executable-path.txt"));
+check("lib_checks_stable_chrome_shim", pdfLib.includes('render-chromium') && pdfLib.includes('"chrome"'));
 check("render_installs_chromium", renderYaml.includes("install-render-chromium.mjs"));
 check("render_starts_with_chrome_helper", renderYaml.includes("start-api-with-chrome.mjs"));
+check("render_uses_nonhidden_chromium_cache", renderYaml.includes("render-chromium") && renderYaml.includes("REQUIRE_RENDER_CHROME=1"));
+const installScript = fs.readFileSync(path.join(root, "scripts/install-render-chromium.mjs"), "utf8");
+const startScript = fs.readFileSync(path.join(root, "scripts/start-api-with-chrome.mjs"), "utf8");
+check("install_writes_marker_and_stable_shim", installScript.includes("executable-path.txt") && installScript.includes("symlinkSync"));
+check("start_recovers_missing_chrome_path", startScript.includes("CHROME_PATH is set but missing") && startScript.includes("discoverChrome"));
 check("render_lists_database_ssl_ca", renderYaml.includes("DATABASE_SSL_CA"));
 check("router_mounted", indexRoutes.includes("invoice-pdf") || indexRoutes.includes("invoicePdf"));
 check("share_empty_text", share.includes('text: ""'));

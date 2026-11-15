@@ -91,7 +91,15 @@ router.get("/dashboard/recent-sales", requireStaff, async (_req, res) => {
       sales.map(async (s) => {
         const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, s.customerId));
         const [product] = await db.select().from(productsTable).where(eq(productsTable.id, s.productId));
-        return { ...s, customerName: customer?.name ?? null, customerMobile: customer?.mobile ?? null, productName: product?.name ?? null, productCategory: product?.category ?? null, items: await getSaleItems(s, product) };
+        const items = await getSaleItems(s, product);
+        return {
+          ...s,
+          customerName: customer?.name ?? null,
+          customerMobile: customer?.mobile ?? null,
+          productName: items[0]?.productName ?? product?.name ?? null,
+          productCategory: items[0]?.productCategory ?? product?.category ?? null,
+          items,
+        };
       })
     );
     res.json(enriched);
@@ -111,7 +119,15 @@ router.get("/dashboard/pending-payments", requireStaff, async (_req, res) => {
       all.map(async (s) => {
         const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, s.customerId));
         const [product] = await db.select().from(productsTable).where(eq(productsTable.id, s.productId));
-        return { ...s, customerName: customer?.name ?? null, customerMobile: customer?.mobile ?? null, productName: product?.name ?? null, productCategory: product?.category ?? null, items: await getSaleItems(s, product) };
+        const items = await getSaleItems(s, product);
+        return {
+          ...s,
+          customerName: customer?.name ?? null,
+          customerMobile: customer?.mobile ?? null,
+          productName: items[0]?.productName ?? product?.name ?? null,
+          productCategory: items[0]?.productCategory ?? product?.category ?? null,
+          items,
+        };
       })
     );
     res.json(enriched);

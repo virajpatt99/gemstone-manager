@@ -152,7 +152,8 @@ async function enrichSale(s: any) {
     ...s,
     ...customerFields,
     productName: items[0]?.productName ?? product?.name ?? null,
-    productCategory: product?.category ?? items[0]?.productCategory ?? null,
+    // Prefer line snapshot category; live product only when no sale_items snapshots exist.
+    productCategory: items[0]?.productCategory ?? product?.category ?? null,
     ...extra,
     // Keep camelCase + snake_case aliases in sync for list/detail/print clients.
     invoiceNumber,
@@ -650,7 +651,7 @@ router.post("/sales", requireStaff, async (req, res) => {
 
       for (const [idx, it] of lineItems.entries()) {
         const locked = await tx.execute(
-          sql`SELECT id, name, quantity, weight, gross_weight, purity, metal_type, origin_type, barcode, display_code, huid, tracking_mode, variant_color, deactivated_at, pricing_mode, design_price FROM products WHERE id = ${it.productId} FOR UPDATE`,
+          sql`SELECT id, name, quantity, weight, gross_weight, purity, metal_type, origin_type, category, item_type_key, barcode, display_code, huid, tracking_mode, variant_color, deactivated_at, pricing_mode, design_price FROM products WHERE id = ${it.productId} FOR UPDATE`,
         );
         const prodRow = locked.rows[0] as Record<string, unknown> | undefined;
         if (!prodRow) {
@@ -664,6 +665,9 @@ router.post("/sales", requireStaff, async (req, res) => {
           grossWeight: prodRow.gross_weight as string | null,
           purity: prodRow.purity as string,
           metalType: prodRow.metal_type as string,
+          category: (prodRow.category as string | null) ?? null,
+          itemTypeKey: (prodRow.item_type_key as string | null) ?? null,
+          originType: (prodRow.origin_type as string | null) ?? null,
           barcode: (prodRow.barcode as string | null) ?? null,
           displayCode: (prodRow.display_code as string | null) ?? null,
           huid: (prodRow.huid as string | null) ?? null,
@@ -723,6 +727,9 @@ router.post("/sales", requireStaff, async (req, res) => {
         const lineHsnRaw = it.hsnCode != null ? String(it.hsnCode).trim() : it.hsn_code != null ? String(it.hsn_code).trim() : "";
         const lineHsn = lineHsnRaw || SALE_LINE_DEFAULT_HSN;
         const lineCustomOrderId = parsePositiveIntId(it.customOrderId ?? it.custom_order_id);
+        const billDescription = variantColor
+          ? `${prod.name} · ${variantColor}`
+          : (it.description ?? prod.name ?? null);
         await tx.insert(saleItemsTable).values({
           saleId: created.id,
           productId: it.productId,
@@ -745,9 +752,12 @@ router.post("/sales", requireStaff, async (req, res) => {
           taxableValue: String(computed.taxableValue),
           gstAmount: String(computed.gstAmount),
           lineTotal: String(computed.lineTotal),
-          description: variantColor
-            ? `${prod.name} · ${variantColor}`
-            : (it.description ?? prod.name ?? null),
+          description: billDescription,
+          // Immutable catalogue identity at bill time (do not re-read products later).
+          productName: prod.name || null,
+          category: prod.category,
+          itemTypeKey: prod.itemTypeKey,
+          originType: prod.originType,
           huid: lineHuid,
           hsnCode: lineHsn,
           gstRate: String(SALE_LINE_GST_RATE_PERCENT),

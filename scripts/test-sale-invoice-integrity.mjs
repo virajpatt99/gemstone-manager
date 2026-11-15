@@ -55,6 +55,23 @@ check(
   }) === "Live Name",
 );
 check(
+  "sale_line_prefers_product_name_snapshot_over_live",
+  saleLineProductDisplayName({
+    description: null,
+    productName: "Snap Name",
+    liveProductName: "Live Name",
+  }) === "Snap Name",
+);
+check(
+  "sale_line_prefer_snapshot_only_blocks_live",
+  saleLineProductDisplayName({
+    description: null,
+    productName: null,
+    liveProductName: "Live Name",
+    preferSnapshotOnly: true,
+  }) === null,
+);
+check(
   "lineItemDisplayName_uses_productName_snapshot",
   lineItemDisplayName(
     { productName: "Snapshotted Ring", description: "Snapshotted Ring", itemTypeKey: "gold_ring" },
@@ -218,6 +235,13 @@ check(
 check(
   "sale_line_stores_hsn_and_gst_rate",
   salesRoute.includes("hsnCode: lineHsn") && salesRoute.includes("gstRate: String(SALE_LINE_GST_RATE_PERCENT)"),
+);
+check(
+  "create_persists_catalogue_snapshots",
+  salesRoute.includes("productName: prod.name || null")
+    && salesRoute.includes("category: prod.category")
+    && salesRoute.includes("itemTypeKey: prod.itemTypeKey")
+    && salesRoute.includes("originType: prod.originType"),
 );
 check(
   "enrich_uses_customerFieldsForSale",

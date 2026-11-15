@@ -56,13 +56,36 @@ function isExecutableCandidate(filePath: string): boolean {
   }
 }
 
-/** Locate Chrome downloaded by `@puppeteer/browsers` into `.chrome` (Render build). */
+/** Read build-time marker written by scripts/install-render-chromium.mjs. */
+function resolveChromeFromMarker(projectRoot: string): string | null {
+  const marker = path.join(projectRoot, "render-chromium", "executable-path.txt");
+  if (!fs.existsSync(marker)) return null;
+  try {
+    const rel = fs.readFileSync(marker, "utf8").trim().split(/\r?\n/)[0]?.trim();
+    if (!rel) return null;
+    const abs = path.resolve(projectRoot, rel);
+    return isExecutableCandidate(abs) ? abs : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Locate Chrome downloaded by `@puppeteer/browsers` (Render: render-chromium/). */
 export function findCachedChromeExecutable(cacheRoot?: string): string | null {
+  const cwd = process.cwd();
+  const fromMarker = resolveChromeFromMarker(cwd);
+  if (fromMarker) return fromMarker;
+
+  const stable = path.resolve(cwd, "render-chromium", process.platform === "win32" ? "chrome.exe" : "chrome");
+  if (isExecutableCandidate(stable)) return stable;
+
   const roots = [
     cacheRoot,
     process.env.PUPPETEER_CACHE_DIR,
-    path.resolve(process.cwd(), ".chrome"),
-    path.resolve(process.cwd(), ".cache/puppeteer"),
+    process.env.PUPPETEER_DOWNLOAD_PATH,
+    path.resolve(cwd, "render-chromium"),
+    path.resolve(cwd, ".chrome"),
+    path.resolve(cwd, ".cache/puppeteer"),
   ].filter((v): v is string => !!v && v.trim() !== "");
 
   const names =
@@ -74,7 +97,7 @@ export function findCachedChromeExecutable(cacheRoot?: string): string | null {
     if (!fs.existsSync(root)) continue;
     const stack = [root];
     let scanned = 0;
-    while (stack.length > 0 && scanned < 4000) {
+    while (stack.length > 0 && scanned < 8000) {
       const dir = stack.pop()!;
       scanned += 1;
       let entries: fs.Dirent[];

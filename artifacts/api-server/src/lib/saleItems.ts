@@ -1,7 +1,7 @@
 import { db, saleItemsTable, productsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-export { saleLineProductDisplayName } from "./saleItemDisplay";
-import { saleLineProductDisplayName } from "./saleItemDisplay";
+export { saleLineProductDisplayName, saleItemHasCatalogueSnapshot } from "./saleItemDisplay";
+import { saleLineProductDisplayName, saleItemHasCatalogueSnapshot } from "./saleItemDisplay";
 
 export function aggregateSaleItemQuantities(
   items: Array<{ productId: number; pcs?: number | null }>,
@@ -26,25 +26,43 @@ export async function getSaleItems(sale: any, product?: any, extra?: any): Promi
   const rows = await db.select().from(saleItemsTable).where(eq(saleItemsTable.saleId, sale.id)).orderBy(saleItemsTable.id);
   if (rows.length > 0) {
     return Promise.all(rows.map(async (it) => {
-      const [p] = await db.select().from(productsTable).where(eq(productsTable.id, it.productId));
+      const hasSnap = saleItemHasCatalogueSnapshot(it);
+      // Only touch live products when this line lacks catalogue snapshots (legacy lines).
+      let live: typeof productsTable.$inferSelect | undefined;
+      if (!hasSnap) {
+        const [p] = await db.select().from(productsTable).where(eq(productsTable.id, it.productId));
+        live = p;
+      }
       const lineDescription = it.description?.trim() || null;
-      const originType = p?.originType ?? null;
+      const snapName = (it as { productName?: string | null }).productName?.trim() || null;
+      const originType =
+        (it as { originType?: string | null }).originType?.trim()
+        || live?.originType
+        || null;
+      const category =
+        (it as { category?: string | null }).category?.trim()
+        || (hasSnap ? null : (live?.category ?? null));
+      const itemTypeKey =
+        (it as { itemTypeKey?: string | null }).itemTypeKey?.trim()
+        || (hasSnap ? null : (live?.itemTypeKey ?? null));
       return {
         ...it,
         productName: saleLineProductDisplayName({
           description: lineDescription,
-          liveProductName: p?.name ?? null,
+          productName: snapName,
+          liveProductName: hasSnap ? null : (live?.name ?? null),
           originType,
+          preferSnapshotOnly: hasSnap,
         }),
-        productCategory: p?.category ?? null,
+        productCategory: category,
+        itemTypeKey,
+        originType,
         // Sale-line snapshots only for invoice identity. Do not overlay live product
         // barcode/displayCode — that would rewrite historical reprints when catalog changes.
         barcode: (it.barcode?.trim() || null) as string | null,
         displayCode: (it.displayCode?.trim() || null) as string | null,
         hsnCode: it.hsnCode ?? null,
         gstRate: it.gstRate ?? null,
-        itemTypeKey: p?.itemTypeKey ?? null,
-        originType,
         description: lineDescription ?? it.description ?? null,
       };
     }));
@@ -79,5 +97,6 @@ export async function getSaleItems(sale: any, product?: any, extra?: any): Promi
     displayCode: null,
     hsnCode: null,
     gstRate: null,
+    legacyUnsnapshotted: true,
   }];
 }
