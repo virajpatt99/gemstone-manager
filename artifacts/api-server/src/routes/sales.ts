@@ -1265,8 +1265,9 @@ router.post("/sales/:id/void", requireManagement, async (req, res) => {
         voidReason: reason,
       }).where(eq(salesTable.id, saleId));
 
-      // Release catalogue HUID only when void cleared the sale claim and no active owner remains.
-      // sale_items.huid stays immutable for invoice / audit history.
+      // Release catalogue HUID after void when no *other* active owner remains.
+      // Restored stock on this product must not keep the HUID registered — replacement
+      // bills need to re-enter it. sale_items.huid stays immutable for invoice history.
       const releasedHuids: string[] = [];
       for (const item of itemRows) {
         const lineHuid = normalizeHuid((item as { huid?: string | null }).huid);

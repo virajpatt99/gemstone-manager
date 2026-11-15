@@ -46,6 +46,13 @@ import {
 import { normalizeScannedProductCode } from "@/lib/scannedProductCode";
 import { VoiceAwareInput, VoiceAwareTextarea } from "@/components/VoiceAwareField";
 import { formatRupees } from "@/lib/moneyFormat";
+import {
+  clearSaleBillDraft,
+  loadSaleBillDraft,
+  saleBillDraftHasContent,
+  saveSaleBillDraft,
+  type SaleBillDraftPayload,
+} from "@/lib/saleBillDraft";
 
 const fmt = (v: number) => formatRupees(v);
 
@@ -89,6 +96,7 @@ export default function NewSalePage() {
   const roleLabel = (r: string) =>
     r === "owner" ? t("roleOwner") : r === "manager" ? t("roleManager") : r === "worker" ? t("roleWorker") : t("roleCustomer");
   const { user: authUser } = useAuth();
+  const [completedSale, setCompletedSale] = useState<any>(null);
   const scanRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
 
@@ -184,16 +192,161 @@ export default function NewSalePage() {
   };
   const [saleDate, setSaleDate] = useState(new Date().toISOString().split("T")[0]);
   const [notes, setNotes] = useState("");
+  const draftHydratedRef = useRef(false);
+  const skipNextDraftSaveRef = useRef(false);
+  const [draftRestoredBanner, setDraftRestoredBanner] = useState(false);
+
+  const discardUnfinishedBillDraft = useCallback(async () => {
+    const ids = [...sheetCreatedOrderIdsRef.current];
+    for (const id of ids) {
+      try {
+        await abandonDraftIfSheetCreated(id);
+      } catch {
+        /* best-effort */
+      }
+    }
+    clearSaleBillDraft(authUser?.id);
+    setLineItems([]);
+    setSelectedCustomer(null);
+    setCustomerGstin("");
+    setCustomerSearch("");
+    setAdvancePaidValue("");
+    setNotes("");
+    setBillPhotoUrl(null);
+    setBillPhotoPreview(null);
+    setDraftRestoredBanner(false);
+  }, [abandonDraftIfSheetCreated, authUser?.id]);
+
+  // Restore session draft once per mount (survives navigation / refresh; cleared on logout).
+  useEffect(() => {
+    if (draftHydratedRef.current) return;
+    if (!authUser?.id) return;
+    draftHydratedRef.current = true;
+    const draft = loadSaleBillDraft(authUser.id);
+    if (!saleBillDraftHasContent(draft)) return;
+    skipNextDraftSaveRef.current = true;
+    const d = draft!;
+    if (d.fulfilmentOrderId != null) {
+      setFulfilmentOrderId(d.fulfilmentOrderId);
+      customOrderIdRef.current = d.fulfilmentOrderId;
+    }
+    if (d.selectedCustomer) setSelectedCustomer(d.selectedCustomer);
+    setCustomerGstin(d.customerGstin || "");
+    setCustomerSearch(d.customerSearch || "");
+    setPaymentMethod((d.paymentMethod as typeof paymentMethod) || "cash");
+    setAdvancePaidValue(d.advancePaid || "");
+    if (d.saleDate) setSaleDate(d.saleDate);
+    setNotes(d.notes || "");
+    if (d.soldBy != null) {
+      setSoldBy(d.soldBy);
+      setSoldByName(d.soldByName || "");
+    }
+    setBillPhotoUrl(d.billPhotoUrl);
+    setBillPhotoPreview(d.billPhotoPreview);
+    setCustomOrderBanner(d.customOrderBanner);
+    setCustomOrderLockCustomer(!!d.customOrderLockCustomer);
+    setSelectedExistingOrderLabel(d.selectedExistingOrderLabel);
+    sheetCreatedOrderIdsRef.current = new Set(
+      (d.sheetCreatedOrderIds || []).filter((id) => Number.isFinite(id) && id > 0),
+    );
+    if (typeof d.itemKeyCounter === "number" && d.itemKeyCounter > 0) {
+      itemKeyRef.current = d.itemKeyCounter;
+    }
+    const restoredLines = (d.lineItems || []).map((it, idx) => ({
+      ...it,
+      key: it.key || String(idx + 1),
+      makingChargeType: it.makingChargeType === "percentage" ? "percentage" as const : "fixed" as const,
+      photoUrl: it.photoUrl ?? null,
+      huid: String(it.huid ?? ""),
+    }));
+    setLineItems(restoredLines as LineItem[]);
+    setDraftRestoredBanner(true);
+  }, [authUser?.id]);
+
+  // Autosave unfinished bill into sessionStorage (no invoice reservation).
+  useEffect(() => {
+    if (!authUser?.id || !draftHydratedRef.current) return;
+    if (skipNextDraftSaveRef.current) {
+      skipNextDraftSaveRef.current = false;
+      return;
+    }
+    if (completedSale) return;
+    const handle = window.setTimeout(() => {
+      const payload: SaleBillDraftPayload = {
+        v: 1,
+        type: "sale",
+        userId: authUser.id,
+        savedAt: new Date().toISOString(),
+        fulfilmentOrderId,
+        selectedCustomer,
+        customerGstin,
+        customerSearch,
+        lineItems: lineItems.map((it) => ({
+          key: it.key,
+          product: it.product,
+          pcs: it.pcs,
+          netWeight: it.netWeight,
+          grossWeight: it.grossWeight,
+          metalRate: it.metalRate,
+          makingChargeType: it.makingChargeType,
+          makingChargeValue: it.makingChargeValue,
+          displayNameOverride: it.displayNameOverride,
+          huid: it.huid,
+          photoUrl: it.photoUrl,
+          ...(it.customOrderId != null ? { customOrderId: it.customOrderId } : {}),
+        })),
+        paymentMethod,
+        advancePaid,
+        saleDate,
+        notes,
+        soldBy,
+        soldByName,
+        billPhotoUrl,
+        billPhotoPreview,
+        customOrderBanner,
+        customOrderLockCustomer,
+        selectedExistingOrderLabel,
+        sheetCreatedOrderIds: [...sheetCreatedOrderIdsRef.current],
+        itemKeyCounter: itemKeyRef.current,
+      };
+      if (saleBillDraftHasContent(payload)) {
+        saveSaleBillDraft(payload);
+      } else {
+        clearSaleBillDraft(authUser.id);
+      }
+    }, 400);
+    return () => window.clearTimeout(handle);
+  }, [
+    authUser?.id,
+    fulfilmentOrderId,
+    selectedCustomer,
+    customerGstin,
+    customerSearch,
+    lineItems,
+    paymentMethod,
+    advancePaid,
+    saleDate,
+    notes,
+    soldBy,
+    soldByName,
+    billPhotoUrl,
+    billPhotoPreview,
+    customOrderBanner,
+    customOrderLockCustomer,
+    selectedExistingOrderLabel,
+    completedSale,
+  ]);
+
   useEffect(() => {
     const coId = fulfilmentOrderId;
     if (coId == null) return;
     customOrderIdRef.current = coId;
     void fetch(`/api/custom-orders/${coId}`, { credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((order) => {
+      .then(async (order) => {
         if (!order?.customerId) return;
         setCustomOrderLockCustomer(true);
-        setSelectedCustomer({
+        setSelectedCustomer((prev: any) => prev ?? {
           id: order.customerId,
           name: order.customerName,
           mobile: order.customerMobile,
@@ -205,9 +358,64 @@ export default function NewSalePage() {
           prev ?? `#${order.id} · ${String(order.description ?? "").trim()}`,
         );
         setCustomOrderBanner((prev) => prev ?? t("customOrderFulfillingBanner"));
+
+        // Preserve design photos: auto-add the linked product when the cart is empty.
+        const productId = Number(order.productId ?? order.product_id);
+        if (!Number.isFinite(productId) || productId <= 0) return;
+        setLineItems((prev) => {
+          if (prev.length > 0) return prev;
+          // Defer async product load without blocking state update.
+          void (async () => {
+            try {
+              const res = await fetch(`/api/products/${productId}`, { credentials: "include" });
+              if (!res.ok) return;
+              const product = await res.json();
+              const handover =
+                typeof order.handoverImageUrl === "string" && order.handoverImageUrl.trim()
+                  ? order.handoverImageUrl.trim()
+                  : typeof order.handover_image_url === "string" && order.handover_image_url.trim()
+                    ? order.handover_image_url.trim()
+                    : null;
+              setLineItems((current) => {
+                if (current.length > 0) return current;
+                if (current.some((it) => it.customOrderId === coId)) return current;
+                const images = Array.isArray(product.images) ? product.images : [];
+                const galleryUrl = images[0]?.url ?? images[0]?.Url ?? null;
+                const photoUrl =
+                  (typeof galleryUrl === "string" && galleryUrl.trim() ? galleryUrl.trim() : null)
+                  || handover;
+                const makingType =
+                  product.making_charge_type === "percentage" || product.makingChargeType === "percentage"
+                    ? "percentage" as const
+                    : "fixed" as const;
+                const makingValue = product.making_charge ?? product.makingCharge ?? "";
+                const customName = String(product.name ?? "").trim() || productDisplayName(product, lang);
+                return [{
+                  key: String(++itemKeyRef.current),
+                  product,
+                  pcs: "1",
+                  netWeight: product.weight ? String(product.weight) : "",
+                  grossWeight: (product.gross_weight ?? product.grossWeight)
+                    ? String(product.gross_weight ?? product.grossWeight)
+                    : "",
+                  metalRate: "",
+                  makingChargeType: makingType,
+                  makingChargeValue: makingValue !== "" && makingValue != null ? String(makingValue) : "",
+                  displayNameOverride: customName,
+                  huid: String(product.huid ?? "").trim(),
+                  photoUrl,
+                  customOrderId: coId,
+                }];
+              });
+            } catch {
+              /* leave cart empty; staff can open Customised */
+            }
+          })();
+          return prev;
+        });
       })
       .catch(() => undefined);
-  }, [t, fulfilmentOrderId]);
+  }, [t, fulfilmentOrderId, lang]);
 
   useEffect(() => {
     const q = billableOrderQuery.trim();
@@ -283,7 +491,6 @@ export default function NewSalePage() {
   /** Customised-line reference photos: all staff (same as POST /upload/image). */
   const canUploadCustomProductPhoto =
     authUser?.role === "owner" || authUser?.role === "manager" || authUser?.role === "worker";
-  const [completedSale, setCompletedSale] = useState<any>(null);
   const [invoiceSnapshot, setInvoiceSnapshot] = useState<InvoiceSnapshot | null>(null);
   const [showInvoicePreview, setShowInvoicePreview] = useState(false);
   const [addProductSheetOpen, setAddProductSheetOpen] = useState(false);
@@ -957,6 +1164,8 @@ export default function NewSalePage() {
         throw new Error(errBody?.error ?? t("failedRecordSale"));
       }
       const sale = await res.json();
+      clearSaleBillDraft(authUser?.id);
+      setDraftRestoredBanner(false);
       queryClient.invalidateQueries({ queryKey: getListSalesQueryKey() });
       queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
       const savedAdvance = parseFloat(sale.advancePaid) || advance;
@@ -1095,6 +1304,24 @@ export default function NewSalePage() {
       </div>
 
       <div className="px-5 flex flex-col gap-5">
+        {draftRestoredBanner && (
+          <div
+            className="text-xs font-medium text-foreground bg-secondary border border-border rounded-xl px-3 py-2 flex items-start gap-2"
+            data-testid="sale-draft-restored-banner"
+          >
+            <p className="flex-1">Unfinished bill restored. Continue editing or discard to start fresh.</p>
+            <button
+              type="button"
+              className="shrink-0 text-muted-foreground hover:text-foreground underline"
+              data-testid="button-discard-sale-draft"
+              onClick={() => {
+                void discardUnfinishedBillDraft();
+              }}
+            >
+              Discard
+            </button>
+          </div>
+        )}
         {customOrderBanner && (
           <div className="text-xs font-medium text-primary bg-primary/10 border border-primary/25 rounded-xl px-3 py-2 flex items-start gap-2">
             <p className="flex-1">

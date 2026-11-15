@@ -4,7 +4,7 @@
  */
 import { normalizeIndianMobile, buildWaMeUrl } from "./whatsappBroadcast";
 import { printGSTInvoice, type InvoiceSnapshot } from "./gst-invoice";
-import { exportInvoicePrintPdf } from "./exportInvoicePrintPdf";
+import { exportInvoicePrintPdf, InvoicePdfExportError } from "./exportInvoicePrintPdf";
 import type { Language } from "./i18n";
 
 export type ShareInvoiceResult =
@@ -28,7 +28,13 @@ export type ShareInvoiceResult =
       snapshot: InvoiceSnapshot;
       lang: Language;
     }
-  | { ok: false; error: "no_mobile" | "invalid_mobile" | "pdf_failed" | "share_cancelled" | "share_failed" };
+  | {
+      ok: false;
+      error: "no_mobile" | "invalid_mobile" | "pdf_failed" | "share_cancelled" | "share_failed";
+      /** Client-safe diagnostic message / code (no secrets or paths). */
+      detail?: string;
+      code?: string;
+    };
 
 export function logShareDiagnostics(info: Record<string, string | number | boolean | null | undefined>): void {
   try {
@@ -158,11 +164,20 @@ export async function shareInvoiceOnWhatsApp(opts: {
   try {
     pdfExport = await exportInvoicePrintPdf(opts.snapshot, lang);
   } catch (err) {
+    const code = err instanceof InvoicePdfExportError ? err.code : "PDF_FAILED";
+    const detail =
+      err instanceof InvoicePdfExportError
+        ? err.message
+        : err instanceof Error && err.message
+          ? err.message
+          : "Could not prepare the Print Invoice document";
     logShareDiagnostics({
       phase: "pdf_failed",
       name: err instanceof Error ? err.name : "unknown",
+      code,
+      httpStatus: err instanceof InvoicePdfExportError ? err.httpStatus : 0,
     });
-    return { ok: false, error: "pdf_failed" };
+    return { ok: false, error: "pdf_failed", detail, code };
   }
 
   const { file, blob, fileName } = pdfExport;

@@ -4,6 +4,8 @@ import { LogOut } from "lucide-react";
 import { useLogout, getGetMeQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
+import { useAuth } from "@/contexts/AuthContext";
+import { clearAllSaleBillDraftsForUser } from "@/lib/saleBillDraft";
 
 interface LogoutButtonProps {
   overlay?: boolean;
@@ -13,9 +15,11 @@ export function LogoutButton({ overlay }: LogoutButtonProps) {
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const logout = useLogout();
+  const { user } = useAuth();
   const [showConfirm, setShowConfirm] = useState(false);
 
   const handleConfirm = () => {
+    clearAllSaleBillDraftsForUser(user?.id);
     logout.mutate(undefined, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });

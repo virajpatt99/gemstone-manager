@@ -18,6 +18,7 @@ import { useLang } from "@/contexts/LangContext";
 import { getSidebarNavItems, isNavItemActive } from "@/lib/navConfig";
 import { useLogout, getGetMeQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { clearAllSaleBillDraftsForUser } from "@/lib/saleBillDraft";
 
 export function AppSidebar() {
   const { user } = useAuth();
@@ -34,6 +35,7 @@ export function AppSidebar() {
   const mainItems = items.filter((item) => item.id !== "profile");
 
   const handleLogout = () => {
+    clearAllSaleBillDraftsForUser(user?.id);
     logout.mutate(undefined, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });

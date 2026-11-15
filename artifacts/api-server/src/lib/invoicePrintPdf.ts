@@ -234,10 +234,13 @@ export async function renderInvoiceHtmlToPdf(htmlInput: string): Promise<RenderI
     }
 
     const page = await browser.newPage();
-    await page.goto(`file://${htmlPath.replace(/\\/g, "/")}`, {
-      waitUntil: "networkidle0",
-      timeout: 60_000,
-    });
+    // Prefer "load" over "networkidle0": optional remote logo fetches must not hang PDF generation.
+    const fileUrl = `file://${htmlPath.replace(/\\/g, "/")}`;
+    try {
+      await page.goto(fileUrl, { waitUntil: "load", timeout: 45_000 });
+    } catch {
+      await page.goto(fileUrl, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    }
     await page.evaluate(`(async () => {
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
       const images = Array.from(document.images);
