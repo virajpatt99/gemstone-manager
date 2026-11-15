@@ -468,6 +468,9 @@ export default function CustomOrderDetailPage({ id }: { id: number }) {
             <span className="inline-flex items-center h-7 px-2.5 rounded-lg bg-secondary border border-border text-xs font-semibold">
               {t(STATUS_KEYS[order.status] ?? "customOrderStatusRequested")}
             </span>
+            {order.fulfilmentSaleVoided && order.status === "fulfilled" ? (
+              <span className="ml-2 text-xs text-amber-800 dark:text-amber-200">· Linked sale voided</span>
+            ) : null}
           </p>
           <p><span className="text-muted-foreground">{t("customer")}: </span>{order.customerName}</p>
           {!editing ? (

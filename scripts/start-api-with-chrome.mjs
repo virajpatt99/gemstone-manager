@@ -1,12 +1,12 @@
 /**
  * Production start helper: resolve Chromium into CHROME_PATH when unset,
- * then start the API. Prefers render-chromium/executable-path.txt from build.
+ * then start the API. Prefers render-chromium/executable-path.txt (nested binary).
  *
  *   node scripts/start-api-with-chrome.mjs
  */
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -16,7 +16,10 @@ function findChrome(cacheRoot) {
     process.platform === "win32"
       ? ["chrome.exe", "chrome-headless-shell.exe"]
       : ["chrome", "chrome-headless-shell", "google-chrome", "chromium"];
-  if (!fs.existsSync(cacheRoot)) return null;
+  if (!cacheRoot || !fs.existsSync(cacheRoot)) return null;
+
+  const preferred = [];
+  const fallback = [];
   const stack = [cacheRoot];
   let n = 0;
   while (stack.length && n < 8000) {
@@ -33,12 +36,21 @@ function findChrome(cacheRoot) {
       if (ent.isDirectory()) {
         if (ent.name === "node_modules" || ent.name === ".git") continue;
         stack.push(full);
-      } else if (ent.isFile() && names.includes(ent.name)) {
-        return full;
+        continue;
+      }
+      if (!ent.isFile() && !ent.isSymbolicLink()) continue;
+      if (!names.includes(ent.name)) continue;
+      // Skip cache-root decoys (historical PR #7 shim).
+      if (path.dirname(full) === path.resolve(cacheRoot)) continue;
+      const norm = full.split(path.sep).join("/");
+      if (/chrome-linux64\/chrome$/.test(norm) || /chrome-win64\/chrome\.exe$/i.test(norm)) {
+        preferred.push(full);
+      } else {
+        fallback.push(full);
       }
     }
   }
-  return null;
+  return preferred[0] || fallback[0] || null;
 }
 
 function resolveFromMarker() {
@@ -46,7 +58,7 @@ function resolveFromMarker() {
   if (!fs.existsSync(marker)) return null;
   try {
     const rel = fs.readFileSync(marker, "utf8").trim().split(/\r?\n/)[0]?.trim();
-    if (!rel) return null;
+    if (!rel || rel.startsWith("#")) return null;
     const abs = path.resolve(root, rel);
     if (fs.existsSync(abs) && fs.statSync(abs).isFile()) return abs;
   } catch {
@@ -55,13 +67,14 @@ function resolveFromMarker() {
   return null;
 }
 
+function looksLikeLegacyChromeCache(p) {
+  const norm = String(p || "").split(path.sep).join("/");
+  return norm.includes("/.chrome/") || norm.endsWith("/.chrome") || norm.includes("/.cache/puppeteer/");
+}
+
 function discoverChrome() {
-  const stableUnix = path.join(root, "render-chromium", "chrome");
-  const stableWin = path.join(root, "render-chromium", "chrome.exe");
   return (
     resolveFromMarker()
-    || (fs.existsSync(stableUnix) ? stableUnix : null)
-    || (fs.existsSync(stableWin) ? stableWin : null)
     || findChrome(path.join(root, "render-chromium"))
     || findChrome(process.env.PUPPETEER_CACHE_DIR || "")
     || findChrome(path.join(root, ".chrome"))
@@ -69,29 +82,60 @@ function discoverChrome() {
   );
 }
 
+function probeChrome(bin) {
+  try {
+    const probe = spawnSync(bin, ["--version", "--no-sandbox", "--disable-gpu"], {
+      encoding: "utf8",
+      timeout: 20_000,
+      env: { ...process.env, HOME: process.env.HOME || root },
+    });
+    const out = `${probe.stdout || ""}${probe.stderr || ""}`.trim().split(/\r?\n/)[0] || "";
+    return { ok: probe.status === 0, out };
+  } catch (err) {
+    return { ok: false, out: err instanceof Error ? err.message : "probe_failed" };
+  }
+}
+
 const envChrome = process.env.CHROME_PATH?.trim() || process.env.PUPPETEER_EXECUTABLE_PATH?.trim() || "";
+const discovered = discoverChrome();
+
 if (!envChrome) {
-  const found = discoverChrome();
-  if (found) {
-    process.env.CHROME_PATH = found;
-    console.log(`CHROME_PATH resolved (${path.basename(found)})`);
+  if (discovered) {
+    process.env.CHROME_PATH = discovered;
+    console.log(`CHROME_PATH resolved (${path.basename(path.dirname(discovered))}/${path.basename(discovered)})`);
   } else {
     console.warn(
-      "CHROME_PATH unset and no render-chromium / .chrome cache found — invoice PDF will return 503 until Chromium is installed.",
+      "CHROME_PATH unset and no render-chromium cache found — invoice PDF will return 503 until Chromium is installed.",
     );
   }
 } else if (!fs.existsSync(envChrome)) {
-  // Common after Render redeploys when dashboard CHROME_PATH still points at an old .chrome path.
   console.warn("CHROME_PATH is set but missing at runtime; attempting cache discovery…");
-  const found = discoverChrome();
-  if (found) {
-    process.env.CHROME_PATH = found;
-    console.log(`CHROME_PATH recovered from cache (${path.basename(found)})`);
+  if (discovered) {
+    process.env.CHROME_PATH = discovered;
+    console.log(`CHROME_PATH recovered from cache (${path.basename(discovered)})`);
   } else {
     console.warn("CHROME_PATH recovery failed — invoice PDF will return 503 (CHROME_MISSING).");
   }
+} else if (looksLikeLegacyChromeCache(envChrome) && discovered && !looksLikeLegacyChromeCache(discovered)) {
+  // Prefer durable render-chromium over a stale dashboard override into .chrome/.
+  process.env.CHROME_PATH = discovered;
+  console.log(
+    `CHROME_PATH replaced legacy .chrome override with render-chromium (${path.basename(discovered)})`,
+  );
 } else {
+  process.env.CHROME_PATH = envChrome;
   console.log(`CHROME_PATH using env (${path.basename(envChrome)})`);
+}
+
+if (process.env.CHROME_PATH) {
+  const probe = probeChrome(process.env.CHROME_PATH);
+  if (probe.ok) {
+    console.log(`Chromium runtime probe OK: ${probe.out}`);
+  } else {
+    console.warn(
+      `Chromium runtime probe FAILED — PDF may return LAUNCH_FAILED. detail=${probe.out.slice(0, 300)}`,
+    );
+  }
 }
 
 const entry = path.join(root, "artifacts/api-server/dist/index.mjs");

@@ -76,9 +76,6 @@ export function findCachedChromeExecutable(cacheRoot?: string): string | null {
   const fromMarker = resolveChromeFromMarker(cwd);
   if (fromMarker) return fromMarker;
 
-  const stable = path.resolve(cwd, "render-chromium", process.platform === "win32" ? "chrome.exe" : "chrome");
-  if (isExecutableCandidate(stable)) return stable;
-
   const roots = [
     cacheRoot,
     process.env.PUPPETEER_CACHE_DIR,
@@ -93,9 +90,13 @@ export function findCachedChromeExecutable(cacheRoot?: string): string | null {
       ? ["chrome.exe", "chrome-headless-shell.exe"]
       : ["chrome", "google-chrome", "chromium", "chrome-headless-shell"];
 
+  const preferred: string[] = [];
+  const fallback: string[] = [];
+
   for (const root of roots) {
     if (!fs.existsSync(root)) continue;
-    const stack = [root];
+    const rootAbs = path.resolve(root);
+    const stack = [rootAbs];
     let scanned = 0;
     while (stack.length > 0 && scanned < 8000) {
       const dir = stack.pop()!;
@@ -111,23 +112,40 @@ export function findCachedChromeExecutable(cacheRoot?: string): string | null {
         if (ent.isDirectory()) {
           if (ent.name === "node_modules" || ent.name === ".git") continue;
           stack.push(full);
-        } else if (ent.isFile() && names.includes(ent.name) && isExecutableCandidate(full)) {
-          return full;
+          continue;
+        }
+        if (!(ent.isFile() || ent.isSymbolicLink()) || !names.includes(ent.name)) continue;
+        if (!isExecutableCandidate(full)) continue;
+        // Skip cache-root decoys (historical root-level chrome shim).
+        if (path.dirname(full) === rootAbs) continue;
+        const norm = full.split(path.sep).join("/");
+        if (/chrome-linux64\/chrome$/.test(norm) || /chrome-win64\/chrome\.exe$/i.test(norm)) {
+          preferred.push(full);
+        } else {
+          fallback.push(full);
         }
       }
     }
   }
-  return null;
+  return preferred[0] ?? fallback[0] ?? null;
+}
+
+function isLegacyChromeCachePath(p: string): boolean {
+  const norm = p.split(path.sep).join("/");
+  return norm.includes("/.chrome/") || norm.endsWith("/.chrome") || norm.includes("/.cache/puppeteer/");
 }
 
 function chromeCandidates(): string[] {
-  const fromEnv = [
+  const rawEnv = [
     process.env.CHROME_PATH,
     process.env.PUPPETEER_EXECUTABLE_PATH,
     process.env.GOOGLE_CHROME_BIN,
   ].filter((v): v is string => !!v && v.trim() !== "");
 
   const cached = findCachedChromeExecutable();
+  // Prefer render-chromium over a stale dashboard CHROME_PATH under .chrome/.
+  const fromEnv = rawEnv.filter((p) => !(cached && isLegacyChromeCachePath(p)));
+
   const win = [
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
