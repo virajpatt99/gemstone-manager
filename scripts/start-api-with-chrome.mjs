@@ -1,6 +1,6 @@
 /**
- * Production start helper: resolve Chromium under .chrome/ into CHROME_PATH when unset,
- * then start the API. Does not hardcode Windows/WSL developer paths.
+ * Production start helper: resolve Chromium into CHROME_PATH when unset,
+ * then start the API. Prefers render-chromium/executable-path.txt from build.
  *
  *   node scripts/start-api-with-chrome.mjs
  */
@@ -19,7 +19,7 @@ function findChrome(cacheRoot) {
   if (!fs.existsSync(cacheRoot)) return null;
   const stack = [cacheRoot];
   let n = 0;
-  while (stack.length && n < 4000) {
+  while (stack.length && n < 8000) {
     const dir = stack.pop();
     n += 1;
     let entries;
@@ -41,18 +41,57 @@ function findChrome(cacheRoot) {
   return null;
 }
 
-if (!process.env.CHROME_PATH?.trim() && !process.env.PUPPETEER_EXECUTABLE_PATH?.trim()) {
-  const found =
-    findChrome(path.join(root, ".chrome"))
-    || findChrome(path.join(root, ".cache", "puppeteer"));
+function resolveFromMarker() {
+  const marker = path.join(root, "render-chromium", "executable-path.txt");
+  if (!fs.existsSync(marker)) return null;
+  try {
+    const rel = fs.readFileSync(marker, "utf8").trim().split(/\r?\n/)[0]?.trim();
+    if (!rel) return null;
+    const abs = path.resolve(root, rel);
+    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) return abs;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function discoverChrome() {
+  const stableUnix = path.join(root, "render-chromium", "chrome");
+  const stableWin = path.join(root, "render-chromium", "chrome.exe");
+  return (
+    resolveFromMarker()
+    || (fs.existsSync(stableUnix) ? stableUnix : null)
+    || (fs.existsSync(stableWin) ? stableWin : null)
+    || findChrome(path.join(root, "render-chromium"))
+    || findChrome(process.env.PUPPETEER_CACHE_DIR || "")
+    || findChrome(path.join(root, ".chrome"))
+    || findChrome(path.join(root, ".cache", "puppeteer"))
+  );
+}
+
+const envChrome = process.env.CHROME_PATH?.trim() || process.env.PUPPETEER_EXECUTABLE_PATH?.trim() || "";
+if (!envChrome) {
+  const found = discoverChrome();
   if (found) {
     process.env.CHROME_PATH = found;
-    console.log(`CHROME_PATH resolved from cache (${path.basename(found)})`);
+    console.log(`CHROME_PATH resolved (${path.basename(found)})`);
   } else {
     console.warn(
-      "CHROME_PATH unset and no .chrome cache found — invoice PDF will use system Chrome discovery or return 503.",
+      "CHROME_PATH unset and no render-chromium / .chrome cache found — invoice PDF will return 503 until Chromium is installed.",
     );
   }
+} else if (!fs.existsSync(envChrome)) {
+  // Common after Render redeploys when dashboard CHROME_PATH still points at an old .chrome path.
+  console.warn("CHROME_PATH is set but missing at runtime; attempting cache discovery…");
+  const found = discoverChrome();
+  if (found) {
+    process.env.CHROME_PATH = found;
+    console.log(`CHROME_PATH recovered from cache (${path.basename(found)})`);
+  } else {
+    console.warn("CHROME_PATH recovery failed — invoice PDF will return 503 (CHROME_MISSING).");
+  }
+} else {
+  console.log(`CHROME_PATH using env (${path.basename(envChrome)})`);
 }
 
 const entry = path.join(root, "artifacts/api-server/dist/index.mjs");

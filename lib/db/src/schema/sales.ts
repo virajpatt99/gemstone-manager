@@ -68,6 +68,14 @@ export const saleItemsTable = pgTable("sale_items", {
   gstAmount: text("gst_amount"),
   lineTotal: text("line_total"),
   description: text("description"),
+  /**
+   * Immutable catalogue identity at bill time. Prefer these over live products
+   * for sold-product lists, sale detail, and reprints.
+   */
+  productName: text("product_name"),
+  category: text("category"),
+  itemTypeKey: text("item_type_key"),
+  originType: text("origin_type"),
   /** Optional Hallmark Unique ID captured on this bill line (snapshot). */
   huid: text("huid"),
   /** HSN stored at sale time (e.g. 7113). Null on legacy lines — do not invent on reprint. */

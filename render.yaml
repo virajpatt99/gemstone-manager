@@ -11,9 +11,10 @@ services:
     region: singapore          # closest to India + your Supabase (Tokyo)
     plan: starter              # avoids free-tier cold-start sleep
     healthCheckPath: /api/healthz
-    # Chromium for invoice PDF: installed into .chrome during build; start script
-    # resolves CHROME_PATH from that cache (override via dashboard CHROME_PATH if needed).
+    # Chromium for invoice PDF: installed into render-chromium/ during build (non-hidden
+    # path so Render keeps it at runtime). Start script reads executable-path.txt.
     # REQUIRE_RENDER_CHROME=1 fails the build if browser download fails.
+    # Leave dashboard CHROME_PATH unset unless overriding after a successful deploy.
     buildCommand: >-
       npm install -g pnpm@11 &&
       pnpm install --frozen-lockfile --prod=false &&
@@ -27,7 +28,9 @@ services:
       - key: NODE_ENV
         value: production
       - key: PUPPETEER_CACHE_DIR
-        value: /opt/render/project/src/.chrome
+        value: /opt/render/project/src/render-chromium
+      - key: PUPPETEER_DOWNLOAD_PATH
+        value: /opt/render/project/src/render-chromium
       # Optional override after first deploy if cache path differs; leave unset to auto-resolve.
       - key: CHROME_PATH
         sync: false

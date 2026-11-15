@@ -175,7 +175,9 @@ export async function queryStockMovements(
     INNER JOIN products p ON p.id = m.product_id
     LEFT JOIN products parent ON parent.id = p.parent_product_id
     LEFT JOIN LATERAL (
-      SELECT si.description, si.variant_color
+      SELECT
+        COALESCE(NULLIF(TRIM(si.description), ''), NULLIF(TRIM(si.product_name), '')) AS description,
+        si.variant_color
       FROM sale_items si
       WHERE m.entity_type = 'sale'
         AND si.sale_id = m.entity_id

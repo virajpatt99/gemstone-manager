@@ -189,8 +189,12 @@ export function salesExportRowsSql(range: DateRange, metalType?: string) {
       c.mobile AS customer_mobile,
       c.city AS customer_city,
       c.address AS customer_address,
-      p.name AS product_name,
-      p.category AS product_category,
+      COALESCE(
+        NULLIF(TRIM(COALESCE(si.product_name, '')), ''),
+        NULLIF(TRIM(COALESCE(si.description, '')), ''),
+        p.name
+      ) AS product_name,
+      COALESCE(NULLIF(TRIM(COALESCE(si.category, '')), ''), p.category) AS product_category,
       LOWER(COALESCE(si.metal_type, p.metal_type, 'other')) AS metal_type,
       COALESCE(NULLIF(TRIM(COALESCE(si.net_weight, p.weight::text, '')), ''), '') AS product_weight,
       ROUND(
@@ -198,7 +202,7 @@ export function salesExportRowsSql(range: DateRange, metalType?: string) {
         * COALESCE(NULLIF(si.pcs, 0), 1),
         3
       ) AS total_line_weight,
-      COALESCE(si.purity, p.purity) AS product_purity,
+      COALESCE(NULLIF(TRIM(COALESCE(si.purity, '')), ''), p.purity) AS product_purity,
       COALESCE(si.pcs, 1) AS pcs,
       COALESCE(si.metal_value, s.metal_value::text) AS item_metal_value,
       COALESCE(si.making_charge_amount, s.making_charge_amount::text) AS item_making_charge_amount,

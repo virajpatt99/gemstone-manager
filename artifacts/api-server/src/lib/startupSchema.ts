@@ -1048,5 +1048,19 @@ export async function initializeSchema(): Promise<void> {
     WHERE deleted_at IS NOT NULL
   `);
 
-  logger.info({ steps: 188 }, "Schema initialization complete");
+  // Immutable sold-product catalogue fields on sale_items (bill-time snapshot).
+  await runSchemaStep("step_189", sql`
+    ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS product_name TEXT
+  `);
+  await runSchemaStep("step_190", sql`
+    ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS category TEXT
+  `);
+  await runSchemaStep("step_191", sql`
+    ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS item_type_key TEXT
+  `);
+  await runSchemaStep("step_192", sql`
+    ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS origin_type TEXT
+  `);
+
+  logger.info({ steps: 192 }, "Schema initialization complete");
 }
