@@ -186,11 +186,14 @@ export function SaleAddProductSheet({
   const [huid, setHuid] = useState("");
   const [stockQty, setStockQty] = useState("1");
 
+  const [linkedFulfilmentProduct, setLinkedFulfilmentProduct] = useState<any>(null);
+  const [linkedProductLoading, setLinkedProductLoading] = useState(false);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
     if (mode === "addStock" && existingProduct) {
       setStockQty("1");
-      return;
+      return undefined;
     }
     setName("");
     setItemTypeKey(null);
@@ -204,7 +207,58 @@ export function SaleAddProductSheet({
     setBarcode("");
     setHuid("");
     setStockQty("1");
-  }, [open, mode, existingProduct]);
+    setLinkedFulfilmentProduct(null);
+
+    // Replacement / fulfilment: reuse the order's existing product (and its photos).
+    if (mode !== "customisedProduct" || fulfilmentOrderId == null || fulfilmentOrderId <= 0) {
+      setLinkedProductLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setLinkedProductLoading(true);
+    void (async () => {
+      try {
+        const orderRes = await fetch(`/api/custom-orders/${fulfilmentOrderId}`, { credentials: "include" });
+        if (!orderRes.ok || cancelled) return;
+        const order = await orderRes.json();
+        const productId = Number(order?.productId ?? order?.product_id);
+        if (!Number.isFinite(productId) || productId <= 0 || cancelled) return;
+        const product = await fetchProduct(productId);
+        if (cancelled) return;
+        setLinkedFulfilmentProduct(product);
+        setName(String(product.name ?? "").trim());
+        setCategory(String(product.category ?? ""));
+        const metal = String(product.metal_type ?? product.metalType ?? "gold").toLowerCase() === "silver"
+          ? "silver"
+          : "gold";
+        setMetalType(metal);
+        setWeight(product.weight != null ? String(product.weight) : "");
+        setGrossWeight(
+          (product.gross_weight ?? product.grossWeight) != null
+            ? String(product.gross_weight ?? product.grossWeight)
+            : "",
+        );
+        setPurity(String(product.purity ?? ""));
+        const mType =
+          product.making_charge_type === "percentage" || product.makingChargeType === "percentage"
+            ? "percentage"
+            : "fixed";
+        setMakingChargeType(mType);
+        const mVal = product.making_charge ?? product.makingCharge;
+        setMakingCharge(mVal != null && mVal !== "" ? String(mVal) : "");
+        setBarcode(String(product.barcode ?? "").trim());
+        setHuid(String(product.huid ?? "").trim());
+      } catch {
+        /* fall through to blank create form */
+      } finally {
+        if (!cancelled) setLinkedProductLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, mode, existingProduct, fulfilmentOrderId]);
 
   const handleMetalChange = (m: "gold" | "silver") => {
     setMetalType(m);
@@ -259,6 +313,57 @@ export function SaleAddProductSheet({
           return;
         }
         const normalizedHuid = mode === "customisedProduct" ? normalizeHuid(huid) : null;
+
+        // Fulfilment / replacement: reuse linked product (preserves gallery photos).
+        if (mode === "customisedProduct" && linkedFulfilmentProduct?.id) {
+          const reuseId = Number(linkedFulfilmentProduct.id);
+          const patchRes = await fetch(`/api/products/${reuseId}`, {
+            method: "PATCH",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name: name.trim() || undefined,
+              category: category as any,
+              weight: net,
+              purity: purityCheck.normalized ?? purity,
+              metal_type: metalType,
+              gross_weight: grossWeight ? parseFloat(grossWeight) : undefined,
+              making_charge: makingCharge ? parseFloat(makingCharge) : undefined,
+              making_charge_type: makingChargeType,
+              barcode: barcode.trim() || undefined,
+              huid: normalizedHuid,
+            }),
+          });
+          if (!patchRes.ok) {
+            const body = await patchRes.json().catch(() => ({}));
+            throw new Error(String(body.error ?? "Failed to update product"));
+          }
+          product = await fetchProduct(reuseId);
+          expectedQty = Number(product.quantity ?? 1) || 1;
+          const description =
+            name.trim() || productDisplayName({ name: product.name, item_type_key: itemTypeKey }, lang);
+          const orderId = await attachCustomisedLineOrder(
+            fulfilmentOrderId,
+            product.id,
+            {
+              customerId,
+              description,
+              category,
+              metalType,
+              purity: purityCheck.normalized ?? purity,
+              grossWeight: grossWeight || String(net),
+              netWeight: String(net),
+              makingChargeType,
+              makingChargeValue: makingCharge || undefined,
+            },
+            { createOrder: createCustomOrderForBill, patchOrder: patchCustomOrder },
+          );
+          const readyProduct = normalizedHuid ? { ...product, huid: normalizedHuid } : product;
+          onProductReady(readyProduct, { customOrderId: orderId });
+          onClose();
+          setSaving(false);
+          return;
+        }
 
         product = await createProduct.mutateAsync({
           data: {
@@ -535,6 +640,7 @@ export function SaleAddProductSheet({
                 type="button"
                 disabled={
                   saving
+                  || linkedProductLoading
                   || (mode !== "customisedProduct" && !canManageStock)
                   || ((mode === "create" || mode === "customisedProduct") && ((!name && !itemTypeKey) || !category || !weight || !purity))
                 }

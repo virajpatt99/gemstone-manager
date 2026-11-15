@@ -15,6 +15,8 @@ import {
   type NavItemConfig,
 } from "@/lib/navConfig";
 import type { UserRole } from "@/contexts/AuthContext";
+import { useAuth } from "@/contexts/AuthContext";
+import { clearAllSaleBillDraftsForUser } from "@/lib/saleBillDraft";
 
 interface NavMoreMenuProps {
   open: boolean;
@@ -27,6 +29,7 @@ export function NavMoreMenu({ open, onOpenChange, role }: NavMoreMenuProps) {
   const { t } = useLang();
   const queryClient = useQueryClient();
   const logout = useLogout();
+  const { user } = useAuth();
   const items = getStaffMobileSecondaryItems(role);
 
   const handleSelect = (item: NavItemConfig) => {
@@ -35,6 +38,7 @@ export function NavMoreMenu({ open, onOpenChange, role }: NavMoreMenuProps) {
   };
 
   const handleLogout = () => {
+    clearAllSaleBillDraftsForUser(user?.id);
     logout.mutate(undefined, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });

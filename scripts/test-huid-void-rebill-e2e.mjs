@@ -345,10 +345,10 @@ async function main() {
       [productId],
     );
     check(
-      "restored_inventory_retains_huid",
+      "restored_inventory_releases_huid",
       Number(afterVoidProd[0]?.quantity) === 1
         && afterVoidProd[0]?.status !== "sold"
-        && afterVoidProd[0]?.huid === HUID.toUpperCase(),
+        && (afterVoidProd[0]?.huid == null || afterVoidProd[0]?.huid === ""),
       JSON.stringify(afterVoidProd[0]),
     );
 

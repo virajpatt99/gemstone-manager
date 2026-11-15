@@ -40,8 +40,9 @@ app.use(
   }),
 );
 configureCors(app);
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Invoice print-PDF posts full HTML (logos may be inlined later); keep headroom above Express default 100kb.
+app.use(express.json({ limit: "3mb" }));
+app.use(express.urlencoded({ extended: true, limit: "3mb" }));
 
 // Reuse the shared @workspace/db Pool so session store gets the same TLS/CA config.
 // connect-pg-simple@10 documents `pool` as the recommended option (verified in package README/index.js).

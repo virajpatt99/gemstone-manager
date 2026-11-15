@@ -279,9 +279,17 @@ export default function SaleDetailPage({ id }: { id: number }) {
                           : result.error === "invalid_mobile"
                             ? "Customer mobile number is invalid"
                             : result.error === "pdf_failed"
-                              ? "Could not prepare the Print Invoice document"
+                              ? (result.detail?.trim()
+                                  || "Could not prepare the Print Invoice document")
                               : "Could not open share sheet";
-                      toast({ title: msg, variant: "destructive" });
+                      toast({
+                        title: msg,
+                        description:
+                          result.error === "pdf_failed" && result.code
+                            ? `Code: ${result.code}`
+                            : undefined,
+                        variant: "destructive",
+                      });
                       return;
                     }
                     if (result.mode === "web-share-file") {

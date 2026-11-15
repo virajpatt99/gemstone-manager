@@ -56,13 +56,19 @@ export function isActiveInventoryHuidOwner(product: {
 
 /**
  * Whether void may clear products.huid for this piece.
- * Never clears when the restored product (or another active record) still owns the HUID.
+ *
+ * After a void the sale claim is gone. Clear the catalogue HUID unless another
+ * active inventory row or non-voided sale still owns it. Restoring stock on the
+ * same product must not keep the HUID "registered" — replacement bills need to
+ * re-enter it (same or different product) without deleting sale_items history.
+ *
+ * `productStillActiveOwner` is accepted for call-site compatibility but does not
+ * block release of this product's own HUID after void.
  */
 export function shouldReleaseProductHuidAfterVoid(args: {
-  productStillActiveOwner: boolean;
+  productStillActiveOwner?: boolean;
   otherActiveOwner: unknown | null;
 }): boolean {
-  if (args.productStillActiveOwner) return false;
   if (args.otherActiveOwner != null) return false;
   return true;
 }

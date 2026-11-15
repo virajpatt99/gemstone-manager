@@ -152,12 +152,14 @@ export async function releaseProductHuidIfUnowned(
     return { released: false };
   }
 
+  // Clear even when stock was restored (qty > 0). Void released the sale claim;
+  // keeping products.huid would block replacement bills with the same HUID.
+  // sale_items.huid stays intact for invoice history.
   const updated = await tx.execute(sql`
     UPDATE products
     SET huid = NULL, updated_at = now()
     WHERE id = ${args.productId}
       AND upper(btrim(huid)) = ${huid}
-      AND quantity <= 0
     RETURNING id
   `);
   return { released: updated.rows.length > 0 };

@@ -39,8 +39,8 @@ check(
   shouldReleaseProductHuidAfterVoid({ productStillActiveOwner: false, otherActiveOwner: null }),
 );
 check(
-  "no_release_when_restored_piece_owns",
-  !shouldReleaseProductHuidAfterVoid({ productStillActiveOwner: true, otherActiveOwner: null }),
+  "release_even_when_restored_piece_had_huid",
+  shouldReleaseProductHuidAfterVoid({ productStillActiveOwner: true, otherActiveOwner: null }),
 );
 check(
   "no_release_when_other_product_owns",
@@ -88,14 +88,22 @@ check(
       && !isActiveInventoryHuidOwner({ huid: null, quantity: 0, status: "sold" }),
   );
 
-  // Restored stock keeps ownership — another product must not take it.
+  // After void, catalogue HUID is released even if stock was restored — so
+  // replacement bills can re-enter the same HUID. Other active owners still block.
   check(
-    "restored_stock_keeps_huid",
+    "restored_stock_releases_own_huid_after_void",
     isActiveInventoryHuidOwner({ huid, quantity: 1, status: "in_stock" })
-      && !shouldReleaseProductHuidAfterVoid({
+      && shouldReleaseProductHuidAfterVoid({
         productStillActiveOwner: true,
         otherActiveOwner: null,
       }),
+  );
+  check(
+    "other_active_owner_still_blocks_release",
+    !shouldReleaseProductHuidAfterVoid({
+      productStillActiveOwner: false,
+      otherActiveOwner: { kind: "product", productId: 99 },
+    }),
   );
 }
 
@@ -145,12 +153,13 @@ check(
     && !/duplicateActiveHuids[\s\S]{0,800}DELETE FROM products/i.test(schema),
 );
 check(
-  "release_only_qty_lte_0",
-  ownership.includes("AND quantity <= 0") && ownership.includes("releaseProductHuidIfUnowned"),
+  "release_clears_even_when_qty_restored",
+  ownership.includes("releaseProductHuidIfUnowned")
+    && !/AND quantity <= 0\s*\n\s*RETURNING id/.test(ownership),
 );
 check(
-  "restored_inventory_not_released",
-  !shouldReleaseProductHuidAfterVoid({
+  "restored_inventory_huid_released_after_void_policy",
+  shouldReleaseProductHuidAfterVoid({
     productStillActiveOwner: isActiveInventoryHuidOwner({ huid: "KEEP1", quantity: 1, status: "in_stock" }),
     otherActiveOwner: null,
   }),
@@ -184,25 +193,21 @@ check(
   /assertActiveHuidAvailable[\s\S]*lockHuidForAssignment[\s\S]*findActiveHuidOwner/.test(ownership),
 );
 
-// Exact business workflow: void incorrect bill → rebill same product / same HUID
+// Exact business workflow: void incorrect bill → release HUID → rebill same/different product
 {
   const huid = "HUID12345";
-  // After void + stock restore, catalogue piece still holds HUID (active inventory).
-  const restored = { huid, quantity: 1, status: "in_stock" };
-  check("rebill_restored_piece_keeps_huid_ownership", isActiveInventoryHuidOwner(restored));
-  // Voided sale must not independently reserve HUID (release rule with no other owner when qty 0).
+  // After void + stock restore, catalogue may still show qty>0, but void must release HUID.
+  const restoredBeforeRelease = { huid, quantity: 1, status: "in_stock" };
+  check("rebill_restored_piece_was_active_before_release", isActiveInventoryHuidOwner(restoredBeforeRelease));
   check(
-    "rebill_voided_sale_does_not_force_keep_when_sold_out",
-    shouldReleaseProductHuidAfterVoid({ productStillActiveOwner: false, otherActiveOwner: null }),
-  );
-  // Restored piece must NOT clear HUID (so same product can rebill with exceptProductId).
-  check(
-    "rebill_do_not_clear_huid_on_restored_piece",
-    !shouldReleaseProductHuidAfterVoid({
-      productStillActiveOwner: isActiveInventoryHuidOwner(restored),
+    "rebill_void_releases_restored_piece_huid",
+    shouldReleaseProductHuidAfterVoid({
+      productStillActiveOwner: isActiveInventoryHuidOwner(restoredBeforeRelease),
       otherActiveOwner: null,
     }),
   );
+  const restoredAfterRelease = { huid: null, quantity: 1, status: "in_stock" };
+  check("rebill_after_release_not_active_owner", !isActiveInventoryHuidOwner(restoredAfterRelease));
   // Sale create excludes the product being billed — same-product rebill is not "another piece".
   check(
     "rebill_sale_route_excludes_product_id",
