@@ -11,11 +11,17 @@ services:
     region: singapore          # closest to India + your Supabase (Tokyo)
     plan: starter              # avoids free-tier cold-start sleep
     healthCheckPath: /api/healthz
-    # Chromium for invoice PDF: installed into render-chromium/ during build (non-hidden
-    # path so Render keeps it at runtime). Start script reads executable-path.txt.
-    # REQUIRE_RENDER_CHROME=1 fails the build if browser download fails.
-    # Leave dashboard CHROME_PATH unset unless overriding after a successful deploy.
+    # Chromium for invoice PDF: OS libs + browser into render-chromium/ during build.
+    # Marker points at nested chrome-linux64/chrome. Start script probes --version.
+    # REQUIRE_RENDER_CHROME=1 fails the build if download or --version probe fails.
+    # Leave dashboard CHROME_PATH unset (clear any stale .chrome override).
     buildCommand: >-
+      apt-get update &&
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
+      ca-certificates fonts-liberation libasound2 libatk-bridge2.0-0 libatk1.0-0
+      libcairo2 libcups2 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0 libgtk-3-0
+      libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1
+      libxext6 libxfixes3 libxkbcommon0 libxrandr2 &&
       npm install -g pnpm@11 &&
       pnpm install --frozen-lockfile --prod=false &&
       PORT=5173 BASE_PATH=/ pnpm --filter @workspace/jewelry-shop build &&
@@ -31,7 +37,7 @@ services:
         value: /opt/render/project/src/render-chromium
       - key: PUPPETEER_DOWNLOAD_PATH
         value: /opt/render/project/src/render-chromium
-      # Optional override after first deploy if cache path differs; leave unset to auto-resolve.
+      # Leave unset. Stale .chrome values are ignored when render-chromium exists.
       - key: CHROME_PATH
         sync: false
       # --- secrets: set these in the Render dashboard (do NOT commit values) ---

@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { MljPageShell, MljPrimaryIconButton, MljEmptyState } from "@/components/MljPageLayout";
 import type { Translations } from "@/lib/i18n";
 import { formatCustomOrderSaleLinkLabel } from "@/lib/gst-invoice";
+import { customOrderStatusKey, customOrderVoidAnnotation } from "@/lib/customOrderStatusDisplay";
 
 const STATUS_KEYS: Record<string, keyof Translations> = {
   requested: "customOrderStatusRequested",
@@ -260,13 +261,16 @@ export default function CustomOrdersPage() {
               <p className="font-semibold text-foreground text-sm truncate">{o.description}</p>
               <p className="text-xs text-muted-foreground mt-1">{o.customerName} · {o.customerMobile}</p>
               <p className="text-xs text-primary mt-2 font-medium">
-                {o.status === "fulfilment_review" || o.fulfilmentSaleVoided
-                  ? "Sale Voided · Awaiting Owner Approval"
-                  : o.status === "ready_for_rebill"
-                    ? "Approved for replacement sale"
-                    : t(STATUS_KEYS[o.status] ?? "customOrderStatusRequested")}
-                {o.saleId ? ` · ${formatCustomOrderSaleLinkLabel(o.saleId)}` : ""}
-                {o.fulfilmentSaleVoided ? " · VOIDED" : ""}
+                {(() => {
+                  const statusKey = customOrderStatusKey(o.status);
+                  const statusLabel =
+                    statusKey === "ready_for_rebill" && !o.fulfilmentSaleVoided
+                      ? "Approved for replacement sale"
+                      : t(STATUS_KEYS[statusKey] ?? "customOrderStatusRequested");
+                  const saleBit = o.saleId ? ` · ${formatCustomOrderSaleLinkLabel(o.saleId)}` : "";
+                  const voidBit = customOrderVoidAnnotation(o);
+                  return `${statusLabel}${saleBit}${voidBit ? ` · ${voidBit}` : ""}`;
+                })()}
               </p>
             </button>
           ))}
