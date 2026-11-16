@@ -14,7 +14,7 @@ services:
     name: gemstone-manager-staging
     runtime: docker
     region: singapore
-    plan: starter
+    plan: free
     branch: staging
     autoDeploy: false
     healthCheckPath: /api/healthz
