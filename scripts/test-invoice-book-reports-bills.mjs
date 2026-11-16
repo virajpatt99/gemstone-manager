@@ -20,6 +20,10 @@ const openapi = readFileSync(path.join(root, "lib/api-spec/openapi.yaml"), "utf8
 
 check("export_sql_selects_invoice_number", reportStats.includes("s.invoice_number"));
 check("export_sql_selects_invoice_book", reportStats.includes("s.invoice_book"));
+check(
+  "export_sql_casts_product_category_enum_to_text",
+  reportStats.includes("p.category::text") && reportStats.includes("product_category"),
+);
 check("export_row_invoice_number_col", reports.includes('"Invoice Number"'));
 check("export_row_invoice_book_col", reports.includes('"Invoice Book"'));
 check("bills_linked_invoice_fields", bills.includes("linkedSaleInvoiceNumber") && bills.includes("linkedSaleInvoiceBook"));

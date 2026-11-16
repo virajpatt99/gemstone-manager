@@ -1,0 +1,43 @@
+# Render Blueprint — STAGING ONLY (Docker + Debian Chromium).
+#
+# DO NOT sync this file against the production Blueprint / service
+# (gemstone-manager / srv-darb6ao93c1s73eted1g). Production remains on
+# render.yaml (native Node) until a separate, approved cutover.
+#
+# Create a NEW web service in the Render dashboard:
+#   New → Blueprint → select this repo → Blueprint Path: render.staging.yaml
+#   OR New → Web Service → Docker → Dockerfile Path ./Dockerfile
+# Branch: staging (recommended), auto-deploy OFF.
+# Use a non-production Supabase/Postgres database for all secrets below.
+services:
+  - type: web
+    name: gemstone-manager-staging
+    runtime: docker
+    region: singapore
+    plan: starter
+    branch: staging
+    autoDeploy: false
+    healthCheckPath: /api/healthz
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # CMD comes from Dockerfile (docker-entrypoint → API). Optional override:
+    # dockerCommand: node artifacts/api-server/dist/index.mjs
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: REQUIRE_SYSTEM_CHROME
+        value: "1"
+      # Set by image entrypoint when unset; override only if needed after probe.
+      - key: CHROME_PATH
+        sync: false
+      # --- staging secrets only (never production values) ---
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL_CA
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SESSION_SECRET
+        sync: false

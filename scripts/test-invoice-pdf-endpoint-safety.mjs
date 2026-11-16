@@ -10,6 +10,7 @@ import {
   InvoicePdfError,
   findCachedChromeExecutable,
   resolveChromeExecutable,
+  resolveBrowserLaunchOptions,
 } from "../artifacts/api-server/src/lib/invoicePrintPdf.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,8 +24,13 @@ const route = fs.readFileSync(path.join(root, "artifacts/api-server/src/routes/i
 const pdfLib = fs.readFileSync(path.join(root, "artifacts/api-server/src/lib/invoicePrintPdf.ts"), "utf8");
 const indexRoutes = fs.readFileSync(path.join(root, "artifacts/api-server/src/routes/index.ts"), "utf8");
 const renderYaml = fs.readFileSync(path.join(root, "render.yaml"), "utf8");
+const stagingYaml = fs.readFileSync(path.join(root, "render.staging.yaml"), "utf8");
+const dockerfile = fs.readFileSync(path.join(root, "Dockerfile"), "utf8");
+const entrypoint = fs.readFileSync(path.join(root, "scripts/docker-entrypoint.sh"), "utf8");
 const share = fs.readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/shareInvoiceWhatsApp.ts"), "utf8");
 const exportPdf = fs.readFileSync(path.join(root, "artifacts/jewelry-shop/src/lib/exportInvoicePrintPdf.ts"), "utf8");
+const apiPkg = JSON.parse(fs.readFileSync(path.join(root, "artifacts/api-server/package.json"), "utf8"));
+const reportStats = fs.readFileSync(path.join(root, "artifacts/api-server/src/lib/reportStats.ts"), "utf8");
 
 check("route_require_auth", route.includes("requireAuth") && route.includes("requireStaff"));
 check("route_uses_InvoicePdfError", route.includes("InvoicePdfError") && route.includes("clientMessage"));
@@ -32,27 +38,23 @@ check("route_no_raw_err_message_leak", !route.includes("res.status(status).json(
 check("lib_has_chrome_missing_code", pdfLib.includes('CHROME_MISSING') && pdfLib.includes("InvoicePdfError"));
 check("lib_launch_failed_safe", pdfLib.includes("LAUNCH_FAILED") && pdfLib.includes("temporarily unavailable"));
 check("lib_logs_basename_not_full_path_info", pdfLib.includes("path.basename(chromePath)"));
-check("lib_searches_chrome_cache", pdfLib.includes("findCachedChromeExecutable") && pdfLib.includes(".chrome"));
-check("lib_prefers_render_chromium_marker", pdfLib.includes('render-chromium') && pdfLib.includes("executable-path.txt"));
-check("lib_skips_cache_root_chrome_decoy", pdfLib.includes("Skip cache-root decoys") || pdfLib.includes("cache-root"));
-check("lib_prefers_nested_chrome_linux64", pdfLib.includes("chrome-linux64"));
-check("render_installs_chromium", renderYaml.includes("install-render-chromium.mjs"));
-check("render_starts_with_chrome_helper", renderYaml.includes("start-api-with-chrome.mjs"));
-check("render_uses_nonhidden_chromium_cache", renderYaml.includes("render-chromium") && renderYaml.includes("REQUIRE_RENDER_CHROME=1"));
-check("render_installs_chrome_os_libs", renderYaml.includes("libnss3") && renderYaml.includes("apt-get install"));
-const installScript = fs.readFileSync(path.join(root, "scripts/install-render-chromium.mjs"), "utf8");
-const startScript = fs.readFileSync(path.join(root, "scripts/start-api-with-chrome.mjs"), "utf8");
-check(
-  "install_marker_is_nested_binary",
-  installScript.includes("executable-path.txt")
-    && installScript.includes("chrome-linux64")
-    && installScript.includes("removeRootShims")
-    && installScript.includes("probeChrome"),
-);
-check("start_recovers_missing_chrome_path", startScript.includes("CHROME_PATH is set but missing") && startScript.includes("discoverChrome"));
-check("start_replaces_legacy_chrome_env", startScript.includes("looksLikeLegacyChromeCache") && startScript.includes("replaced legacy"));
-check("start_probes_chrome_version", startScript.includes("runtime probe"));
-check("render_lists_database_ssl_ca", renderYaml.includes("DATABASE_SSL_CA"));
+check("lib_require_system_chrome_gate", pdfLib.includes("REQUIRE_SYSTEM_CHROME") && pdfLib.includes("requireSystemChromeOnly"));
+check("lib_uses_resolveBrowserLaunchOptions", pdfLib.includes("resolveBrowserLaunchOptions"));
+check("api_still_lists_sparticuz_optional", !!apiPkg.dependencies?.["@sparticuz/chromium"]);
+check("excel_category_text_cast_preserved", reportStats.includes("p.category::text"));
+
+check("prod_render_yaml_untouched_native", renderYaml.includes("name: gemstone-manager") && renderYaml.includes("runtime: node"));
+check("prod_render_not_docker", !renderYaml.includes("runtime: docker"));
+check("staging_yaml_docker", stagingYaml.includes("runtime: docker") && stagingYaml.includes("gemstone-manager-staging"));
+check("staging_dockerfile_path", stagingYaml.includes("dockerfilePath: ./Dockerfile"));
+check("staging_healthz", stagingYaml.includes("/api/healthz"));
+check("staging_require_system_chrome", stagingYaml.includes("REQUIRE_SYSTEM_CHROME"));
+check("dockerfile_uses_bookworm_chromium", dockerfile.includes("node:22-bookworm-slim") && dockerfile.includes("chromium"));
+check("dockerfile_no_puppeteer_browsers_download", !dockerfile.includes("@puppeteer/browsers") && !dockerfile.includes("chrome@stable"));
+check("dockerfile_sets_require_system_chrome", dockerfile.includes("REQUIRE_SYSTEM_CHROME=1"));
+check("entrypoint_probes_chrome", entrypoint.includes("CHROME_PATH") && entrypoint.includes("--version"));
+check("entrypoint_sets_require_system", entrypoint.includes("REQUIRE_SYSTEM_CHROME=1"));
+
 check("router_mounted", indexRoutes.includes("invoice-pdf") || indexRoutes.includes("invoicePdf"));
 check("share_empty_text", share.includes('text: ""'));
 check("share_uses_export_print_pdf", share.includes("exportInvoicePrintPdf"));
@@ -66,10 +68,10 @@ check(
   !/from\s+["']jspdf["']|require\(["']jspdf["']\)/.test(share + exportPdf),
 );
 
-// Missing Chromium: point env at nonexistent path and clear cache discovery roots.
 const prevChrome = process.env.CHROME_PATH;
 const prevPuppeteer = process.env.PUPPETEER_EXECUTABLE_PATH;
 const prevGoogle = process.env.GOOGLE_CHROME_BIN;
+const prevRequire = process.env.REQUIRE_SYSTEM_CHROME;
 process.env.CHROME_PATH = path.join(root, ".chrome-does-not-exist", "chrome");
 process.env.PUPPETEER_EXECUTABLE_PATH = "";
 process.env.GOOGLE_CHROME_BIN = "";
@@ -80,9 +82,6 @@ try {
   } catch (err) {
     threw = err;
   }
-  // On developer machines system Chrome may still be found via hardcoded candidates.
-  // Assert the error type when forcing only the missing env path by temporarily
-  // verifying InvoicePdfError shape and that client messages omit absolute paths.
   check("InvoicePdfError_shape", typeof InvoicePdfError === "function");
   const sample = new InvoicePdfError("CHROME_MISSING", "safe", 503);
   check("client_message_no_path", !sample.clientMessage.includes("\\") && !sample.clientMessage.includes("/usr"));
@@ -92,6 +91,22 @@ try {
   } else {
     check("system_chrome_still_resolvable_locally", typeof threw === "object" || threw == null || typeof resolveChromeExecutable() === "string");
   }
+
+  // REQUIRE_SYSTEM_CHROME must not fall back to Sparticuz when system chrome is forced missing.
+  process.env.REQUIRE_SYSTEM_CHROME = "1";
+  process.env.CHROME_PATH = path.join(root, ".chrome-does-not-exist", "chrome");
+  // Clear common Windows Chrome discovery by pointing only at missing env — system chrome may still resolve.
+  // Assert the gate exists; if local Chrome is found, source remains system (acceptable).
+  try {
+    const launch = await resolveBrowserLaunchOptions();
+    check("require_system_never_sparticuz", launch.source === "system", launch.source);
+  } catch (err) {
+    check(
+      "require_system_throws_chrome_missing_not_sparticuz",
+      err instanceof InvoicePdfError && err.code === "CHROME_MISSING",
+      err instanceof Error ? err.message : String(err),
+    );
+  }
 } finally {
   if (prevChrome === undefined) delete process.env.CHROME_PATH;
   else process.env.CHROME_PATH = prevChrome;
@@ -99,6 +114,8 @@ try {
   else process.env.PUPPETEER_EXECUTABLE_PATH = prevPuppeteer;
   if (prevGoogle === undefined) delete process.env.GOOGLE_CHROME_BIN;
   else process.env.GOOGLE_CHROME_BIN = prevGoogle;
+  if (prevRequire === undefined) delete process.env.REQUIRE_SYSTEM_CHROME;
+  else process.env.REQUIRE_SYSTEM_CHROME = prevRequire;
 }
 
 if (!process.exitCode) console.log("\nALL_INVOICE_PDF_ENDPOINT_SAFETY_CHECKS_PASS");

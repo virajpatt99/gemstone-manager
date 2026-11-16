@@ -1,35 +1,29 @@
-# Render checklist — Chromium invoice PDF (do not apply from this doc)
+# Chromium invoice PDF — native vs Docker staging
 
-## Root cause of production `CHROME_MISSING`
+## Production (untouched)
 
-Render’s build→runtime handoff does **not** reliably keep hidden browser caches (e.g. `/opt/render/.cache`, sometimes `.chrome/`). The browser was installed at build time but missing or unresolved at start, so `resolveChromeExecutable()` threw `CHROME_MISSING`.
+- Service: `gemstone-manager` / dashboard `srv-darb6ao93c1s73eted1g`
+- Blueprint file: **`render.yaml`** (native Node) — do not sync staging Docker into this Blueprint.
+- Known gap: native cannot reliably apt-install Chrome libs; Sparticuz needs NSS on non-Lambda hosts.
 
-## Repo blueprint (`render.yaml`) now
+## Staging (Docker + Debian Chromium)
 
-1. Builds shop + API.
-2. Runs `REQUIRE_RENDER_CHROME=1 node scripts/install-render-chromium.mjs` → installs into non-hidden `render-chromium/` and writes `render-chromium/executable-path.txt`.
-3. Starts via `node scripts/start-api-with-chrome.mjs` (reads marker / searches `render-chromium`, recovers bad `CHROME_PATH`).
-4. Env: `PUPPETEER_CACHE_DIR` / `PUPPETEER_DOWNLOAD_PATH` = `/opt/render/project/src/render-chromium`.
-5. Optional dashboard `CHROME_PATH` (`sync: false`) — leave unset unless overriding after a successful deploy.
-6. Lists `DATABASE_SSL_CA` (`sync: false`).
+- Blueprint file: **`render.staging.yaml`** → service name **`gemstone-manager-staging`**
+- Image: root **`Dockerfile`** (`node:22-bookworm-slim` + Debian `chromium` + Liberation/Noto fonts)
+- Entrypoint: `scripts/docker-entrypoint.sh` sets `CHROME_PATH` and `REQUIRE_SYSTEM_CHROME=1`
+- PDF launch source must be **`system`** (not Sparticuz)
+- `@sparticuz/chromium` remains a dependency for optional non-Docker fallback when `REQUIRE_SYSTEM_CHROME` is unset; Docker staging never uses it
 
-## Dashboard items (manual; not applied by agents)
+See **`scripts/reports/render-staging-docker.md`** for create-service steps.
 
-| Variable | Notes |
-|----------|--------|
-| `DATABASE_URL` | Session pooler user `postgres.<project-ref>` |
-| `DATABASE_SSL_CA` | PEM CA when verified TLS required |
-| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | secrets |
-| `SESSION_SECRET` | secret |
-| `CHROME_PATH` | optional override; prefer auto-resolve from marker |
-| `NODE_ENV` | `production` (blueprint) |
+## Reports Excel
 
-## Verification after a future deploy (not done now)
+Sales Reports UI is Excel only. Export SQL uses `p.category::text` (keep this fix).
 
-1. `/api/healthz` → 200 + expected production DB name.
-2. Authenticated `POST /api/invoice/print-pdf` → `application/pdf` + `%PDF-`.
-3. Print Invoice + WhatsApp share of the same PDF; WhatsApp share **text remains empty**.
-4. Missing Chrome → **503** with client-safe message (no filesystem paths).
-5. Unauthenticated → **401**.
+## Verification after staging deploy (not done until operator deploys)
 
-**Do not claim production PDF works until the above is verified on Render.**
+1. `/api/healthz` → 200 + staging DB name
+2. Start logs: `CHROME_PATH=…` + `Chromium runtime probe OK`
+3. Authenticated `POST /api/invoice/print-pdf` → `%PDF-` + log `source: "system"`
+4. Excel export All / Gold / Silver
+5. Production URL and env remain unchanged

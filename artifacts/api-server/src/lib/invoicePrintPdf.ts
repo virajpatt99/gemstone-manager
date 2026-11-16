@@ -1,6 +1,7 @@
 /**
  * Chromium print-to-PDF for the approved invoice HTML (same document as Print Invoice).
- * Uses puppeteer-core + system/Render Chrome — not html2canvas / jsPDF.
+ * Uses puppeteer-core + system Chrome (local) or @sparticuz/chromium (Render/Linux, no apt).
+ * Not html2canvas / jsPDF.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -8,6 +9,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { logger } from "./logger";
+
+type LaunchOpts = {
+  executablePath: string;
+  args: string[];
+  headless: boolean | "shell";
+  source: "system" | "sparticuz";
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -183,6 +191,72 @@ export function resolveChromeExecutable(): string {
   );
 }
 
+/** Docker / staging images set REQUIRE_SYSTEM_CHROME=1 — never silently use Sparticuz. */
+function requireSystemChromeOnly(): boolean {
+  const flag = (process.env.REQUIRE_SYSTEM_CHROME || "").trim().toLowerCase();
+  return flag === "1" || flag === "true" || flag === "yes";
+}
+
+/**
+ * Prefer system/env Chromium (Docker Debian Chromium via CHROME_PATH → source "system").
+ * Sparticuz is only a last-resort fallback when REQUIRE_SYSTEM_CHROME is unset
+ * (local/native experiments). Docker staging must set REQUIRE_SYSTEM_CHROME=1.
+ */
+export async function resolveBrowserLaunchOptions(): Promise<LaunchOpts> {
+  const systemOnly = requireSystemChromeOnly();
+
+  try {
+    const executablePath = resolveChromeExecutable();
+    return {
+      executablePath,
+      headless: true,
+      source: "system",
+      args: [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--font-render-hinting=none",
+      ],
+    };
+  } catch (err) {
+    if (!(err instanceof InvoicePdfError) || err.code !== "CHROME_MISSING") throw err;
+    if (systemOnly) {
+      throw new InvoicePdfError(
+        "CHROME_MISSING",
+        "Invoice PDF is temporarily unavailable. Chromium is not configured on this server.",
+        503,
+        err,
+      );
+    }
+  }
+
+  try {
+    const chromium = (await import("@sparticuz/chromium")).default;
+    chromium.setGraphicsMode = false;
+    const executablePath = await chromium.executablePath();
+    if (!executablePath || !isExecutableCandidate(executablePath)) {
+      throw new Error("sparticuz_executable_missing");
+    }
+    return {
+      executablePath,
+      headless: "shell",
+      source: "sparticuz",
+      args: [...chromium.args, "--font-render-hinting=none"],
+    };
+  } catch (err) {
+    logger.error(
+      { err: err instanceof Error ? err.name : "sparticuz_error" },
+      "Bundled Chromium (@sparticuz/chromium) unavailable",
+    );
+    throw new InvoicePdfError(
+      "CHROME_MISSING",
+      "Invoice PDF is temporarily unavailable. Chromium is not configured on this server.",
+      503,
+      err,
+    );
+  }
+}
+
 function mimeForAsset(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
   if (ext === ".png") return "image/png";
@@ -225,9 +299,9 @@ export type RenderInvoicePdfResult = {
  * Preserves CSS @page A4 / print styles (preferCSSPageSize + printBackground).
  */
 export async function renderInvoiceHtmlToPdf(htmlInput: string): Promise<RenderInvoicePdfResult> {
-  let chromePath: string;
+  let launch: LaunchOpts;
   try {
-    chromePath = resolveChromeExecutable();
+    launch = await resolveBrowserLaunchOptions();
   } catch (err) {
     if (err instanceof InvoicePdfError) throw err;
     throw new InvoicePdfError(
@@ -237,6 +311,7 @@ export async function renderInvoiceHtmlToPdf(htmlInput: string): Promise<RenderI
       err,
     );
   }
+  const chromePath = launch.executablePath;
 
   const html = embedInvoiceAssetsForPdf(htmlInput);
   if (!html.includes("invoice-page") || !html.includes("MAVJIBHAI")) {
@@ -256,16 +331,14 @@ export async function renderInvoiceHtmlToPdf(htmlInput: string): Promise<RenderI
     try {
       browser = await puppeteer.launch({
         executablePath: chromePath,
-        headless: true,
-        args: [
-          "--no-sandbox",
-          "--disable-setuid-sandbox",
-          "--disable-dev-shm-usage",
-          "--font-render-hinting=none",
-        ],
+        headless: launch.headless,
+        args: launch.args,
       });
     } catch (err) {
-      logger.error({ err: err instanceof Error ? err.name : "launch_error" }, "Invoice PDF browser launch failed");
+      logger.error(
+        { err: err instanceof Error ? err.name : "launch_error", source: launch.source },
+        "Invoice PDF browser launch failed",
+      );
       throw new InvoicePdfError(
         "LAUNCH_FAILED",
         "Invoice PDF is temporarily unavailable. Please try again or use Print Invoice.",
@@ -308,7 +381,7 @@ export async function renderInvoiceHtmlToPdf(htmlInput: string): Promise<RenderI
     }
 
     logger.info(
-      { bytes: buffer.length, chrome: path.basename(chromePath) },
+      { bytes: buffer.length, chrome: path.basename(chromePath), source: launch.source },
       "Invoice print-to-PDF complete",
     );
     return { pdf: buffer, chromePath, bytes: buffer.length };

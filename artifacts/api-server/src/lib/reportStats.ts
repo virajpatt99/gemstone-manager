@@ -194,7 +194,7 @@ export function salesExportRowsSql(range: DateRange, metalType?: string) {
         NULLIF(TRIM(COALESCE(si.description, '')), ''),
         p.name
       ) AS product_name,
-      COALESCE(NULLIF(TRIM(COALESCE(si.category, '')), ''), p.category) AS product_category,
+      COALESCE(NULLIF(TRIM(COALESCE(si.category, '')), ''), p.category::text) AS product_category,
       LOWER(COALESCE(si.metal_type, p.metal_type, 'other')) AS metal_type,
       COALESCE(NULLIF(TRIM(COALESCE(si.net_weight, p.weight::text, '')), ''), '') AS product_weight,
       ROUND(
