@@ -647,15 +647,11 @@ export async function initializeSchema(): Promise<void> {
     ALTER TABLE custom_orders ADD COLUMN IF NOT EXISTS replacement_sale_id integer REFERENCES sales(id)
   `);
   await runSchemaStep("step_116", sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS custom_orders_sale_id_unique
-    ON custom_orders (sale_id)
-    WHERE sale_id IS NOT NULL
-  `);
+  DROP INDEX IF EXISTS custom_orders_sale_id_unique
+`);
   await runSchemaStep("step_117", sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS custom_orders_replacement_sale_id_unique
-    ON custom_orders (replacement_sale_id)
-    WHERE replacement_sale_id IS NOT NULL
-  `);
+  DROP INDEX IF EXISTS custom_orders_replacement_sale_id_unique
+`);
   await runSchemaStep("step_118", sql`
     ALTER TABLE products ADD COLUMN IF NOT EXISTS huid TEXT
   `);
