@@ -4,9 +4,8 @@
  * Installs under a NON-hidden project path (`render-chromium/`) so Render's
  * build→runtime handoff keeps the browser.
  *
- * Writes `render-chromium/executable-path.txt` with the NESTED real binary path
- * (chrome-linux64/chrome). Do NOT place a root-level `chrome` shim named like
- * the binary — that poisons discovery and breaks Chrome's relative libs.
+ * On Linux x64, installs a Chromium bundle with its shared libraries.
+ * Writes `render-chromium/executable-path.txt` with the nested executable path.
  *
  *   REQUIRE_RENDER_CHROME=1 node scripts/install-render-chromium.mjs
  */
@@ -14,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { installRootlessChromium } from "./install-rootless-chromium.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cacheDir = path.join(root, "render-chromium");
@@ -97,69 +97,50 @@ function probeChrome(bin) {
   return { ok: probe.status === 0, out, status: probe.status };
 }
 
-removeRootShims();
-
-console.log(`Installing Chrome for Testing into ${cacheDir} …`);
-const npxBin = process.platform === "win32" ? "npx.cmd" : "npx";
-const npx = spawnSync(
-  npxBin,
-  ["--yes", "@puppeteer/browsers@2.10.2", "install", "chrome@stable", `--path=${cacheDir}`],
-  {
-    cwd: root,
-    encoding: "utf8",
-    shell: process.platform === "win32",
-    env: {
-      ...process.env,
-      PUPPETEER_CACHE_DIR: cacheDir,
-      PUPPETEER_DOWNLOAD_PATH: cacheDir,
+function installChromeForTesting() {
+  console.log(`Installing Chrome for Testing into ${cacheDir} …`);
+  const npxBin = process.platform === "win32" ? "npx.cmd" : "npx";
+  const npx = spawnSync(
+    npxBin,
+    ["--yes", "@puppeteer/browsers@2.10.2", "install", "chrome@stable", `--path=${cacheDir}`],
+    {
+      cwd: root,
+      stdio: "inherit",
+      shell: process.platform === "win32",
+      env: {
+        ...process.env,
+        PUPPETEER_CACHE_DIR: cacheDir,
+        PUPPETEER_DOWNLOAD_PATH: cacheDir,
+      },
     },
-  },
-);
-process.stdout.write(npx.stdout || "");
-process.stderr.write(npx.stderr || "");
-
-if (npx.status !== 0) {
-  console.error(
-    "WARN: Chromium install via @puppeteer/browsers failed. "
-      + "Local machines can use system Chrome. Render builds should retry or set CHROME_PATH.",
   );
-  if (process.env.REQUIRE_RENDER_CHROME === "1") process.exit(1);
-  process.exit(0);
+  if (npx.status !== 0) throw new Error("Chrome for Testing installation failed");
+
+  removeRootShims();
+  const found = findChromeExecutable(cacheDir);
+  if (!found) throw new Error(`No Chrome for Testing executable in ${cacheDir}`);
+  return found;
 }
 
 removeRootShims();
+fs.rmSync(markerAbs, { force: true });
 
-const found = findChromeExecutable(cacheDir);
-if (!found) {
-  console.error(`ERROR: Chrome install reported success but no browser binary under ${cacheDir}`);
-  if (process.env.REQUIRE_RENDER_CHROME === "1") process.exit(1);
-  process.exit(0);
-}
-
-ensureExecutable(found);
-const nestedRel = path.relative(root, found).split(path.sep).join("/");
-// Marker MUST point at the nested real binary (not a root shim).
-fs.writeFileSync(markerAbs, `${nestedRel}\n`, "utf8");
-
-const probe = probeChrome(found);
-if (probe.ok) {
-  console.log(`Chromium --version OK: ${probe.out.split(/\r?\n/)[0]}`);
-} else {
-  console.error(
-    "ERROR: Chromium binary exists but failed to run (--version). "
-      + "Usually missing OS shared libraries on the host. "
-      + `status=${probe.status} output=${probe.out.slice(0, 500)}`,
-  );
-  if (process.env.REQUIRE_RENDER_CHROME === "1") process.exit(1);
-  process.exit(0);
-}
-
-let bytes = 0;
 try {
-  bytes = fs.statSync(found).size;
-} catch {
-  /* ignore */
+  const found = process.platform === "linux" && process.arch === "x64"
+    ? await installRootlessChromium(cacheDir)
+    : installChromeForTesting();
+  ensureExecutable(found);
+
+  const probe = probeChrome(found);
+  if (!probe.ok) {
+    throw new Error(`Chromium --version failed (status ${probe.status}): ${probe.out.slice(0, 500)}`);
+  }
+  console.log(`Chromium --version OK: ${probe.out.split(/\r?\n/)[0]}`);
+
+  const nestedRel = path.relative(root, found).split(path.sep).join("/");
+  fs.writeFileSync(markerAbs, `${nestedRel}\n`, "utf8");
+  console.log(`Chromium install complete: ${nestedRel}`);
+} catch (err) {
+  console.error(`Chromium installation failed: ${err.message}`);
+  if (process.env.REQUIRE_RENDER_CHROME === "1") process.exitCode = 1;
 }
-console.log(`Chromium install complete: ${nestedRel} (${bytes} bytes)`);
-console.log(`Wrote ${markerRel}`);
-process.exit(0);

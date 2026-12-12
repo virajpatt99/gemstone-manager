@@ -39,7 +39,7 @@ check("lib_prefers_nested_chrome_linux64", pdfLib.includes("chrome-linux64"));
 check("render_installs_chromium", renderYaml.includes("install-render-chromium.mjs"));
 check("render_starts_with_chrome_helper", renderYaml.includes("start-api-with-chrome.mjs"));
 check("render_uses_nonhidden_chromium_cache", renderYaml.includes("render-chromium") && renderYaml.includes("REQUIRE_RENDER_CHROME=1"));
-check("render_installs_chrome_os_libs", renderYaml.includes("libnss3") && renderYaml.includes("apt-get install"));
+check("render_builds_without_system_packages", !renderYaml.includes("apt-get") && !renderYaml.includes("npm install -g"));
 const installScript = fs.readFileSync(path.join(root, "scripts/install-render-chromium.mjs"), "utf8");
 const startScript = fs.readFileSync(path.join(root, "scripts/start-api-with-chrome.mjs"), "utf8");
 check(
