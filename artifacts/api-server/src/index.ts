@@ -48,6 +48,11 @@ if (process.env.RUNTIME_DB_IDENTITY_DIAG === "1") {
   );
 }
 
+// pg removes failed idle connections. Handle the error event so the API can reconnect.
+pool.on("error", (err) => {
+  logger.warn({ err }, "Idle database connection lost");
+});
+
 try {
   await initializeSchema();
 } catch (err) {
